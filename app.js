@@ -1,7 +1,7 @@
-import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue} from './model.js?v=0.1.2';
+import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,countSetMatches} from './model.js?v=0.1.3';
 import {demo} from './demo.js';
-import {loadDb,storeDb,fullUpdate,targetedUpdate,pool} from './database.js?v=0.1.2';
-import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue} from './images.js?v=0.1.2';
+import {loadDb,storeDb,fullUpdate,targetedUpdate,pool} from './database.js?v=0.1.3';
+import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue} from './images.js?v=0.1.3';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const safeUrl=s=>{try{const u=new URL(s);return u.protocol==='https:'?esc(u.href):'./icon.svg'}catch{return './icon.svg'}};
@@ -13,7 +13,7 @@ const empty=s=>`<div class="empty">${esc(s)}</div>`;
 const img=(url,alt,cls='')=>`<img class="${cls}" src="${safeUrl(url)}" alt="${esc(alt)}" loading="lazy" decoding="async">`;
 function notify(msg,error=false){clearTimeout(noticeTimer);$('notice').textContent=msg;$('notice').classList.toggle('error',error);if(!error)noticeTimer=setTimeout(()=>$('notice').textContent='',6500)}
 function save(next){try{localStorage.setItem(key,JSON.stringify(encodeBackup(next)));wants=next;limit=60;render()}catch(e){notify('Could not save your list: '+e.message,true)}}
-function openTab(tab){document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!==tab);render()}
+function openTab(tab){document.body.dataset.tab=tab;document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!==tab);render()}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>openTab(b.dataset.tab));
 function renderWants(){const q=$('wantSearch').value.trim().toLowerCase(),f=$('wantFilter').value;const rows=Object.keys(wants).map(Number).filter(n=>(f==='all'||wants[n]===f)&&(!q||[name(n),String(n),'#'+pad(n),pad(n)].some(v=>v.toLowerCase().includes(q)))).sort((a,b)=>(wants[a]==='red'?0:1)-(wants[b]==='red'?0:1)||a-b);
  $('wantGrid').innerHTML=rows.length?rows.map(n=>`<article class="want ${wants[n]==='orange'?'orangeborder':''}"><span class="number">#${pad(n)}</span>${img(sprite(n),name(n))}<h3>${esc(name(n))}</h3>${status(wants[n])}<div class="actions"><button class="secondary" data-move="${n}">${wants[n]==='red'?'To upgrade':'To missing'}</button><button class="primary" data-done="${n}">Collected</button></div></article>`).join(''):empty(Object.keys(wants).length?'No Pokémon match the filter.':'No wants yet. Open Manage & offline to add your Pokédex numbers.');
@@ -22,6 +22,26 @@ function renderWants(){const q=$('wantSearch').value.trim().toLowerCase(),f=$('w
 function renderSets(){const q=$('setSearch').value.toLowerCase().trim();const sets=db.sets.filter(s=>[s.name,s.code,s.id].some(v=>String(v).toLowerCase().includes(q)));$('setList').innerHTML=sets.length?sets.map(s=>`<button class="set" data-set="${esc(s.id)}" aria-pressed="${chosen.has(s.id)}">${s.symbol?img(s.symbol,''):'<span class="pill">TCG</span>'}<span><b>${esc(s.code)}</b>${esc(s.name)}</span></button>`).join(''):empty('No matching sets.');
  $('selectedSets').innerHTML=db.sets.filter(s=>chosen.has(s.id)).map(s=>`<button class="chip" data-set="${esc(s.id)}">${esc(s.code)} · ${esc(s.name)} ×</button>`).join('');
 }
+function updateShopSummary(){
+ const counts=countSetMatches(db.cards,wants,chosen);
+ $('selectedCardCount').textContent=counts.total+' card'+(counts.total===1?'':'s');
+ $('selectedSetCount').textContent=chosen.size+' set'+(chosen.size===1?'':'s')+' selected';
+ $('selectedRedCount').textContent=counts.red;
+ $('selectedOrangeCount').textContent=counts.orange;
+ $('viewCards').textContent='View '+counts.total+' card'+(counts.total===1?'':'s')+' →';
+ $('viewCards').disabled=chosen.size===0;
+ $('resultSetsSummary').textContent=chosen.size+' selected set'+(chosen.size===1?'':'s');
+}
+const mobileShop=matchMedia('(max-width: 760px)');
+function setShopStep(step){
+ $('shop').dataset.step=step;
+ if(step==='sets'&&mobileShop.matches){$('setList').hidden=false;$('setToggle').textContent='Hide sets';$('setToggle').setAttribute('aria-expanded','true')}
+ if(mobileShop.matches){window.scrollTo({top:0,behavior:'instant'});}
+ if(step==='cards')renderCards();
+}
+$('viewCards').onclick=()=>{if(chosen.size)setShopStep('cards')};
+$('backToSets').onclick=()=>setShopStep('sets');
+mobileShop.addEventListener('change',()=>{if(mobileShop.matches&&$('shop').dataset.step==='sets'){$('setList').hidden=false;$('setToggle').textContent='Hide sets';$('setToggle').setAttribute('aria-expanded','true')}});
 function results(){return db.cards.map(c=>matches(c,wants,chosen,$('rarityFilter').value,$('shopPriority').value,$('cardSearch').value)).filter(Boolean).sort(sortResults)}
 const queueImage=createImageQueue(4);
 async function showCardImage(box){
@@ -41,9 +61,9 @@ async function showCardImage(box){
  }
 }
 const previewObserver='IntersectionObserver'in window?new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){previewObserver.unobserve(entry.target);showCardImage(entry.target)}},{rootMargin:'300px'}):null;
-function renderCards(){const rows=results(),setMap=new Map(db.sets.map(s=>[s.id,s]));let missing=Object.keys(wants).filter(n=>db.mode==='targeted'&&!db.covered.includes(Number(n))).length;
+function renderCards(){updateShopSummary();const rows=results(),setMap=new Map(db.sets.map(s=>[s.id,s]));let missing=Object.keys(wants).filter(n=>db.mode==='targeted'&&!db.covered.includes(Number(n))).length;
  const info=db.mode==='sample'?'Sample catalogue only — download the database in Manage & offline.':missing?`${missing} wants not downloaded yet — update the database.`:'';
- $('resultCount').textContent=(chosen.size?`${rows.length} matching cards · ${chosen.size} selected sets`:'Select one or more sets to see cards.')+(info?' · '+info:'');
+ $('resultCount').textContent=(chosen.size?`${rows.length} matching cards · ${chosen.size} selected set${chosen.size===1?'':'s'}`:'Select one or more sets to see cards.')+(info?' · '+info:'');
  $('cardGrid').innerHTML=rows.length?rows.slice(0,limit).map(c=>{const s=setMap.get(c.setId)||{};return `<article class="card ${c.priority==='orange'?'orangeborder':''}">${status(c.priority)}<div class="card-preview" data-image-id="${esc(c.id)}" aria-label="${esc(c.name)} card image"><span class="image-note">Loading card image…</span></div><h3>${esc(c.name)}</h3><div class="meta">${esc(s.code||c.setId)} · ${esc(c.localId)}${s.official?'/'+s.official:''} · ${esc(c.rarity)}</div><div class="meta">${c.matched.map(n=>'#'+pad(n)+' '+esc(name(n))).join(', ')}</div><button class="primary" data-card="${esc(c.id)}">Found it</button></article>`}).join(''):empty(!chosen.size?'Choose a set above.':!Object.keys(wants).length?'Add some wants first.':db.mode==='sample'?'No matching sample cards. Download the full English catalogue.':'No matching cards in the downloaded data for these filters.');
  $('more').hidden=rows.length<=limit;
  if(previewObserver)previewObserver.disconnect();
@@ -70,7 +90,7 @@ $('importFile').onchange=async e=>{try{const file=e.target.files[0];if(!file)ret
 $('demo').onclick=()=>{save(applyWants(wants,[25,100,162],[6,101]));notify('Sample wants added. Select Base Set, 151 or Darkness Ablaze in Shop by set.');openTab('wants')};
 function report(message,done,total){$('taskStatus').textContent=message;$('progress').hidden=false;if(total){$('progress').max=total;$('progress').value=done}else $('progress').removeAttribute('value')}
 function task(active){busy=active;$('updateDb').disabled=active;$('cacheImages').disabled=active;if(!active)$('progress').hidden=true}
-$('updateDb').onclick=async()=>{if(busy)return;task(true);try{const data=await fullUpdate(wants,report,db);if(data.mode==='targeted'&&db.mode==='full')throw Error('Full refresh unavailable. Keeping your existing full catalogue.');if(data.mode==='targeted'&&data.failures?.length){if(db.mode==='targeted'){const merged=new Map([...db.cards,...data.cards].map(c=>[c.id,c]));data.cards=[...merged.values()];data.covered=[...new Set([...db.covered,...data.covered])]} }const clean=physicalCatalogue(data);await storeDb(clean);db=clean;chosen=new Set([...chosen].filter(id=>db.sets.some(s=>s.id===id)));render();report(data.mode==='full'?'Full English card catalogue saved.':`Downloaded cards for ${data.covered.length} wanted Pokémon. ${data.failures?.length||0} failed; retry to refresh. Full catalogue unavailable.`,1,1);notify('Database saved on this device.')}catch(e){report('Download failed. Previous catalogue kept. '+e.message,1,1);notify('Database update failed: '+e.message,true)}finally{task(false)}};
+$('updateDb').onclick=async()=>{if(busy)return;task(true);try{const data=await fullUpdate(wants,report,db);if(data.mode==='targeted'&&db.mode==='full')throw Error('Full refresh unavailable. Keeping your existing full catalogue.');if(data.mode==='targeted'&&data.failures?.length){if(db.mode==='targeted'){const merged=new Map([...db.cards,...data.cards].map(c=>[c.id,c]));data.cards=[...merged.values()];data.covered=[...new Set([...db.covered,...data.covered])]} }const clean=physicalCatalogue(data);await storeDb(clean);db=clean;chosen=new Set([...chosen].filter(id=>db.sets.some(s=>s.id===id)));render();report(data.mode==='full'?'Full English card catalogue saved.':`Downloaded cards for ${data.covered.length} wanted Pokémon. ${data.failures?.length||0} failed; retry to refresh. Full catalogue unavailable.`,1,1);notify('Database saved on this device.')}catch(e){report('Download failed. Previous catalogue kept. '+e.message,1,1);notify('Database update failed: '+e.message,true)}finally{task(false);refreshStorage()}};
 $('cacheImages').onclick=async()=>{if(busy)return;task(true);try{
  if(!('caches'in window))throw Error('Offline caching requires localhost or HTTPS.');
  const urls=[...new Set([...Object.keys(wants).map(sprite),...db.sets.map(s=>s.symbol)].filter(Boolean))];
@@ -83,7 +103,25 @@ $('cacheImages').onclick=async()=>{if(busy)return;task(true);try{
  }catch(err){if(err instanceof MissingScanError)missing++;else failed++}finally{report(`Saving verified images ${++done}/${jobs.length}`,done,jobs.length)}});
  report(`Saved ${done-failed-missing} verified images; ${missing} scans not published; ${failed} could not download or cache.`,1,1);
  notify('Offline image download finished.');
- }catch(e){notify(e.message,true)}finally{task(false)}};
+ }catch(e){notify(e.message,true)}finally{task(false);refreshStorage()}};
 $('print').onclick=async()=>{const ids=Object.keys(wants).map(Number).filter(n=>wants[n]==='red').sort((a,b)=>a-b);if(!ids.length)return;$('printArea').innerHTML=Array.from({length:Math.ceil(ids.length/9)},(_,i)=>`<div class="printSheet">${ids.slice(i*9,i*9+9).map(n=>`<div class="placeholder"><span>#${pad(n)}</span><img src="${safeUrl(sprite(n))}" alt=""><b>${esc(name(n))}</b></div>`).join('')}</div>`).join('');await Promise.race([Promise.all([...$('printArea').querySelectorAll('img')].map(i=>i.decode().catch(()=>{}))),new Promise(r=>setTimeout(r,6000))]);window.print()};
+async function refreshStorage(){
+ const info=$('storageStatus'),button=$('protectStorage');
+ if(!navigator.storage?.persisted){info.textContent='Persistent storage is not supported in this browser.';button.disabled=true;return}
+ try {
+  const protectedData=await navigator.storage.persisted();
+  const estimate=await navigator.storage.estimate?.();
+  const size=estimate?.usage==null?'':(' · '+(estimate.usage/1048576).toFixed(1)+' MB stored for this site');
+  info.textContent=(protectedData?'Offline data protected from automatic storage eviction':'Normal browser storage · may be cleared under storage pressure')+size;
+  button.disabled=protectedData;
+  button.textContent=protectedData?'Offline data protected':'Protect offline data';
+ }catch{info.textContent='Could not check browser storage.'}
+}
+$('protectStorage').onclick=async()=>{try{
+ const granted=await navigator.storage.persist();
+ await refreshStorage();
+ notify(granted?'Offline data protected against automatic eviction.':'Your browser did not grant persistent storage. Keep regular JSON backups.');
+ }catch(e){notify('Unable to request persistent storage: '+e.message,true)}};
+refreshStorage();
 window.addEventListener('online',render);window.addEventListener('offline',render);if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(e=>notify('Offline app shell could not be enabled: '+e.message,true));
 render();loadDb().then(saved=>{if(saved?.sets&&saved?.cards){db=physicalCatalogue(saved);render();storeDb(db).catch(()=>{})}}).catch(e=>notify('Could not load the saved catalogue: '+e.message,true));

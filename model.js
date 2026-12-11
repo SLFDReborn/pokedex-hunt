@@ -41,3 +41,14 @@ export function physicalCatalogue(data){
   const allowed=new Set(sets.map(s=>s.id));
   return {...data,sets,cards:data.cards.filter(c=>allowed.has(c.setId)&&!/(?:diamond|shiny crown|crown rare)/i.test(c.rarity||'')&&!/\/tcgp\//i.test(c.image||'')).map(c=>({...c,image:normalizeImage(c.image)}))};
 }
+
+export function countSetMatches(cards,wants,chosen){
+ const counts={total:0,red:0,orange:0};
+ const seen=new Set();
+ for(const c of cards){
+   if(seen.has(c.id))continue;
+   const match=matches(c,wants,chosen);
+   if(match){seen.add(c.id);counts.total++;counts[match.priority]++}
+ }
+ return counts;
+}
