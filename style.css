@@ -36,3 +36,28 @@
  #shop .cardgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
  #shop .card{padding:8px}
 }
+
+/* Series accordion: newest eras first, set abbreviations and catalogue IDs. */
+.setlist{display:block;max-height:460px;overflow:auto;scrollbar-gutter:stable}
+.era-group{border:1px solid var(--line);border-radius:10px;margin-bottom:7px;background:#fff;overflow:hidden}
+.era-group summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:12px 10px;background:#edf3f7;font-size:.88rem;font-weight:700;color:var(--ink)}
+.era-group summary::-webkit-details-marker{display:none}
+.era-group summary::before{content:"▸";font-size:.92rem;color:var(--accent);flex:none}
+.era-group[open] summary::before{content:"▾"}
+.era-name{flex:1;min-width:0}
+.era-code{font-size:.7rem;color:var(--muted);font-weight:600;margin-left:3px}
+.era-summary{font-size:.73rem;color:var(--muted);white-space:nowrap;font-weight:600}
+.era-setgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:6px;padding:7px}
+.era-setgrid .set-text{min-width:0;overflow-wrap:anywhere}
+.set b .series-code{display:inline-block;font-size:.68rem;color:var(--muted);font-weight:600;margin-left:3px}
+@media(max-width:760px){
+ #shop .setlist{display:block;max-height:none;overflow:visible;scrollbar-gutter:auto}
+ #shop .era-setgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:6px}
+ #shop .era-group summary{min-height:46px;font-size:.86rem;gap:6px;padding:10px 8px}
+ #shop .era-code{display:none}
+ #shop .era-summary{font-size:.7rem}
+ #shop .set b .series-code{display:block;margin-left:0}
+ #shop .set-text{font-size:.78rem}
+ #shop .set img{width:23px;height:23px;flex-shrink:0}
+ #shop .set{min-height:69px;gap:6px;padding:7px}
+}

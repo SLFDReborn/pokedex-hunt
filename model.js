@@ -52,3 +52,43 @@ export function countSetMatches(cards,wants,chosen){
  }
  return counts;
 }
+export const seriesOrder=[
+ ['me','Mega Evolution'],['sv','Scarlet & Violet'],['swsh','Sword & Shield'],['sm','Sun & Moon'],['xy','XY'],['bw','Black & White'],['hgss','HeartGold & SoulSilver'],['pl','Platinum'],['dp','Diamond & Pearl'],['ex','EX / Ruby & Sapphire'],['ecard','e-Card'],['neo','Neo'],['gym','Gym'],['base','Base / Original Series'],['pop','POP Series'],['other','Other & special sets']
+];
+const seriesNames=new Map(seriesOrder);
+export function setSeries(set){
+ const id=String(set.id||'').toLowerCase();
+ const explicit=String(set.serieId||set.serie?.id||'').toLowerCase();
+ const alias={col:'hgss',lc:'base',si:'base',tk:'other',mc:'other',misc:'other',miscellaneous:'other'};
+ const direct=alias[explicit]||explicit;
+ // Group special products with the era in which the cards were issued.
+ const rules=[
+ ['me',/^(?:me\d|mep$|mee$|30th)/],['sv',/^(?:sv(?:\d|p$|e$)|mfb$|\d{4}sv$)/],
+ ['swsh',/^(?:swsh|cel25|fut2020|\d{4}swsh$)/],['sm',/^(?:sm\d|sma$|smp$|pr-sm$|tk-sm-|det1$|rc$|\d{4}sm$)/],
+ ['xy',/^(?:xy|tk-xy-|dc1$|\d{4}xy$)/],['bw',/^(?:bw|tk-bw-|dv1$|\d{4}bw$)/],
+ ['hgss',/^(?:hgss|tk-hs-|col1$)/],['pl',/^(?:pl\d|ru1$)/],['dp',/^(?:dp|tk-dp-)/],
+ ['ex',/^(?:ex|tk-ex-|np$|bog$)/],['ecard',/^ecard/],['neo',/^neo/],['gym',/^gym/],['base',/^(?:base|lc$|si1$|wp$)/],['pop',/^pop/]
+ ];
+ const inferred=rules.find(([,pattern])=>pattern.test(id))?.[0];
+ if(inferred)return {id:inferred,name:seriesNames.get(inferred)};
+ if(seriesNames.has(direct)&&direct!=='other')return {id:direct,name:seriesNames.get(direct)};
+ const asset=String(set.symbol||set.logo||'').match(/assets\.tcgdex\.net\/(?:en|univ)\/([^/]+)\//i)?.[1]?.toLowerCase();
+ if(seriesNames.has(asset)&&asset!=='other')return {id:asset,name:seriesNames.get(asset)};
+ if(direct&&direct!=='other'&&set.serieName)return {id:direct,name:set.serieName};
+ return {id:'other',name:seriesNames.get('other')};
+}
+export function setSeriesCode(set){
+ return String(set.id||'').toUpperCase().replace(/^([A-Z]+)0+(?=\d)/,'$1').replace(/^(SV\d+)PT(\d+)/,'$1.$2');
+}
+export function groupSets(sets,query=''){
+ const q=String(query).trim().toLowerCase();
+ const groups=new Map();
+ for(const set of sets){
+  const series=setSeries(set),short=setSeriesCode(set);
+  if(q&&![set.name,set.code,set.id,short,series.id,series.name].some(v=>String(v||'').toLowerCase().includes(q)))continue;
+  if(!groups.has(series.id))groups.set(series.id,{...series,sets:[]});
+  groups.get(series.id).sets.push(set);
+ }
+ const rank=id=>{const i=seriesOrder.findIndex(([key])=>key===id);return i<0?seriesOrder.length:i};
+ return [...groups.values()].sort((a,b)=>rank(a.id)-rank(b.id)||a.name.localeCompare(b.name));
+}

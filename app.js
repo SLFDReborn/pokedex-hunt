@@ -1,7 +1,7 @@
-import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,countSetMatches} from './model.js?v=0.1.3';
+import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,countSetMatches,groupSets,setSeriesCode} from './model.js?v=0.1.4';
 import {demo} from './demo.js';
-import {loadDb,storeDb,fullUpdate,targetedUpdate,pool} from './database.js?v=0.1.3';
-import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue} from './images.js?v=0.1.3';
+import {loadDb,storeDb,fullUpdate,targetedUpdate,pool} from './database.js?v=0.1.4';
+import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue} from './images.js?v=0.1.4';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const safeUrl=s=>{try{const u=new URL(s);return u.protocol==='https:'?esc(u.href):'./icon.svg'}catch{return './icon.svg'}};
@@ -19,8 +19,18 @@ function renderWants(){const q=$('wantSearch').value.trim().toLowerCase(),f=$('w
  $('wantGrid').innerHTML=rows.length?rows.map(n=>`<article class="want ${wants[n]==='orange'?'orangeborder':''}"><span class="number">#${pad(n)}</span>${img(sprite(n),name(n))}<h3>${esc(name(n))}</h3>${status(wants[n])}<div class="actions"><button class="secondary" data-move="${n}">${wants[n]==='red'?'To upgrade':'To missing'}</button><button class="primary" data-done="${n}">Collected</button></div></article>`).join(''):empty(Object.keys(wants).length?'No Pokémon match the filter.':'No wants yet. Open Manage & offline to add your Pokédex numbers.');
  $('print').disabled=!Object.values(wants).includes('red');
 }
-function renderSets(){const q=$('setSearch').value.toLowerCase().trim();const sets=db.sets.filter(s=>[s.name,s.code,s.id].some(v=>String(v).toLowerCase().includes(q)));$('setList').innerHTML=sets.length?sets.map(s=>`<button class="set" data-set="${esc(s.id)}" aria-pressed="${chosen.has(s.id)}">${s.symbol?img(s.symbol,''):'<span class="pill">TCG</span>'}<span><b>${esc(s.code)}</b>${esc(s.name)}</span></button>`).join(''):empty('No matching sets.');
- $('selectedSets').innerHTML=db.sets.filter(s=>chosen.has(s.id)).map(s=>`<button class="chip" data-set="${esc(s.id)}">${esc(s.code)} · ${esc(s.name)} ×</button>`).join('');
+const eraOpen=new Map();let previousSetQuery='';
+function renderSets(){
+ const q=$('setSearch').value.trim();
+ if(!previousSetQuery)for(const group of $('setList').querySelectorAll('details[data-era]'))eraOpen.set(group.dataset.era,group.open);
+ const groups=groupSets(db.sets,q);
+ $('setList').innerHTML=groups.length?groups.map((g,i)=>{
+   const count=g.sets.filter(s=>chosen.has(s.id)).length;
+   const open=!!q||(eraOpen.has(g.id)?eraOpen.get(g.id):i===0||count>0);
+   return `<details class="era-group" data-era="${esc(g.id)}" ${open?'open':''}><summary><span class="era-name">${esc(g.name)} <span class="era-code">${esc(g.id.toUpperCase())}</span></span><span class="era-summary">${count?count+' selected · ':''}${g.sets.length} sets</span></summary><div class="era-setgrid">${g.sets.map(s=>`<button class="set" data-set="${esc(s.id)}" aria-pressed="${chosen.has(s.id)}" title="Set ID: ${esc(s.id)}">${s.symbol?img(s.symbol,''):'<span class="pill">TCG</span>'}<span class="set-text"><b>${esc(s.code)}${setSeriesCode(s)!==String(s.code).toUpperCase()?` <span class="series-code">${esc(setSeriesCode(s))}</span>`:''}</b>${esc(s.name)}</span></button>`).join('')}</div></details>`;
+ }).join(''):empty('No matching sets.');
+ previousSetQuery=q;
+ $('selectedSets').innerHTML=db.sets.filter(s=>chosen.has(s.id)).map(s=>`<button class="chip" data-set="${esc(s.id)}">${esc(s.code)} · ${esc(setSeriesCode(s))} · ${esc(s.name)} ×</button>`).join('');
 }
 function updateShopSummary(){
  const counts=countSetMatches(db.cards,wants,chosen);
