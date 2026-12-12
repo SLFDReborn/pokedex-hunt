@@ -1,6 +1,6 @@
 # Supabase setup for private family lists
 
-Version 0.4.0 uses Google through Supabase Auth. Every shopping list is private: only its owner and explicitly invited members can read it. Owners can create multiple lists, invite editors or viewers, remove access, and cancel pending invitations.
+Version 0.4.1 uses Google through Supabase Auth. Every shopping list is private: only its owner and explicitly invited members can read it. Owners can create multiple lists, invite editors or viewers, remove access, and cancel pending invitations.
 
 The browser receives only the public Supabase URL and publishable key. Keep the Google client secret, Supabase secret/service-role keys, database password, and all other provisioning credentials out of this repository.
 

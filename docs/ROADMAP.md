@@ -1,6 +1,6 @@
 # Pokédex Hunt roadmap
 
-## Released locally: 0.4.0 — exact cards and quantities
+## Released locally: 0.4.1 — exact cards and quantities
 
 - Google sign-in through Supabase Auth with persistent browser sessions.
 - Private owner/editor/viewer memberships, multiple lists, one-tap switching, and owner-managed invitations.

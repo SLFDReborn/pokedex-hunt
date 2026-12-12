@@ -1,5 +1,5 @@
 import config from './config.js';
-import {SyncEngine} from './sync-core.js';
+import {SyncEngine} from './sync-core.js?v=0.4.1';
 
 export const isSupabaseConfigured=()=>{
  try{const url=new URL(config.supabaseUrl);return url.protocol==='https:'&&url.hostname.endsWith('.supabase.co')&&/^sb_publishable_|^eyJ/.test(config.supabasePublishableKey||'')}catch{return false}
