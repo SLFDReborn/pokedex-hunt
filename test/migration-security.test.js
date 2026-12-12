@@ -2,27 +2,36 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
-const migrationUrl=new URL('../supabase/migrations/202612120001_shared_species_wants.sql',import.meta.url);
+const migrationUrl=new URL('../supabase/migrations/202612120002_private_family_lists.sql',import.meta.url);
 
-test('migration enables RLS and limits anonymous reads to the fixed shared list',async()=>{
+test('private-list migration removes anonymous access and protects all exposed tables',async()=>{
  const sql=(await readFile(migrationUrl,'utf8')).toLowerCase();
- for(const table of ['shopping_lists','species_wants']){
-  assert.match(sql,new RegExp(`alter table public\\.${table} enable row level security`));
-  assert.match(sql,new RegExp(`alter table public\\.${table} force row level security`));
+ for(const table of ['list_members','list_invites']){
+  assert.match(sql,new RegExp(`alter table public\.${table} enable row level security`));
+  assert.match(sql,new RegExp(`alter table public\.${table} force row level security`));
  }
- assert.match(sql,/revoke all on public\.shopping_lists, public\.species_wants from anon, authenticated/);
- assert.match(sql,/grant select on public\.shopping_lists, public\.species_wants to anon, authenticated/);
- assert.match(sql,/71b85130-88c7-4a63-a5c6-49160e89d850/);
+ assert.match(sql,/drop policy if exists shopping_lists_shared_read/);
+ assert.match(sql,/drop policy if exists species_wants_shared_read/);
+ assert.match(sql,/revoke all on public\.shopping_lists, public\.species_wants, public\.list_members, public\.list_invites from anon, authenticated/);
+ assert.doesNotMatch(sql,/grant (select|execute)[^;]+ to anon/);
 });
 
-test('shared writes are fixed-list, version checked, and idempotent',async()=>{
+test('reads and writes require authenticated list membership',async()=>{
  const sql=(await readFile(migrationUrl,'utf8')).toLowerCase();
- assert.match(sql,/only the shared list is available/);
- assert.match(sql,/grant execute on function public\.apply_species_want[\s\S]+to anon, authenticated/);
- assert.doesNotMatch(sql,/auth\.uid\(\)/);
- assert.match(sql,/p_expected_version/);assert.match(sql,/want version conflict/);
- assert.match(sql,/private\.species_want_operations/);assert.match(sql,/operation_id uuid primary key/);
- assert.match(sql,/priority is null or priority in \('red', 'orange'\)/);
+ assert.match(sql,/create policy shopping_lists_member_read[\s\S]+auth\.uid\(\)/);
+ assert.match(sql,/create policy species_wants_member_read[\s\S]+auth\.uid\(\)/);
+ assert.match(sql,/member\.permission in \('owner', 'editor'\)/);
+ assert.match(sql,/grant execute on function public\.apply_species_want[\s\S]+to authenticated/);
+ assert.match(sql,/v_previous\.created_by <> v_actor/);
+});
+
+test('invitations use confirmed account email inside server-side functions',async()=>{
+ const sql=(await readFile(migrationUrl,'utf8')).toLowerCase();
+ assert.match(sql,/create or replace function public\.claim_list_invites/);
+ assert.match(sql,/from auth\.users/);
+ assert.match(sql,/email_confirmed_at is not null/);
+ assert.match(sql,/revoke all on function private\.assign_legacy_list_owner\(text\) from public, anon, authenticated/);
+ assert.doesNotMatch(sql,/grant execute on function private\.assign_legacy_list_owner/);
 });
 
 test('the service worker retains the configured Supabase module graph for offline reloads',async()=>{

@@ -2,7 +2,7 @@
 
 Pokédex Hunt is a mobile-first, installable shopping companion for an English Pokémon card binder. It keeps red missing-species wants and orange upgrade wants, groups matching cards by set, and retains the catalogue and downloaded scans on the device.
 
-Version 0.2.0 adds optional, no-login Supabase sync for one shared **David & Arwen** list. With blank values in `config.js`, the app continues to work entirely locally and keeps the v1 backup format and `dex-hunt-wants-v1` storage key.
+Version 0.3.0 adds Google sign-in and private Supabase family lists. Owners can create multiple lists, invite editors or viewers, remove access, and switch lists without signing in again. With blank values in `config.js`, the app continues to work entirely locally and keeps the v1 backup format.
 
 ## Local development
 
@@ -17,6 +17,6 @@ Open `http://127.0.0.1:4173/`. GitHub Pages still serves the static files from t
 
 ## Supabase
 
-Follow [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md). The schema migration is in `supabase/migrations/`, and browser configuration contains only public project/list values. Never put a secret/service-role key, database password, OAuth client secret, or provisioning credential in this repository.
+Follow [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md). The schema migrations are in `supabase/migrations/`, and browser configuration contains only the public project URL and publishable key. Never put a secret/service-role key, database password, Google client secret, or provisioning credential in this repository.
 
 The next-feature plan is maintained in [docs/ROADMAP.md](docs/ROADMAP.md).

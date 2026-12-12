@@ -70,8 +70,8 @@ export function saveRecoveryBackup(storage,wants,reason,userId=null,listId=null,
 export function loadRecoveryBackups(storage){try{const value=JSON.parse(storage.getItem(SYNC_BACKUP_KEY)||'[]');return Array.isArray(value)?value:[]}catch{return []}}
 
 export class SyncEngine {
- constructor({adapter,storage,getLocalWants,writeLocalWants,onState=()=>{},onFirstConnect=()=>{},online=()=>true,uuid=()=>crypto.randomUUID()}){
-  this.adapter=adapter;this.storage=storage;this.getLocalWants=getLocalWants;this.writeLocalWants=writeLocalWants;this.onState=onState;this.onFirstConnect=onFirstConnect;this.online=online;this.uuid=uuid;
+ constructor({adapter,storage,getLocalWants,writeLocalWants,onState=()=>{},onFirstConnect=()=>{},onContextChange=()=>{},online=()=>true,uuid=()=>crypto.randomUUID()}){
+  this.adapter=adapter;this.storage=storage;this.getLocalWants=getLocalWants;this.writeLocalWants=writeLocalWants;this.onState=onState;this.onFirstConnect=onFirstConnect;this.onContextChange=onContextChange;this.online=online;this.uuid=uuid;
   this.saved=loadSyncState(storage);this.session=null;this.memberships=[];this.membership=null;this.remote={wants:{},versions:{}};this.flushing=false;this.generation=0;this.snapshot={mode:'signed-out',pending:0,online:online()};
  }
  emit(extra={}){this.snapshot={...this.snapshot,online:this.online(),...extra};this.onState({...this.snapshot})}
@@ -85,25 +85,31 @@ export class SyncEngine {
  }
  async useSession(session){
   const generation=++this.generation;this.session=session||null;this.membership=null;this.memberships=[];this.remote={wants:{},versions:{}};
-  if(!session?.user){this.emit({mode:'error',user:null,list:null,pending:0,message:'The shared database connection is unavailable.'});return}
-  this.emit({mode:'connecting',user:session.user,list:null,message:'Loading shared list…'});
+  if(!session?.user){this.onContextChange(null);this.emit({mode:'signed-out',user:null,list:null,memberships:[],pending:0,message:'Sign in with Google to open your private family lists.'});return}
+  this.onContextChange({user:session.user,list:null});
+  this.emit({mode:'connecting',user:session.user,list:null,memberships:[],message:'Loading your private lists…'});
   try{
+   await this.adapter.claimInvites?.();if(generation!==this.generation)return;
    const memberships=await this.adapter.listMemberships(session.user.id);if(generation!==this.generation)return;
    this.memberships=memberships;
-   if(!memberships.length){this.emit({mode:'error',user:session.user,list:null,pending:0,message:'The shared list is not configured.'});return}
+   if(!memberships.length){this.emit({mode:'no-lists',user:session.user,list:null,memberships:[],pending:0,message:'Create a private list, or ask a list owner to invite this Google account.'});return}
    const selected=this.saved.selected[session.user.id],membership=memberships.find(item=>item.listId===selected)||memberships[0];
    await this.selectList(membership.listId,generation);
-  }catch(error){if(generation===this.generation)this.emit({mode:'error',user:session.user,list:null,message:`Could not load shared lists: ${error.message}`,error})}
+  }catch(error){if(generation===this.generation)this.emit({mode:'error',user:session.user,list:null,memberships:[],message:`Could not load private lists: ${error.message}`,error})}
  }
  async selectList(listId,generation=++this.generation){
   const membership=this.memberships.find(item=>item.listId===listId);if(!membership)throw Error('The shared list is not configured.');
   this.membership=membership;this.saved.selected[this.session.user.id]=listId;saveSyncState(this.storage,this.saved);
-  this.emit({mode:'connecting',user:this.session.user,list:membership,message:'Loading shared wants…'});
+  this.onContextChange({user:this.session.user,list:membership});
+  this.emit({mode:'connecting',user:this.session.user,list:membership,memberships:this.memberships,message:'Loading private wants…'});
   const rows=await this.adapter.fetchWants(listId);if(generation!==this.generation)return;
   this.remote=rowsToRemote(rows);const linkKey=this.linkKey();
   if(!this.saved.linked[linkKey]){
    const local=copyWants(this.getLocalWants());
    saveRecoveryBackup(this.storage,local,'before-first-sync',this.session.user.id,listId);
+   if(!this.canEdit()){
+    this.saved.linked[linkKey]={linkedAt:new Date().toISOString()};saveSyncState(this.storage,this.saved);this.writeVisible();this.emitReady('View-only list loaded on this device.');return;
+   }
    if(!Object.keys(local).length){
     this.saved.linked[linkKey]={linkedAt:new Date().toISOString()};saveSyncState(this.storage,this.saved);this.writeVisible();
     this.emitReady('Shared list loaded on this device.');await this.flush();return;
@@ -121,7 +127,7 @@ export class SyncEngine {
  writeVisible(){if(!this.session?.user||!this.membership)return;this.writeLocalWants(applyPending(this.remote.wants,this.saved.pending,this.session.user.id,this.membership.listId))}
  emitReady(message='Shared list is up to date.'){
   const pending=this.pendingForCurrent().length,mode=!this.online()?'offline':pending?'syncing':'ready';
-  this.emit({mode,user:this.session.user,list:this.membership,pending,message:!this.online()?`${pending} change${pending===1?'':'s'} waiting for a connection.`:message});
+  this.emit({mode,user:this.session.user,list:this.membership,memberships:this.memberships,pending,message:!this.online()?`${pending} change${pending===1?'':'s'} waiting for a connection.`:message});
  }
  async resolveFirstConnect(choice){
   if(this.snapshot.mode!=='needs-import')return;
@@ -183,7 +189,32 @@ export class SyncEngine {
   }finally{this.flushing=false;this.flushPromise=null}
  }
  contextMatches(generation,userId,listId){return this.generation===generation&&this.session?.user?.id===userId&&this.membership?.listId===listId}
- async retry(){if(this.session?.user&&this.membership)return this.refresh();return this.useSession(await this.adapter.getSession())}
+ async retry(){return this.useSession(await this.adapter.getSession())}
+ async signIn(){return this.adapter.signIn()}
+ async signOut(){this.backup('before-sign-out');return this.adapter.signOut()}
+ async createList(name){
+  if(!this.session?.user)throw Error('Sign in before creating a list.');
+  const membership=await this.adapter.createList(name);
+  this.saved.selected[this.session.user.id]=membership.listId;saveSyncState(this.storage,this.saved);
+  await this.useSession(await this.adapter.getSession());
+  return membership;
+ }
+ async inviteMember(email,permission='editor'){
+  if(this.membership?.permission!=='owner')throw Error('Only the list owner can invite people.');
+  return this.adapter.inviteMember(this.membership.listId,email,permission);
+ }
+ async listSharing(){
+  if(this.membership?.permission!=='owner')return [];
+  return this.adapter.listSharing(this.membership.listId);
+ }
+ async removeMember(userId){
+  if(this.membership?.permission!=='owner')throw Error('Only the list owner can remove people.');
+  await this.adapter.removeMember(this.membership.listId,userId);
+ }
+ async cancelInvite(inviteId){
+  if(this.membership?.permission!=='owner')throw Error('Only the list owner can cancel invitations.');
+  await this.adapter.cancelInvite(this.membership.listId,inviteId);
+ }
  backup(reason='manual-backup'){return saveRecoveryBackup(this.storage,this.getLocalWants(),reason,this.session?.user?.id||null,this.membership?.listId||null)}
  latestBackup(){return loadRecoveryBackups(this.storage)[0]||null}
 }

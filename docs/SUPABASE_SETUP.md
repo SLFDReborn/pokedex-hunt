@@ -1,74 +1,98 @@
-# Supabase setup for one shared list
+# Supabase setup for private family lists
 
-This release uses Supabase Postgres on the Free plan while GitHub Pages remains the frontend host. It deliberately has no login: every installed copy of the app uses Supabase's public `anon` role to access the same **David & Arwen** list.
+Version 0.3.0 uses Google through Supabase Auth. Every shopping list is private: only its owner and explicitly invited members can read it. Owners can create multiple lists, invite editors or viewers, remove access, and cancel pending invitations.
 
-Only want records sync. TCGdex catalogue data and all scans remain in the browser's IndexedDB/Cache Storage.
+The browser receives only the public Supabase URL and publishable key. Keep the Google client secret, Supabase secret/service-role keys, database password, and all other provisioning credentials out of this repository.
 
-## Security boundary
+## 1. Configure Google sign-in
 
-The project URL and publishable key are public browser configuration, not credentials for a person. Anyone who obtains the deployed app or those values can read and edit this one shared list. Do not store private information in it.
+In [Google Auth Platform](https://console.cloud.google.com/auth/clients), create an OAuth 2.0 Client ID with application type **Web application**.
 
-RLS still restricts reads and RPC writes to the fixed list ID `71b85130-88c7-4a63-a5c6-49160e89d850`. Direct table inserts, updates, and deletes remain revoked. A future multi-user migration can add Supabase Auth, list memberships, and editor/viewer permissions without changing the existing list or want identities.
+Add the origins that will run Pokédex Hunt:
 
-## 1. Create the project and apply the migration
+- `http://127.0.0.1:4173` for local development.
+- The production origin, such as `https://your-name.github.io`. Google origins do not include the repository path.
 
-1. Create a Supabase project.
-2. Apply `supabase/migrations/202612120001_shared_species_wants.sql` with the Supabase CLI (`supabase db push`) or paste it into the SQL Editor.
-3. Confirm that the `David & Arwen` list exists with ID `71b85130-88c7-4a63-a5c6-49160e89d850`.
+Under **Authorized redirect URIs**, add the callback URL shown on the Supabase Google provider page. It has this form:
 
-The migration enables and forces RLS on every exposed table. Mutations are only possible through `apply_species_want`, which checks the fixed list ID, expected row version, and unique operation ID. Collected wants remain as null-priority tombstones so a stale offline edit cannot recreate them.
-
-Do not run a production migration or change the live project without explicit approval.
-
-## 2. Add the public browser configuration
-
-Copy the Project URL and **publishable key** from the Supabase Connect dialog into `config.js`:
-
-```js
-export default {
-  supabaseUrl: 'https://your-project-ref.supabase.co',
-  supabasePublishableKey: 'sb_publishable_...',
-  sharedListId: '71b85130-88c7-4a63-a5c6-49160e89d850',
-  sharedListName: 'David & Arwen',
-  clientModuleUrl: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.90.1/+esm'
-};
+```text
+https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback
 ```
 
-No OAuth provider, redirect URL, email delivery, or Auth user is required. Never substitute a secret/service-role key, database password, OAuth client secret, or other provisioning credential.
+Copy the Google Client ID and Client Secret into **Supabase Dashboard → Authentication → Sign In / Providers → Google**, then enable Google. The client secret belongs only in that dashboard.
 
-## 3. First-device behavior
+If the Google consent screen is still in testing mode, add David, Arwen, and the other intended accounts as Google test users. Publishing the consent screen removes that test-user restriction.
 
-- A blank device pulls the shared list automatically.
-- A device with local wants pauses before linking and shows local/shared/merged counts.
-- **Merge this device into shared** adds device-only wants and uses red when priorities collide.
-- **Use the shared list** does not upload the old device list.
-- Before either choice, the original v1 local list is saved in `dex-hunt-pre-sync-backups-v1` and can be downloaded from the sync panel.
-- Retries are safe. Writes are individual species operations, never whole-list replacement.
+## 2. Configure allowed app redirects
 
-JSON merge imports sync normally. A replace import on a linked shared list requires typing `REPLACE`, saves another recovery backup, and emits explicit per-species changes/tombstones. The v1 JSON remains importable.
+In **Supabase Dashboard → Authentication → URL Configuration**:
 
-## 4. Verification checklist
+1. Set **Site URL** to the deployed app, for example `https://your-name.github.io/pokedex-hunt/`.
+2. Add the exact local redirect `http://127.0.0.1:4173/`.
+3. Add the exact production redirect, including the GitHub Pages repository path.
 
-1. With only the publishable configuration, two browser profiles see the same shared counts.
-2. Add, change priority, and collect from either profile, then refresh the other.
-3. Put one profile offline, edit, reload, reconnect, and confirm the pending count clears.
-4. Edit different species in both profiles before refresh; both changes must survive.
-5. Queue an old priority change offline, collect the same species elsewhere, reconnect, and confirm the collected tombstone wins.
-6. Retry an operation after interrupting its response; the version must increment only once.
-7. Attempt reads and RPC writes with another list UUID; RLS/the RPC must reject them.
-8. Attempt direct table insert, update, and delete calls with the publishable key; privileges must reject them.
-9. Block or pause the backend; local shopping and queued edits must keep working.
-10. Run the normal two-step mobile shopping flow and confirm downloaded catalogue data and scans still work offline.
+The app calculates its redirect from the current origin and pathname. Avoid broad production wildcards.
 
-Free-plan projects with insufficient database activity over a seven-day window may be paused; the local app continues working and pending operations retry after the project is restored.
+## 3. Apply the private-list migration
 
-## Schema extension boundary
+Apply both migrations in filename order with the Supabase CLI, or paste the second migration into the SQL Editor if the first one is already installed:
 
-Future migrations must keep the existing `(list_id, dex_number)` identity and tombstones import-compatible. Exact physical-card targets should be added as separate stable records keyed by list plus a catalogue identifier, with explicit language, collector number, and finish/variant fields rather than overloading `species_wants`. Quantity starts at one and should use a versioned outstanding-count field and an idempotent decrement RPC.
+1. `supabase/migrations/202612120001_shared_species_wants.sql`
+2. `supabase/migrations/202612120002_private_family_lists.sql`
+3. `supabase/migrations/202612120003_fix_create_list_owner.sql`
+
+The second migration immediately removes all anonymous reads and writes. It adds owners, list memberships, pending email invitations, authenticated RPCs, and membership-based RLS. The existing David & Arwen list and wants keep the same IDs, but nobody can access them until an administrator assigns the first owner.
+
+## 4. Assign the existing David & Arwen list
+
+1. Open the updated app and sign in once with David's or Arwen's Google account. The app will say that the account has no lists; this first sign-in creates the Supabase Auth user.
+2. In the Supabase SQL Editor, run the following with the same Google email:
+
+```sql
+select private.assign_legacy_list_owner('owner@example.com');
+```
+
+3. Refresh the app. The existing **David & Arwen** list and its wants will appear.
+4. Open **Manage & offline → Share this list** and invite the other person's Google email as an editor.
+
+`assign_legacy_list_owner` is not executable by browser roles. It refuses to replace a different existing owner.
+
+## 5. Creating and sharing other lists
+
+Any signed-in user can create a private list. The creator becomes its owner. For example, your sister can create her list and invite her husband as an editor.
+
+- If the invited email has already signed into Pokédex Hunt, access is added immediately.
+- Otherwise a pending invitation is stored for 30 days and claimed automatically when that confirmed Google email signs in.
+- Pokédex Hunt does not send invitation email yet; the owner should share the app link directly.
+- Owners can invite editors or view-only members, remove non-owner members, and cancel pending invitations.
+
+Authorization uses the immutable Supabase user UUID. Email is used only inside a server-side function to match a pending invitation to the confirmed Google account.
+
+## Privacy and offline behavior
+
+- The Google flow requests only `openid`, `email`, and `profile`.
+- Signed-out users cannot read any database list.
+- RLS checks membership for every list and want read; the write RPC separately requires owner or editor permission.
+- Cached wants use a separate browser-storage key for each user and list. Signing out hides the previous list from the app, and another account cannot flush its queued operations.
+- The original `dex-hunt-wants-v1` device list is copied only into the first authenticated list context on that browser. The normal first-connect merge screen and recovery backup remain available.
+- Catalogue data and card scans remain device-local and are not uploaded to Supabase.
+
+## Manual verification checklist
+
+1. A signed-out browser cannot read `shopping_lists`, `species_wants`, memberships, or invitations with the publishable key.
+2. David sees the assigned list; an unrelated signed-in account does not.
+3. David invites Arwen, and Arwen sees the list only after signing into the invited Google account.
+4. An editor can add, reprioritize, and collect wants; a viewer can read but cannot mutate through either the UI or RPC.
+5. Create a second family list and confirm its members cannot see David & Arwen.
+6. Remove a member and confirm refresh removes the list from their selector.
+7. Switch between two lists and confirm counts, want tiles, and shopping matches change immediately.
+8. Sign out on a shared device and confirm the private wants disappear from the UI.
+9. Queue an edit offline, switch accounts, reconnect, and confirm the queued operation remains bound to its original user and list.
+10. Confirm the local and production Google redirects both complete without an OAuth redirect error.
 
 ## Official references
 
-- [Secure frontend data access and RLS](https://supabase.com/docs/guides/database/secure-data)
-- [Publishable versus secret keys](https://supabase.com/docs/guides/getting-started/api-keys)
-- [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
-- [Free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing)
+- [Supabase Google sign-in](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+- [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+- [Supabase Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
+- [Supabase publishable versus secret keys](https://supabase.com/docs/guides/api/api-keys)

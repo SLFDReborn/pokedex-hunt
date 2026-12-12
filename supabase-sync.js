@@ -2,7 +2,7 @@ import config from './config.js';
 import {SyncEngine} from './sync-core.js';
 
 export const isSupabaseConfigured=()=>{
- try{const url=new URL(config.supabaseUrl);return url.protocol==='https:'&&url.hostname.endsWith('.supabase.co')&&/^sb_publishable_|^eyJ/.test(config.supabasePublishableKey||'')&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(config.sharedListId||'')}catch{return false}
+ try{const url=new URL(config.supabaseUrl);return url.protocol==='https:'&&url.hostname.endsWith('.supabase.co')&&/^sb_publishable_|^eyJ/.test(config.supabasePublishableKey||'')}catch{return false}
 };
 
 function normalizeError(error){
@@ -13,13 +13,35 @@ function normalizeError(error){
 async function createAdapter(){
  const moduleUrl=config.clientModuleUrl||'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.90.1/+esm';
  const {createClient}=await import(moduleUrl);
- const client=createClient(config.supabaseUrl,config.supabasePublishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+ const client=createClient(config.supabaseUrl,config.supabasePublishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  const data=async promise=>{const {data,error}=await promise;if(error)throw normalizeError(error);return data};
- const sharedSession={user:{id:'shared',email:null}};
  return {
-  async getSession(){return sharedSession},
-  onAuthStateChange(){},
-  async listMemberships(){return [{listId:config.sharedListId,name:config.sharedListName||'Shared list',permission:'editor'}]},
+  async getSession(){const {data:{session},error}=await client.auth.getSession();if(error)throw normalizeError(error);return session},
+  onAuthStateChange(callback){return client.auth.onAuthStateChange((event,session)=>callback(session,event)).data.subscription},
+  async signIn(){
+   const redirectTo=new URL(window.location.pathname,window.location.origin).href;
+   const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo,scopes:'openid email profile'}});
+   if(error)throw normalizeError(error);
+  },
+  async signOut(){const {error}=await client.auth.signOut({scope:'local'});if(error)throw normalizeError(error)},
+  async claimInvites(){return data(client.rpc('claim_list_invites'))},
+  async listMemberships(){
+   const rows=await data(client.rpc('list_my_lists'));
+   return (rows||[]).map(row=>({listId:row.list_id,name:row.name,permission:row.permission,ownerId:row.owner_id}));
+  },
+  async createList(name){
+   const rows=await data(client.rpc('create_shopping_list',{p_name:name}));
+   const row=Array.isArray(rows)?rows[0]:rows;
+   if(!row)throw Error('Supabase returned no new list.');
+   return {listId:row.list_id,name:row.name,permission:row.permission,ownerId:row.owner_id};
+  },
+  async inviteMember(listId,email,permission='editor'){
+   const rows=await data(client.rpc('invite_list_member',{p_list_id:listId,p_email:email,p_permission:permission}));
+   return Array.isArray(rows)?rows[0]:rows;
+  },
+  async listSharing(listId){return data(client.rpc('get_list_sharing',{p_list_id:listId}))},
+  async removeMember(listId,userId){return data(client.rpc('remove_list_member',{p_list_id:listId,p_user_id:userId}))},
+  async cancelInvite(listId,inviteId){return data(client.rpc('cancel_list_invite',{p_list_id:listId,p_invite_id:inviteId}))},
   async fetchWants(listId){return data(client.from('species_wants').select('dex_number,priority,version,updated_at').eq('list_id',listId))},
   async applyOperation(operation){
    const result=await data(client.rpc('apply_species_want',{p_list_id:operation.listId,p_dex_number:operation.dexNumber,p_priority:operation.priority,p_expected_version:operation.baseVersion,p_operation_id:operation.operationId}));
