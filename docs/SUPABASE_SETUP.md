@@ -1,6 +1,6 @@
 # Supabase setup for private family lists
 
-Version 0.4.1 uses Google through Supabase Auth. Every shopping list is private: only its owner and explicitly invited members can read it. Owners can create multiple lists, invite editors or viewers, remove access, and cancel pending invitations.
+Version 0.5.0 uses Google through Supabase Auth. Every shopping list is private: only its owners and explicitly invited viewers can read it. Owners can create multiple lists, manage equal co-owners or viewers, rename lists, change markers, remove access, and cancel pending invitations.
 
 The browser receives only the public Supabase URL and publishable key. Keep the Google client secret, Supabase secret/service-role keys, database password, and all other provisioning credentials out of this repository.
 
@@ -35,12 +35,13 @@ The app calculates its redirect from the current origin and pathname. Avoid broa
 
 ## 3. Apply the private-list migration
 
-Apply both migrations in filename order with the Supabase CLI, or paste the second migration into the SQL Editor if the first one is already installed:
+Apply the migrations in filename order with the Supabase CLI, or paste only the migrations not yet installed into the SQL Editor:
 
 1. `supabase/migrations/202612120001_shared_species_wants.sql`
 2. `supabase/migrations/202612120002_private_family_lists.sql`
 3. `supabase/migrations/202612120003_fix_create_list_owner.sql`
 4. `supabase/migrations/202612120004_exact_cards_and_quantities.sql`
+5. `supabase/migrations/202612120005_list_markers_and_coowners.sql`
 
 The second migration immediately removes all anonymous reads and writes. It adds owners, list memberships, pending email invitations, authenticated RPCs, and membership-based RLS. The existing David & Arwen list and wants keep the same IDs, but nobody can access them until an administrator assigns the first owner.
 
@@ -54,18 +55,18 @@ select private.assign_legacy_list_owner('owner@example.com');
 ```
 
 3. Refresh the app. The existing **David & Arwen** list and its wants will appear.
-4. Open **Manage & offline → Share this list** and invite the other person's Google email as an editor.
+4. Open **Manage & offline → Share this list** and invite the other person's Google email as an owner.
 
 `assign_legacy_list_owner` is not executable by browser roles. It refuses to replace a different existing owner.
 
 ## 5. Creating and sharing other lists
 
-Any signed-in user can create a private list. The creator becomes its owner. For example, your sister can create her list and invite her husband as an editor.
+Any signed-in user can create a private list with a 1–3 letter marker. The creator becomes its first owner. For example, your sister can create her list and invite her husband as an equal owner.
 
 - If the invited email has already signed into Pokédex Hunt, access is added immediately.
 - Otherwise a pending invitation is stored for 30 days and claimed automatically when that confirmed Google email signs in.
 - Pokédex Hunt does not send invitation email yet; the owner should share the app link directly.
-- Owners can invite editors or view-only members, remove non-owner members, and cancel pending invitations.
+- Owners can invite equal co-owners or view-only members, change roles, remove members, rename the list, change its marker, and cancel pending invitations. The final owner cannot be removed or downgraded.
 
 Authorization uses the immutable Supabase user UUID. Email is used only inside a server-side function to match a pending invitation to the confirmed Google account.
 
@@ -73,7 +74,7 @@ Authorization uses the immutable Supabase user UUID. Email is used only inside a
 
 - The Google flow requests only `openid`, `email`, and `profile`.
 - Signed-out users cannot read any database list.
-- RLS checks membership for every list and want read; the write RPC separately requires owner or editor permission.
+- RLS checks membership for every list and want read; write and list-management RPCs require owner permission.
 - Cached wants use a separate browser-storage key for each user and list. Signing out hides the previous list from the app, and another account cannot flush its queued operations.
 - The original `dex-hunt-wants-v1` device list is copied only into the first authenticated list context on that browser. The normal first-connect merge screen and recovery backup remain available.
 - Catalogue data and card scans remain device-local and are not uploaded to Supabase.
@@ -85,7 +86,7 @@ Authorization uses the immutable Supabase user UUID. Email is used only inside a
 1. A signed-out browser cannot read `shopping_lists`, `species_wants`, memberships, or invitations with the publishable key.
 2. David sees the assigned list; an unrelated signed-in account does not.
 3. David invites Arwen, and Arwen sees the list only after signing into the invited Google account.
-4. An editor can add, reprioritize, and collect wants; a viewer can read but cannot mutate through either the UI or RPC.
+4. A co-owner can add, reprioritize, and collect wants; a viewer can read but cannot mutate through either the UI or RPC.
 5. Create a second family list and confirm its members cannot see David & Arwen.
 6. Remove a member and confirm refresh removes the list from their selector.
 7. Switch between two lists and confirm counts, want tiles, and shopping matches change immediately.
@@ -96,6 +97,9 @@ Authorization uses the immutable Supabase user UUID. Email is used only inside a
 12. Add an exact card as both needed and upgrade, change its quantity, and confirm its square badge and count sync.
 13. For a card that matches both a species and exact target, use each find action separately and confirm the other target is unchanged.
 14. Retry the same quantity operation after interrupting its response and confirm it decrements only once.
+15. Confirm existing editor memberships became owners after migration 005.
+16. Create several lists with distinct markers and confirm Shop by set combines their matches, sorts owned matches first, uses circles for species and squares for exact cards, and fades viewer markers.
+17. Confirm two owners can rename the same list and manage members, but the final owner cannot be removed or changed to a viewer.
 
 ## Official references
 

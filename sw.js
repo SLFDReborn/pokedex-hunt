@@ -1,5 +1,5 @@
-const SHELL='dex-hunt-shell-v13', RUNTIME='dex-hunt-runtime-v1', IMAGES='dex-hunt-images-v3', OLD_IMAGES='dex-hunt-images-v2';
-const files=['./','./index.html','./style.css?v=0.4.1','./app.js?v=0.4.1','./model.js?v=0.4.1','./database.js?v=0.4.1','./images.js?v=0.4.1','./supabase-sync.js?v=0.4.1','./sync-core.js?v=0.4.1','./config.js','./demo.js','./manifest.webmanifest','./icon.svg','./icon192.png','./icon512.png'];
+const SHELL='dex-hunt-shell-v14', RUNTIME='dex-hunt-runtime-v1', IMAGES='dex-hunt-images-v3', OLD_IMAGES='dex-hunt-images-v2';
+const files=['./','./index.html','./style.css?v=0.5.0','./app.js?v=0.5.0','./model.js?v=0.5.0','./database.js?v=0.5.0','./images.js?v=0.5.0','./supabase-sync.js?v=0.5.0','./sync-core.js?v=0.5.0','./config.js','./demo.js','./manifest.webmanifest','./icon.svg','./icon192.png','./icon512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(SHELL).then(c=>c.addAll(files)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>(k.startsWith('dex-hunt-shell-')&&k!==SHELL)||k==='dex-hunt-images-v1').map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

@@ -1,9 +1,9 @@
 # Pokédex Hunt roadmap
 
-## Released locally: 0.4.1 — exact cards and quantities
+## Released locally: 0.5.0 — family-list markers and combined shopping
 
 - Google sign-in through Supabase Auth with persistent browser sessions.
-- Private owner/editor/viewer memberships, multiple lists, one-tap switching, and owner-managed invitations.
+- Private owner/viewer memberships, multiple lists, one-tap switching, and owner-managed invitations.
 - Pending invitations are matched server-side to a confirmed Google email; browser roles cannot read invitation records or `auth.users`.
 - Existing David & Arwen list and wants remain stable and receive an explicit administrator-assigned first owner.
 - Anonymous reads and writes are removed; RLS and write RPCs require authenticated membership.
@@ -16,12 +16,11 @@
 - Species and exact-card wants each support an outstanding quantity; finding one copy decrements one through an idempotent atomic operation.
 - A physical card matching both target kinds presents separate actions and never clears both silently.
 - v2 JSON exports retain exact cards and quantities while v1 imports remain supported.
+- Every list has a 1–3 letter marker; existing editor memberships migrate to equal owner status.
+- All owners can edit wants, list settings, and membership, while the database prevents an ownerless list.
+- Shop by set combines every accessible list, sorts owned matches first, and shows red/orange circle or square markers with view-only markers faded.
 
 Hosted verification and release publication remain separate approval-gated steps; see `docs/SUPABASE_SETUP.md`.
-
-## Next feature only: recipient markers
-
-Wait for the owner to choose when implementation begins.
 
 ## Later sequence (headlines only)
 

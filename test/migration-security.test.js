@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 
 const migrationUrl=new URL('../supabase/migrations/202612120002_private_family_lists.sql',import.meta.url);
 const targetsMigrationUrl=new URL('../supabase/migrations/202612120004_exact_cards_and_quantities.sql',import.meta.url);
+const coownersMigrationUrl=new URL('../supabase/migrations/202612120005_list_markers_and_coowners.sql',import.meta.url);
 
 test('private-list migration removes anonymous access and protects all exposed tables',async()=>{
  const sql=(await readFile(migrationUrl,'utf8')).toLowerCase();
@@ -47,5 +48,16 @@ test('exact card and quantity operations stay member-only and idempotent',async(
  assert.match(sql,/member\.permission in \('owner', 'editor'\)/);
  assert.match(sql,/private\.species_quantity_operations/);
  assert.match(sql,/private\.exact_card_quantity_operations/);
+ assert.doesNotMatch(sql,/grant (select|execute)[^;]+ to anon/);
+});
+
+test('co-owner migration keeps lists private and prevents ownerless lists',async()=>{
+ const sql=(await readFile(coownersMigrationUrl,'utf8')).toLowerCase();
+ assert.match(sql,/update public\.list_members set permission = 'owner' where permission = 'editor'/);
+ assert.match(sql,/check \(permission in \('owner', 'viewer'\)\)/);
+ assert.match(sql,/marker ~ '\^\[a-z\]\{1,3\}\$'/);
+ assert.match(sql,/private\.is_list_owner/);
+ assert.match(sql,/for update/);
+ assert.match(sql,/final owner cannot be removed/);
  assert.doesNotMatch(sql,/grant (select|execute)[^;]+ to anon/);
 });

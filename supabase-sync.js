@@ -1,5 +1,5 @@
 import config from './config.js';
-import {SyncEngine} from './sync-core.js?v=0.4.1';
+import {SyncEngine} from './sync-core.js?v=0.5.0';
 
 export const isSupabaseConfigured=()=>{
  try{const url=new URL(config.supabaseUrl);return url.protocol==='https:'&&url.hostname.endsWith('.supabase.co')&&/^sb_publishable_|^eyJ/.test(config.supabasePublishableKey||'')}catch{return false}
@@ -28,24 +28,28 @@ async function createAdapter(){
   async signOut(){const {error}=await client.auth.signOut({scope:'local'});if(error)throw normalizeError(error)},
   async claimInvites(){return data(client.rpc('claim_list_invites'))},
   async listMemberships(){
-   const rows=await data(client.rpc('list_my_lists'));
-   return (rows||[]).map(row=>({listId:row.list_id,name:row.name,permission:row.permission,ownerId:row.owner_id}));
+   const rows=await data(client.rpc('list_my_lists_v2'));
+   return (rows||[]).map(row=>({listId:row.list_id,name:row.name,marker:row.marker,permission:row.permission,ownerId:row.owner_id}));
   },
-  async createList(name){
-   const rows=await data(client.rpc('create_shopping_list',{p_name:name}));
+  async createList(name,marker){
+   const rows=await data(client.rpc('create_family_list',{p_name:name,p_marker:marker}));
    const row=Array.isArray(rows)?rows[0]:rows;
    if(!row)throw Error('Supabase returned no new list.');
-   return {listId:row.list_id,name:row.name,permission:row.permission,ownerId:row.owner_id};
+   return {listId:row.list_id,name:row.name,marker:row.marker,permission:row.permission,ownerId:row.owner_id};
   },
-  async inviteMember(listId,email,permission='editor'){
+  async renameList(listId,name,marker){return data(client.rpc('rename_family_list',{p_list_id:listId,p_name:name,p_marker:marker}))},
+  async inviteMember(listId,email,permission='owner'){
    const rows=await data(client.rpc('invite_list_member',{p_list_id:listId,p_email:email,p_permission:permission}));
    return Array.isArray(rows)?rows[0]:rows;
   },
   async listSharing(listId){return data(client.rpc('get_list_sharing',{p_list_id:listId}))},
+  async setMemberPermission(listId,userId,permission){return data(client.rpc('set_list_member_permission',{p_list_id:listId,p_user_id:userId,p_permission:permission}))},
   async removeMember(listId,userId){return data(client.rpc('remove_list_member',{p_list_id:listId,p_user_id:userId}))},
   async cancelInvite(listId,inviteId){return data(client.rpc('cancel_list_invite',{p_list_id:listId,p_invite_id:inviteId}))},
   async fetchWants(listId){return data(client.from('species_wants').select('dex_number,priority,quantity,version,quantity_version,updated_at').eq('list_id',listId))},
   async fetchExactWants(listId){return data(client.from('exact_card_wants').select('card_id,set_id,collector_number,card_name,language,variant,priority,quantity,version,quantity_version,updated_at').eq('list_id',listId))},
+  async fetchAllWants(){return data(client.from('species_wants').select('list_id,dex_number,priority,quantity,version,quantity_version,updated_at'))},
+  async fetchAllExactWants(){return data(client.from('exact_card_wants').select('list_id,card_id,set_id,collector_number,card_name,language,variant,priority,quantity,version,quantity_version,updated_at'))},
   async applyOperation(operation){
    let request;
    if(operation.kind==='species-quantity')request=client.rpc('adjust_species_want_quantity',{p_list_id:operation.listId,p_dex_number:operation.dexNumber,p_quantity_delta:operation.quantityDelta,p_revive_priority:operation.revivePriority,p_operation_id:operation.operationId});

@@ -108,10 +108,11 @@ export function saveRecoveryBackup(storage,wants,reason,userId=null,listId=null,
 export function loadRecoveryBackups(storage){try{const value=JSON.parse(storage.getItem(SYNC_BACKUP_KEY)||'[]');return Array.isArray(value)?value:[]}catch{return []}}
 
 export class SyncEngine {
- constructor({adapter,storage,getLocalWants,writeLocalWants,getLocalQuantities=()=>({}),getLocalExactWants=()=>({}),writeLocalExactWants=()=>{},onState=()=>{},onFirstConnect=()=>{},onContextChange=()=>{},online=()=>true,uuid=()=>crypto.randomUUID()}){
-  this.adapter=adapter;this.storage=storage;this.getLocalWants=getLocalWants;this.writeLocalWants=writeLocalWants;this.getLocalQuantities=getLocalQuantities;this.getLocalExactWants=getLocalExactWants;this.writeLocalExactWants=writeLocalExactWants;this.onState=onState;this.onFirstConnect=onFirstConnect;this.onContextChange=onContextChange;this.online=online;this.uuid=uuid;
-  this.saved=loadSyncState(storage);this.session=null;this.memberships=[];this.membership=null;this.remote=emptyRemote();this.flushing=false;this.generation=0;this.snapshot={mode:'signed-out',pending:0,online:online()};
+ constructor({adapter,storage,getLocalWants,writeLocalWants,getLocalQuantities=()=>({}),getLocalExactWants=()=>({}),writeLocalExactWants=()=>{},onState=()=>{},onFirstConnect=()=>{},onContextChange=()=>{},onOverview=()=>{},online=()=>true,uuid=()=>crypto.randomUUID()}){
+  this.adapter=adapter;this.storage=storage;this.getLocalWants=getLocalWants;this.writeLocalWants=writeLocalWants;this.getLocalQuantities=getLocalQuantities;this.getLocalExactWants=getLocalExactWants;this.writeLocalExactWants=writeLocalExactWants;this.onState=onState;this.onFirstConnect=onFirstConnect;this.onContextChange=onContextChange;this.onOverview=onOverview;this.online=online;this.uuid=uuid;
+  this.saved=loadSyncState(storage);this.session=null;this.memberships=[];this.membership=null;this.remote=emptyRemote();this.overview={lists:[],byList:{}};this.flushing=false;this.generation=0;this.snapshot={mode:'signed-out',pending:0,online:online()};
  }
+ setOverview(overview){this.overview=overview;this.onOverview({lists:[...overview.lists],byList:{...overview.byList}})}
  emit(extra={}){this.snapshot={...this.snapshot,online:this.online(),...extra};this.onState({...this.snapshot})}
  async start(){
   this.adapter.onAuthStateChange((session,event)=>setTimeout(()=>{
@@ -122,14 +123,14 @@ export class SyncEngine {
   const session=await this.adapter.getSession();await this.useSession(session);return this;
  }
  async useSession(session){
-  const generation=++this.generation;this.session=session||null;this.membership=null;this.memberships=[];this.remote=emptyRemote();
+  const generation=++this.generation;this.session=session||null;this.membership=null;this.memberships=[];this.remote=emptyRemote();this.setOverview({lists:[],byList:{}});
   if(!session?.user){this.onContextChange(null);this.emit({mode:'signed-out',user:null,list:null,memberships:[],pending:0,message:'Sign in with Google to open your private family lists.'});return}
   this.onContextChange({user:session.user,list:null});
   this.emit({mode:'connecting',user:session.user,list:null,memberships:[],message:'Loading your private lists…'});
   try{
    await this.adapter.claimInvites?.();if(generation!==this.generation)return;
    const memberships=await this.adapter.listMemberships(session.user.id);if(generation!==this.generation)return;
-   this.memberships=memberships;
+   this.memberships=memberships;this.setOverview({lists:[...memberships],byList:{}});
    if(!memberships.length){this.emit({mode:'no-lists',user:session.user,list:null,memberships:[],pending:0,message:'Create a private list, or ask a list owner to invite this Google account.'});return}
    const selected=this.saved.selected[session.user.id],membership=memberships.find(item=>item.listId===selected)||memberships[0];
    await this.selectList(membership.listId,generation);
@@ -142,6 +143,7 @@ export class SyncEngine {
   this.emit({mode:'connecting',user:this.session.user,list:membership,memberships:this.memberships,message:'Loading private wants…'});
   const [rows,cardRows]=await Promise.all([this.adapter.fetchWants(listId),this.adapter.fetchExactWants?.(listId)||Promise.resolve([])]);if(generation!==this.generation)return;
   this.remote={...emptyRemote(),...rowsToRemote(rows),cards:rowsToExactRemote(cardRows)};const linkKey=this.linkKey();
+  await this.refreshOverview(generation);if(generation!==this.generation)return;
   if(!this.saved.linked[linkKey]){
    const local=copyWants(this.getLocalWants()),localExact=this.getLocalExactWants();
    saveRecoveryBackup(this.storage,local,'before-first-sync',this.session.user.id,listId,new Date(),this.getLocalQuantities(),localExact);
@@ -162,7 +164,17 @@ export class SyncEngine {
  pendingForCurrent(){if(!this.session?.user||!this.membership)return [];return this.saved.pending.filter(op=>op.userId===this.session.user.id&&op.listId===this.membership.listId)}
  isReady(){return this.snapshot.mode==='ready'||this.snapshot.mode==='offline'||this.snapshot.mode==='syncing'||this.snapshot.mode==='error'||this.snapshot.mode==='expired'}
  canEdit(){return !!this.membership&&['owner','editor'].includes(this.membership.permission)}
- writeVisible(){if(!this.session?.user||!this.membership)return;const visible=applyPendingCollection(this.remote,this.saved.pending,this.session.user.id,this.membership.listId);this.writeLocalWants(visible.wants,visible.quantities);this.writeLocalExactWants(visible.cards)}
+ writeVisible(){if(!this.session?.user||!this.membership)return;const visible=applyPendingCollection(this.remote,this.saved.pending,this.session.user.id,this.membership.listId);this.writeLocalWants(visible.wants,visible.quantities);this.writeLocalExactWants(visible.cards);this.setOverview({lists:[...this.memberships],byList:{...this.overview.byList,[this.membership.listId]:{wants:{...visible.wants},quantities:{...visible.quantities},cards:Object.fromEntries(Object.entries(visible.cards).map(([key,card])=>[key,{...card}]))}}})}
+ async refreshOverview(generation=this.generation){
+  if(!this.session?.user||!this.adapter.fetchAllWants)return;
+  const [wantRows,cardRows]=await Promise.all([this.adapter.fetchAllWants(),this.adapter.fetchAllExactWants?.()||Promise.resolve([])]);if(generation!==this.generation)return;
+  const wantsByList={},cardsByList={};
+  for(const row of wantRows||[])(wantsByList[row.list_id]??=[]).push(row);
+  for(const row of cardRows||[])(cardsByList[row.list_id]??=[]).push(row);
+  const byList={};
+  for(const membership of this.memberships){const species=rowsToRemote(wantsByList[membership.listId]||[]),remote={wants:species.wants,quantities:species.quantities,cards:rowsToExactRemote(cardsByList[membership.listId]||[])};byList[membership.listId]=applyPendingCollection(remote,this.saved.pending,this.session.user.id,membership.listId)}
+  this.setOverview({lists:[...this.memberships],byList});
+ }
  emitReady(message='Shared list is up to date.'){
   const pending=this.pendingForCurrent().length,mode=!this.online()?'offline':pending?'syncing':'ready';
   this.emit({mode,user:this.session.user,list:this.membership,memberships:this.memberships,pending,message:!this.online()?`${pending} change${pending===1?'':'s'} waiting for a connection.`:message});
@@ -212,7 +224,7 @@ export class SyncEngine {
   if(!this.session?.user||!this.membership)return;
   if(!this.online()){this.emitReady();return}
   const generation=this.generation,userId=this.session.user.id,listId=this.membership.listId;
-  try{const [rows,cardRows]=await Promise.all([this.adapter.fetchWants(listId),this.adapter.fetchExactWants?.(listId)||Promise.resolve([])]);if(!this.contextMatches(generation,userId,listId))return;this.remote={...emptyRemote(),...rowsToRemote(rows),cards:rowsToExactRemote(cardRows)};this.writeVisible();this.emitReady('Shared list refreshed.');await this.flush()}
+  try{const [rows,cardRows]=await Promise.all([this.adapter.fetchWants(listId),this.adapter.fetchExactWants?.(listId)||Promise.resolve([])]);if(!this.contextMatches(generation,userId,listId))return;this.remote={...emptyRemote(),...rowsToRemote(rows),cards:rowsToExactRemote(cardRows)};await this.refreshOverview(generation);if(!this.contextMatches(generation,userId,listId))return;this.writeVisible();this.emitReady('Shared list refreshed.');await this.flush()}
   catch(error){if(!this.contextMatches(generation,userId,listId))return;this.emit({mode:'error',user:this.session.user,list:this.membership,pending:this.pendingForCurrent().length,message:`Refresh failed; local changes are safe. ${error.message}`,error})}
  }
  flush(){
@@ -264,14 +276,18 @@ export class SyncEngine {
  async retry(){return this.useSession(await this.adapter.getSession())}
  async signIn(){return this.adapter.signIn()}
  async signOut(){this.backup('before-sign-out');return this.adapter.signOut()}
- async createList(name){
+ async createList(name,marker){
   if(!this.session?.user)throw Error('Sign in before creating a list.');
-  const membership=await this.adapter.createList(name);
+  const membership=await this.adapter.createList(name,marker);
   this.saved.selected[this.session.user.id]=membership.listId;saveSyncState(this.storage,this.saved);
   await this.useSession(await this.adapter.getSession());
   return membership;
  }
- async inviteMember(email,permission='editor'){
+ async renameList(name,marker){
+  if(this.membership?.permission!=='owner')throw Error('Only an owner can change list settings.');
+  await this.adapter.renameList(this.membership.listId,name,marker);await this.useSession(await this.adapter.getSession());
+ }
+ async inviteMember(email,permission='owner'){
   if(this.membership?.permission!=='owner')throw Error('Only the list owner can invite people.');
   return this.adapter.inviteMember(this.membership.listId,email,permission);
  }
@@ -282,6 +298,10 @@ export class SyncEngine {
  async removeMember(userId){
   if(this.membership?.permission!=='owner')throw Error('Only the list owner can remove people.');
   await this.adapter.removeMember(this.membership.listId,userId);
+ }
+ async setMemberPermission(userId,permission){
+  if(this.membership?.permission!=='owner')throw Error('Only an owner can change access.');
+  await this.adapter.setMemberPermission(this.membership.listId,userId,permission);
  }
  async cancelInvite(inviteId){
   if(this.membership?.permission!=='owner')throw Error('Only the list owner can cancel invitations.');

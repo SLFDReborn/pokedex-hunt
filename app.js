@@ -1,8 +1,8 @@
-import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode} from './model.js?v=0.4.1';
+import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode} from './model.js?v=0.5.0';
 import {demo} from './demo.js';
-import {loadDb,storeDb,fullUpdate,targetedUpdate,pool} from './database.js?v=0.4.1';
-import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue} from './images.js?v=0.4.1';
-import {createSyncEngine,isSupabaseConfigured,signInWithGoogle} from './supabase-sync.js?v=0.4.1';
+import {loadDb,storeDb,fullUpdate,targetedUpdate,pool} from './database.js?v=0.5.0';
+import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue} from './images.js?v=0.5.0';
+import {createSyncEngine,isSupabaseConfigured,signInWithGoogle} from './supabase-sync.js?v=0.5.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const trustedUrl=s=>{try{const u=new URL(s);return u.protocol==='https:'?u.href:'./icon.svg'}catch{return './icon.svg'}};
@@ -27,7 +27,7 @@ function switchWantsContext(context){
  }
  let extras=readExtras(nextExtrasKey);if(!extras&&localStorage.getItem(legacyClaimKey)===contextId){extras=readExtras(key+':extras');if(extras)localStorage.setItem(nextExtrasKey,JSON.stringify(extras))}activeWantsKey=nextKey;activeExtrasKey=nextExtrasKey;wants=next||{};wantQuantities=extras?.quantities||{};exactWants=extras?.cards||{};normalizeExtras();limit=60;render();
 }
-let db=physicalCatalogue(demo),chosen=new Set(),limit=60,exactSearchLimit=40,busy=false,noticeTimer,sync=null,syncStarting=false,sharingRows=[],sharingLoading=false,syncState={mode:configured?'connecting':'local-only',message:configured?'Preparing private-list sign-in…':'Local-only mode. Add the public Supabase configuration to enable family sync.'};
+let db=physicalCatalogue(demo),chosen=new Set(),limit=60,exactSearchLimit=40,busy=false,noticeTimer,sync=null,syncStarting=false,sharingRows=[],sharingLoading=false,shoppingOverview={lists:[],byList:{}},syncState={mode:configured?'connecting':'local-only',message:configured?'Preparing private-list sign-in…':'Local-only mode. Add the public Supabase configuration to enable family sync.'};
 const name=n=>db.species[n]||`Pokémon #${pad(n)}`;
 const status=p=>`<span class="status ${p==='orange'?'upgrade':''}">${p==='red'?'Missing':'Upgrade'}</span>`;
 const exactStatus=p=>`<span class="status ${p==='orange'?'upgrade':''}">${p==='red'?'Need':'Upgrade'}</span>`;
@@ -91,7 +91,25 @@ if(mobileShop.addEventListener)mobileShop.addEventListener('change',onShopLayout
 function exactMatchesFilters(card,target){
  if(!target||!chosen.has(card.setId))return false;const priority=$('shopPriority').value;if(priority!=='all'&&target.priority!==priority)return false;const rarity=$('rarityFilter').value,rar=String(card.rarity||'').toLowerCase();if(rarity==='bulk'&&!['common','uncommon'].includes(rar))return false;if(rarity==='standard'&&!['common','uncommon','rare','rare holo','holo rare'].includes(rar))return false;const query=$('cardSearch').value.trim().toLowerCase();return !query||[card.name,card.localId,card.id,card.setId].some(value=>String(value).toLowerCase().includes(query));
 }
-function results(){return db.cards.map(card=>{const species=matches(card,wants,chosen,$('rarityFilter').value,$('shopPriority').value,$('cardSearch').value),exact=exactWants[exactKey(exactIdentity(card))],exactMatch=exactMatchesFilters(card,exact)?exact:null;if(!species&&!exactMatch)return null;return {...card,matched:species?.matched||[],speciesPriority:species?.priority||null,exactTarget:exactMatch,priority:species?.priority==='red'||exactMatch?.priority==='red'?'red':'orange'}}).filter(Boolean).sort(sortResults)}
+function shoppingTargets(){
+ const activeId=syncState.list?.listId||'local',fallback={listId:activeId,name:syncState.list?.name||'My list',marker:syncState.list?.marker||'ME',permission:syncState.list?.permission||'owner'};
+ const lists=shoppingOverview.lists.length?shoppingOverview.lists:[fallback],byList={...shoppingOverview.byList};
+ byList[activeId]={wants,quantities:wantQuantities,cards:exactWants};
+ return {lists:lists.some(list=>list.listId===activeId)?lists:[fallback,...lists],byList,activeId};
+}
+function results(){
+ const {lists,byList,activeId}=shoppingTargets();
+ return db.cards.map(card=>{
+  const markers=[];let activeSpecies=null,activeExact=null;
+  for(const list of lists){const targets=byList[list.listId]||{wants:{},quantities:{},cards:{}},species=matches(card,targets.wants||{},chosen,$('rarityFilter').value,$('shopPriority').value,$('cardSearch').value),exact=targets.cards?.[exactKey(exactIdentity(card))],exactMatch=exactMatchesFilters(card,exact)?exact:null;
+   if(species){const quantity=species.matched.reduce((sum,dex)=>sum+(targets.quantities?.[dex]||1),0);markers.push({list,shape:'circle',priority:species.priority,quantity,matched:species.matched});if(list.listId===activeId)activeSpecies=species}
+   if(exactMatch){markers.push({list,shape:'square',priority:exactMatch.priority,quantity:exactMatch.quantity});if(list.listId===activeId)activeExact=exactMatch}
+  }
+  if(!markers.length)return null;markers.sort((a,b)=>(a.list.permission==='viewer')-(b.list.permission==='viewer')||a.list.name.localeCompare(b.list.name));
+  return {...card,markers,matched:activeSpecies?.matched||[],speciesPriority:activeSpecies?.priority||null,exactTarget:activeExact,ownedMatch:markers.some(marker=>marker.list.permission!=='viewer'),priority:markers.some(marker=>marker.priority==='red')?'red':'orange'};
+ }).filter(Boolean).sort((a,b)=>Number(b.ownedMatch)-Number(a.ownedMatch)||sortResults(a,b));
+}
+function targetMarkers(card){return `<div class="list-target-markers">${card.markers.map(marker=>{const viewer=marker.list.permission==='viewer',kind=marker.shape==='circle'?'Pokémon target':'Exact-card target',quantity=marker.quantity>1?`<span class="marker-quantity">×${marker.quantity}</span>`:'';return `<span class="list-target-marker ${marker.shape} ${marker.priority}${viewer?' viewer':''}" title="${esc(marker.list.name)} · ${kind} · ${marker.priority==='red'?'Need':'Upgrade'} ×${marker.quantity}${viewer?' · view only':''}" aria-label="${esc(marker.list.name)}: ${kind}, ${marker.priority==='red'?'need':'upgrade'}, quantity ${marker.quantity}${viewer?', view only':''}">${esc(marker.list.marker||'?')}${quantity}</span>`}).join('')}</div>`}
 const queueImage=createImageQueue(4);
 async function showCardImage(box){
  if(!box.card||box.dataset.loading)return;
@@ -113,7 +131,7 @@ const previewObserver='IntersectionObserver'in window?new IntersectionObserver(e
 function renderCards(){updateShopSummary();const rows=results(),setMap=new Map(db.sets.map(s=>[s.id,s]));let missing=Object.keys(wants).filter(n=>db.mode==='targeted'&&!db.covered.includes(Number(n))).length;
  const info=db.mode==='sample'?'Sample catalogue only — download the database in Manage & offline.':missing?`${missing} wants not downloaded yet — update the database.`:'';
  $('resultCount').textContent=(chosen.size?`${rows.length} matching cards · ${chosen.size} selected set${chosen.size===1?'':'s'}`:'Select one or more sets to see cards.')+(info?' · '+info:'');
- $('cardGrid').innerHTML=rows.length?rows.slice(0,limit).map(c=>{const s=setMap.get(c.setId)||{},exactEncoded=c.exactTarget?encodeURIComponent(exactKey(c.exactTarget)):'';return `<article class="card ${c.priority==='orange'?'orangeborder':''}"><div class="target-badges">${c.speciesPriority?`<span class="target-badge"><i class="dot ${c.speciesPriority}"></i> Pokémon ×${Math.max(...c.matched.map(n=>wantQuantities[n]||1))}</span>`:''}${c.exactTarget?`<span class="target-badge"><i class="square ${c.exactTarget.priority}"></i> Exact ×${c.exactTarget.quantity}</span>`:''}</div><div class="card-preview" data-image-id="${esc(c.id)}" aria-label="${esc(c.name)} card image"><span class="image-note">Loading card image…</span></div><h3>${esc(c.name)}</h3><div class="meta">${esc(s.code||c.setId)} · ${esc(c.localId)}${s.official?'/'+s.official:''} · ${esc(c.rarity)}</div><div class="meta">${c.matched.map(n=>'#'+pad(n)+' '+esc(name(n))).join(', ')}</div>${c.matched.length?`<button class="primary" data-card="${esc(c.id)}">Found for Pokédex</button>`:''}${c.exactTarget?`<button class="primary" data-shop-found-exact="${exactEncoded}">Found exact copy</button>`:`<button class="secondary" data-add-exact="${esc(c.id)}">Track exact printing</button>`}</article>`}).join(''):empty(!chosen.size?'Choose a set above.':!Object.keys(wants).length&&!Object.keys(exactWants).length?'Add some wants first.':db.mode==='sample'?'No matching sample cards. Download the full English catalogue.':'No matching cards in the downloaded data for these filters.');
+ $('cardGrid').innerHTML=rows.length?rows.slice(0,limit).map(c=>{const s=setMap.get(c.setId)||{},exactEncoded=c.exactTarget?encodeURIComponent(exactKey(c.exactTarget)):'',editable=sync?.canEdit?.()??true;return `<article class="card ${c.priority==='orange'?'orangeborder':''}">${targetMarkers(c)}<div class="card-preview" data-image-id="${esc(c.id)}" aria-label="${esc(c.name)} card image"><span class="image-note">Loading card image…</span></div><h3>${esc(c.name)}</h3><div class="meta">${esc(s.code||c.setId)} · ${esc(c.localId)}${s.official?'/'+s.official:''} · ${esc(c.rarity)}</div>${c.matched.length?`<div class="meta">Selected list: ${c.matched.map(n=>'#'+pad(n)+' '+esc(name(n))).join(', ')}</div>`:''}${editable&&c.matched.length?`<button class="primary" data-card="${esc(c.id)}">Found for selected list</button>`:''}${editable?(c.exactTarget?`<button class="primary" data-shop-found-exact="${exactEncoded}">Found exact copy</button>`:`<button class="secondary" data-add-exact="${esc(c.id)}">Track exact printing</button>`):''}</article>`}).join(''):empty(!chosen.size?'Choose a set above.':shoppingTargets().lists.length?'No matching cards across your accessible lists.':db.mode==='sample'?'No matching sample cards. Download the full English catalogue.':'No matching cards in the downloaded data for these filters.');
  $('more').hidden=rows.length<=limit;
  if(previewObserver)previewObserver.disconnect();
  const cards=new Map(rows.slice(0,limit).map(c=>[c.id,c]));
@@ -135,12 +153,14 @@ function renderSync(){
  }
  const memberships=state.memberships||[];$('listControls').hidden=!connected;$('createListForm').hidden=!signedIn;
  if(connected){
-  $('listSelect').innerHTML=memberships.map(item=>`<option value="${esc(item.listId)}" ${item.listId===state.list.listId?'selected':''}>${esc(item.name)}${item.permission==='viewer'?' (view only)':''}</option>`).join('');
-  $('listSelect').disabled=memberships.length<2;$('syncIdentity').textContent=`${state.list.permission==='owner'?'Owner':state.list.permission==='editor'?'Can edit':'View only'} · only invited members can access this list`;
+  $('listSelect').innerHTML=memberships.map(item=>`<option value="${esc(item.listId)}" ${item.listId===state.list.listId?'selected':''}>[${esc(item.marker)}] ${esc(item.name)}${item.permission==='viewer'?' (view only)':''}</option>`).join('');
+  $('listSelect').disabled=memberships.length<2;$('syncIdentity').textContent=`${state.list.permission==='owner'?'Owner':'View only'} · only invited members can access this list`;
  }
+ $('listSettingsForm').hidden=!owner||decision;
+ if(owner){if(document.activeElement!==$('listName'))$('listName').value=state.list.name||'';if(document.activeElement!==$('listMarker'))$('listMarker').value=state.list.marker||''}
  $('sharingPanel').hidden=!owner||decision;
  if(owner){
-  $('sharingList').innerHTML=sharingLoading?'<p class="muted">Loading members…</p>':sharingRows.length?sharingRows.map(row=>`<div class="sharing-entry"><span><strong>${esc(row.display_name||row.email)}</strong><small>${esc(row.email)}</small></span><i class="permission">${row.entry_type==='invite'?'Pending '+row.permission:row.permission}</i>${row.permission==='owner'?'':`<button class="secondary" type="button" data-${row.entry_type==='invite'?'cancel-invite':'remove-member'}="${esc(row.entry_id)}">${row.entry_type==='invite'?'Cancel invite':'Remove'}</button>`}</div>`).join(''):'<p class="muted">Only you have access.</p>';
+  $('sharingList').innerHTML=sharingLoading?'<p class="muted">Loading members…</p>':sharingRows.length?sharingRows.map(row=>row.entry_type==='invite'?`<div class="sharing-entry"><span><strong>${esc(row.display_name||row.email)}</strong><small>${esc(row.email)}</small></span><i class="permission">Pending ${esc(row.permission)}</i><button class="secondary" type="button" data-cancel-invite="${esc(row.entry_id)}">Cancel invite</button></div>`:`<div class="sharing-entry"><span><strong>${esc(row.display_name||row.email)}</strong><small>${esc(row.email)}</small></span><select class="member-permission" data-member-permission="${esc(row.entry_id)}" aria-label="Access for ${esc(row.display_name||row.email)}"><option value="owner" ${row.permission==='owner'||row.permission==='editor'?'selected':''}>Owner</option><option value="viewer" ${row.permission==='viewer'?'selected':''}>View only</option></select><button class="secondary" type="button" data-remove-member="${esc(row.entry_id)}">Remove</button></div>`).join(''):'<p class="muted">Only you have access.</p>';
  }
  $('syncDecision').hidden=!decision;
  if(decision&&state.preview){
@@ -241,12 +261,14 @@ $('googleSignIn').onclick=async()=>{const button=$('googleSignIn'),label=button.
 $('signOut').onclick=()=>sync&&sync.signOut().catch(error=>notify('Could not sign out: '+error.message,true));
 $('syncRefresh').onclick=()=>sync&&sync.retry().then(()=>refreshSharing(true)).catch(error=>notify('Could not refresh lists: '+error.message,true));
 $('listSelect').onchange=e=>sync&&sync.selectList(e.target.value).then(()=>refreshSharing(true)).catch(error=>notify('Could not switch lists: '+error.message,true));
-$('createListForm').onsubmit=e=>{e.preventDefault();const input=$('newListName'),name=input.value.trim();if(!name||!sync)return;sync.createList(name).then(()=>{input.value='';notify(`Created private list “${name}”.`);refreshSharing(true)}).catch(error=>notify('Could not create list: '+error.message,true))};
+$('createListForm').onsubmit=e=>{e.preventDefault();const input=$('newListName'),markerInput=$('newListMarker'),name=input.value.trim(),marker=markerInput.value.trim().toUpperCase();if(!name||!marker||!sync)return;sync.createList(name,marker).then(()=>{input.value='';markerInput.value='';notify(`Created private list “${name}”.`);refreshSharing(true)}).catch(error=>notify('Could not create list: '+error.message,true))};
+$('listSettingsForm').onsubmit=e=>{e.preventDefault();const name=$('listName').value.trim(),marker=$('listMarker').value.trim().toUpperCase();if(!name||!marker||!sync)return;sync.renameList(name,marker).then(()=>{notify('List settings saved.');refreshSharing(true)}).catch(error=>notify('Could not save list settings: '+error.message,true))};
 $('inviteForm').onsubmit=e=>{e.preventDefault();const input=$('inviteEmail'),email=input.value.trim(),permission=$('invitePermission').value;if(!email||!sync)return;sync.inviteMember(email,permission).then(result=>{input.value='';notify(result?.status==='member'?`${result.email} now has access.`:`Invitation saved for ${result?.email||email}. Ask them to open the app and sign in.`);refreshSharing(true)}).catch(error=>notify('Could not invite that account: '+error.message,true))};
 $('mergeToShared').onclick=()=>sync?.resolveFirstConnect('merge').catch(error=>notify('Could not merge wants: '+error.message,true));
 $('useShared').onclick=()=>sync?.resolveFirstConnect('shared').catch(error=>notify('Could not load shared wants: '+error.message,true));
 $('downloadRecovery').onclick=()=>{const backup=sync?.latestBackup?.();if(backup)downloadJson(backup.collection||backup.wants,`pokedex-hunt-recovery-${backup.createdAt.slice(0,10)}.json`)};
-document.addEventListener('click',e=>{const button=e.target.closest('button');if(!button)return;const memberId=button.dataset.removeMember,inviteId=button.dataset.cancelInvite;if(memberId){if(!confirm('Remove this person from the private list?'))return;sync?.removeMember(memberId).then(()=>{notify('List access removed.');refreshSharing(true)}).catch(error=>notify('Could not remove access: '+error.message,true))}else if(inviteId){sync?.cancelInvite(inviteId).then(()=>{notify('Invitation cancelled.');refreshSharing(true)}).catch(error=>notify('Could not cancel invitation: '+error.message,true))}});
+document.addEventListener('click',e=>{const button=e.target.closest('button');if(!button)return;const memberId=button.dataset.removeMember,inviteId=button.dataset.cancelInvite;if(memberId){if(!confirm('Remove this person from the private list? The final owner cannot be removed.'))return;sync?.removeMember(memberId).then(()=>{notify('List access removed.');return memberId===syncState.user?.id?sync.retry():refreshSharing(true)}).catch(error=>notify('Could not remove access: '+error.message,true))}else if(inviteId){sync?.cancelInvite(inviteId).then(()=>{notify('Invitation cancelled.');refreshSharing(true)}).catch(error=>notify('Could not cancel invitation: '+error.message,true))}});
+document.addEventListener('change',e=>{const select=e.target.closest('[data-member-permission]');if(!select)return;const userId=select.dataset.memberPermission,permission=select.value;if(!confirm(`Change this member to ${permission==='owner'?'an owner':'view only'}? The final owner cannot be downgraded.`)){refreshSharing(true);return}sync?.setMemberPermission(userId,permission).then(()=>{notify('Member access updated.');return userId===syncState.user?.id?sync.retry():refreshSharing(true)}).catch(error=>{notify('Could not change access: '+error.message,true);refreshSharing(true)})});
 async function refreshSharing(force=false){
  const list=syncState?.list,keyForList=list?.permission==='owner'?list.listId:'';
  if(!keyForList){refreshSharing.token=null;sharingRows=[];sharingLoading=false;renderSync();return}
@@ -258,7 +280,7 @@ async function initializeSync(){
  if(!isSupabaseConfigured()){renderSync();return}if(sync||syncStarting)return;syncStarting=true;
  try{
   await serviceWorkerReady;
-  sync=await createSyncEngine({storage:localStorage,getLocalWants:()=>wants,writeLocalWants:(next,quantities)=>save(next,{queue:false,quantities:quantities||wantQuantities}),getLocalQuantities:()=>wantQuantities,getLocalExactWants:()=>exactWants,writeLocalExactWants:saveExact,onContextChange:switchWantsContext,onState:state=>{const previousOwnerList=syncState?.list?.permission==='owner'?syncState.list.listId:'';syncState=state;renderSync();const nextOwnerList=state.list?.permission==='owner'?state.list.listId:'';if(nextOwnerList&&nextOwnerList!==previousOwnerList)refreshSharing(true);else if(!nextOwnerList){sharingRows=[];sharingLoading=false;refreshSharing.key='';refreshSharing.token=null}},onFirstConnect:()=>renderSync(),online:()=>navigator.onLine});
+  sync=await createSyncEngine({storage:localStorage,getLocalWants:()=>wants,writeLocalWants:(next,quantities)=>save(next,{queue:false,quantities:quantities||wantQuantities}),getLocalQuantities:()=>wantQuantities,getLocalExactWants:()=>exactWants,writeLocalExactWants:saveExact,onContextChange:switchWantsContext,onOverview:overview=>{shoppingOverview=overview;renderCards()},onState:state=>{const previousOwnerList=syncState?.list?.permission==='owner'?syncState.list.listId:'';syncState=state;renderSync();const nextOwnerList=state.list?.permission==='owner'?state.list.listId:'';if(nextOwnerList&&nextOwnerList!==previousOwnerList)refreshSharing(true);else if(!nextOwnerList){sharingRows=[];sharingLoading=false;refreshSharing.key='';refreshSharing.token=null}},onFirstConnect:()=>renderSync(),online:()=>navigator.onLine});
   await sync.start();renderSync();
  }catch(error){sync=null;syncState={mode:'error',message:`Private sync could not start. ${error.message}`};renderSync()}finally{syncStarting=false}
 }

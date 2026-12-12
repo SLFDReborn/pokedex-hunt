@@ -2,7 +2,7 @@
 
 Pokédex Hunt is a mobile-first, installable shopping companion for an English Pokémon card binder. It keeps red missing-species wants and orange upgrade wants, groups matching cards by set, and retains the catalogue and downloaded scans on the device.
 
-Version 0.4.1 adds exact-card wants and multiple outstanding copies for both Pokémon and exact cards, with a mobile cache fix for quantity actions. Google-authenticated private family lists remain the sync boundary. Existing v1 backups stay importable; v2 exports include quantities and exact-card identities.
+Version 0.5.0 adds multiple named lists with 1–3 letter shopping markers, equal co-owner and view-only access, owner-managed settings and membership, and one combined shopping search across every accessible list. Existing editors migrate to owners; v2 exports still include quantities and exact-card identities.
 
 ## Local development
 
