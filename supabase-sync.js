@@ -20,8 +20,10 @@ async function createAdapter(){
   onAuthStateChange(callback){return client.auth.onAuthStateChange((event,session)=>callback(session,event)).data.subscription},
   async signIn(){
    const redirectTo=new URL(window.location.pathname,window.location.origin).href;
-   const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo,scopes:'openid email profile'}});
+   const {data:oauth,error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo,scopes:'openid email profile',skipBrowserRedirect:true}});
    if(error)throw normalizeError(error);
+   if(!oauth?.url)throw Error('Supabase returned no Google authorization URL.');
+   window.location.assign(oauth.url);
   },
   async signOut(){const {error}=await client.auth.signOut({scope:'local'});if(error)throw normalizeError(error)},
   async claimInvites(){return data(client.rpc('claim_list_invites'))},
@@ -50,7 +52,18 @@ async function createAdapter(){
  };
 }
 
+let adapterPromise;
+async function getAdapter(){
+ if(!adapterPromise)adapterPromise=createAdapter().catch(error=>{adapterPromise=null;throw error});
+ return adapterPromise;
+}
+
+export async function signInWithGoogle(){
+ if(!isSupabaseConfigured())throw Error('Supabase is not configured.');
+ return (await getAdapter()).signIn();
+}
+
 export async function createSyncEngine(options){
  if(!isSupabaseConfigured())return null;
- const adapter=await createAdapter();return new SyncEngine({...options,adapter});
+ const adapter=await getAdapter();return new SyncEngine({...options,adapter});
 }

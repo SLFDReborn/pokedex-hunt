@@ -2,7 +2,7 @@ import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,
 import {demo} from './demo.js';
 import {loadDb,storeDb,fullUpdate,targetedUpdate,pool} from './database.js?v=0.3.0';
 import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue} from './images.js?v=0.3.0';
-import {createSyncEngine,isSupabaseConfigured} from './supabase-sync.js?v=0.3.0';
+import {createSyncEngine,isSupabaseConfigured,signInWithGoogle} from './supabase-sync.js?v=0.3.1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const trustedUrl=s=>{try{const u=new URL(s);return u.protocol==='https:'?u.href:'./icon.svg'}catch{return './icon.svg'}};
@@ -69,7 +69,8 @@ function setShopStep(step){
 }
 $('viewCards').onclick=()=>{if(chosen.size)setShopStep('cards')};
 $('backToSets').onclick=()=>setShopStep('sets');
-mobileShop.addEventListener('change',()=>{if(mobileShop.matches&&$('shop').dataset.step==='sets'){$('setList').hidden=false;$('setToggle').textContent='Hide sets';$('setToggle').setAttribute('aria-expanded','true')}});
+const onShopLayoutChange=()=>{if(mobileShop.matches&&$('shop').dataset.step==='sets'){$('setList').hidden=false;$('setToggle').textContent='Hide sets';$('setToggle').setAttribute('aria-expanded','true')}};
+if(mobileShop.addEventListener)mobileShop.addEventListener('change',onShopLayoutChange);else mobileShop.addListener?.(onShopLayoutChange);
 function results(){return db.cards.map(c=>matches(c,wants,chosen,$('rarityFilter').value,$('shopPriority').value,$('cardSearch').value)).filter(Boolean).sort(sortResults)}
 const queueImage=createImageQueue(4);
 async function showCardImage(box){
@@ -183,7 +184,7 @@ $('protectStorage').onclick=async()=>{try{
  notify(granted?'Offline data protected against automatic eviction.':'Your browser did not grant persistent storage. Keep regular JSON backups.');
  }catch(e){notify('Unable to request persistent storage: '+e.message,true)}};
 refreshStorage();
-$('googleSignIn').onclick=()=>{if(!sync){notify('Sign-in is still preparing. Please try again.',true);return}sync.signIn().catch(error=>notify('Google sign-in could not start: '+error.message,true))};
+$('googleSignIn').onclick=async()=>{const button=$('googleSignIn'),label=button.textContent;button.disabled=true;button.textContent='Opening Google…';notify('Opening secure Google sign-in…');try{await signInWithGoogle()}catch(error){button.disabled=false;button.textContent=label;notify('Google sign-in could not start: '+error.message,true)}};
 $('signOut').onclick=()=>sync&&sync.signOut().catch(error=>notify('Could not sign out: '+error.message,true));
 $('syncRefresh').onclick=()=>sync&&sync.retry().then(()=>refreshSharing(true)).catch(error=>notify('Could not refresh lists: '+error.message,true));
 $('listSelect').onchange=e=>sync&&sync.selectList(e.target.value).then(()=>refreshSharing(true)).catch(error=>notify('Could not switch lists: '+error.message,true));

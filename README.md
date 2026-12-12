@@ -2,7 +2,7 @@
 
 Pokédex Hunt is a mobile-first, installable shopping companion for an English Pokémon card binder. It keeps red missing-species wants and orange upgrade wants, groups matching cards by set, and retains the catalogue and downloaded scans on the device.
 
-Version 0.3.0 adds Google sign-in and private Supabase family lists. Owners can create multiple lists, invite editors or viewers, remove access, and switch lists without signing in again. With blank values in `config.js`, the app continues to work entirely locally and keeps the v1 backup format.
+Version 0.3.1 adds Google sign-in and private Supabase family lists, including a mobile OAuth redirect fix. Owners can create multiple lists, invite editors or viewers, remove access, and switch lists without signing in again. With blank values in `config.js`, the app continues to work entirely locally and keeps the v1 backup format.
 
 ## Local development
 

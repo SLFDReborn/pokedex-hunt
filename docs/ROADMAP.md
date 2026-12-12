@@ -1,6 +1,6 @@
 # Pokédex Hunt roadmap
 
-## Released locally: 0.3.0 — private family lists
+## Released locally: 0.3.1 — private family lists
 
 - Google sign-in through Supabase Auth with persistent browser sessions.
 - Private owner/editor/viewer memberships, multiple lists, one-tap switching, and owner-managed invitations.
