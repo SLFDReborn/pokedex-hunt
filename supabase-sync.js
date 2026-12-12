@@ -44,9 +44,15 @@ async function createAdapter(){
   async listSharing(listId){return data(client.rpc('get_list_sharing',{p_list_id:listId}))},
   async removeMember(listId,userId){return data(client.rpc('remove_list_member',{p_list_id:listId,p_user_id:userId}))},
   async cancelInvite(listId,inviteId){return data(client.rpc('cancel_list_invite',{p_list_id:listId,p_invite_id:inviteId}))},
-  async fetchWants(listId){return data(client.from('species_wants').select('dex_number,priority,version,updated_at').eq('list_id',listId))},
+  async fetchWants(listId){return data(client.from('species_wants').select('dex_number,priority,quantity,version,quantity_version,updated_at').eq('list_id',listId))},
+  async fetchExactWants(listId){return data(client.from('exact_card_wants').select('card_id,set_id,collector_number,card_name,language,variant,priority,quantity,version,quantity_version,updated_at').eq('list_id',listId))},
   async applyOperation(operation){
-   const result=await data(client.rpc('apply_species_want',{p_list_id:operation.listId,p_dex_number:operation.dexNumber,p_priority:operation.priority,p_expected_version:operation.baseVersion,p_operation_id:operation.operationId}));
+   let request;
+   if(operation.kind==='species-quantity')request=client.rpc('adjust_species_want_quantity',{p_list_id:operation.listId,p_dex_number:operation.dexNumber,p_quantity_delta:operation.quantityDelta,p_revive_priority:operation.revivePriority,p_operation_id:operation.operationId});
+   else if(operation.kind==='exact-set')request=client.rpc('apply_exact_card_want',{p_list_id:operation.listId,p_card_id:operation.card.cardId,p_set_id:operation.card.setId,p_collector_number:operation.card.collectorNumber,p_card_name:operation.card.cardName,p_language:operation.card.language,p_variant:operation.card.variant,p_priority:operation.priority,p_expected_version:operation.baseVersion,p_operation_id:operation.operationId});
+   else if(operation.kind==='exact-quantity')request=client.rpc('adjust_exact_card_quantity',{p_list_id:operation.listId,p_card_id:operation.card.cardId,p_set_id:operation.card.setId,p_collector_number:operation.card.collectorNumber,p_card_name:operation.card.cardName,p_language:operation.card.language,p_variant:operation.card.variant,p_quantity_delta:operation.quantityDelta,p_revive_priority:operation.revivePriority,p_operation_id:operation.operationId});
+   else request=client.rpc('apply_species_want',{p_list_id:operation.listId,p_dex_number:operation.dexNumber,p_priority:operation.priority,p_expected_version:operation.baseVersion,p_operation_id:operation.operationId});
+   const result=await data(request);
    const row=Array.isArray(result)?result[0]:result;if(!row)throw Error('Supabase returned no want record.');return row;
   }
  };

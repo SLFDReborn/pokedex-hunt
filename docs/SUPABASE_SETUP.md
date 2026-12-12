@@ -1,6 +1,6 @@
 # Supabase setup for private family lists
 
-Version 0.3.0 uses Google through Supabase Auth. Every shopping list is private: only its owner and explicitly invited members can read it. Owners can create multiple lists, invite editors or viewers, remove access, and cancel pending invitations.
+Version 0.4.0 uses Google through Supabase Auth. Every shopping list is private: only its owner and explicitly invited members can read it. Owners can create multiple lists, invite editors or viewers, remove access, and cancel pending invitations.
 
 The browser receives only the public Supabase URL and publishable key. Keep the Google client secret, Supabase secret/service-role keys, database password, and all other provisioning credentials out of this repository.
 
@@ -40,6 +40,7 @@ Apply both migrations in filename order with the Supabase CLI, or paste the seco
 1. `supabase/migrations/202612120001_shared_species_wants.sql`
 2. `supabase/migrations/202612120002_private_family_lists.sql`
 3. `supabase/migrations/202612120003_fix_create_list_owner.sql`
+4. `supabase/migrations/202612120004_exact_cards_and_quantities.sql`
 
 The second migration immediately removes all anonymous reads and writes. It adds owners, list memberships, pending email invitations, authenticated RPCs, and membership-based RLS. The existing David & Arwen list and wants keep the same IDs, but nobody can access them until an administrator assigns the first owner.
 
@@ -76,6 +77,8 @@ Authorization uses the immutable Supabase user UUID. Email is used only inside a
 - Cached wants use a separate browser-storage key for each user and list. Signing out hides the previous list from the app, and another account cannot flush its queued operations.
 - The original `dex-hunt-wants-v1` device list is copied only into the first authenticated list context on that browser. The normal first-connect merge screen and recovery backup remain available.
 - Catalogue data and card scans remain device-local and are not uploaded to Supabase.
+- Exact-card wants store only their stable catalogue ID, set, collector number, language, variant label, status, and outstanding quantity. Scans remain device-local.
+- Quantity adjustments are atomic and idempotent. Recording one find decrements one outstanding copy; retrying the same queued operation cannot decrement twice.
 
 ## Manual verification checklist
 
@@ -89,6 +92,10 @@ Authorization uses the immutable Supabase user UUID. Email is used only inside a
 8. Sign out on a shared device and confirm the private wants disappear from the UI.
 9. Queue an edit offline, switch accounts, reconnect, and confirm the queued operation remains bound to its original user and list.
 10. Confirm the local and production Google redirects both complete without an OAuth redirect error.
+11. Increase a Pokémon to two copies, record one find, and confirm one remains on a second device.
+12. Add an exact card as both needed and upgrade, change its quantity, and confirm its square badge and count sync.
+13. For a card that matches both a species and exact target, use each find action separately and confirm the other target is unchanged.
+14. Retry the same quantity operation after interrupting its response and confirm it decrements only once.
 
 ## Official references
 

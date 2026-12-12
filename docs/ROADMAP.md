@@ -1,6 +1,6 @@
 # Pokédex Hunt roadmap
 
-## Released locally: 0.3.1 — private family lists
+## Released locally: 0.4.0 — exact cards and quantities
 
 - Google sign-in through Supabase Auth with persistent browser sessions.
 - Private owner/editor/viewer memberships, multiple lists, one-tap switching, and owner-managed invitations.
@@ -11,17 +11,20 @@
 - Stable `(list_id, dex_number)` rows, tombstones, optimistic versions, and idempotent operation IDs.
 - Durable shared-list offline queue, resume/refresh retries, first-connect preview, and v1 recovery backups.
 - Existing catalogue, scans, red/orange UI, printing, JSON backups, and two-step shopping flow remain local and compatible.
+- Exact physical printings use stable catalogue IDs plus set, collector number, language, and variant fields.
+- Red/orange squares distinguish exact-card targets from red/orange species dots.
+- Species and exact-card wants each support an outstanding quantity; finding one copy decrements one through an idempotent atomic operation.
+- A physical card matching both target kinds presents separate actions and never clears both silently.
+- v2 JSON exports retain exact cards and quantities while v1 imports remain supported.
 
 Hosted verification and release publication remain separate approval-gated steps; see `docs/SUPABASE_SETUP.md`.
 
-## Next feature only: exact card wants
+## Next feature only: recipient markers
 
 Wait for the owner to choose when implementation begins.
 
 ## Later sequence (headlines only)
 
-1. Exact card wants, followed by a full master-set checklist plan.
-2. Multiple copies.
-3. Recipient markers.
+1. Full master-set checklist planning.
 
 Each later release needs its own UI/data/migration/edge-case/acceptance plan after the preceding feature is shipped.

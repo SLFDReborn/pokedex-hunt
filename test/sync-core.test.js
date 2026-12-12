@@ -51,7 +51,7 @@ test('first-connect merge preview explains red priority collisions',()=>{
 });
 
 test('remote rows retain tombstone versions but hide collected wants',()=>{
- assert.deepEqual(rowsToRemote([{dex_number:25,priority:null,version:4},{dex_number:100,priority:'red',version:2}]),{wants:{100:'red'},versions:{25:4,100:2}});
+ assert.deepEqual(rowsToRemote([{dex_number:25,priority:null,quantity:0,version:4,quantity_version:2},{dex_number:100,priority:'red',quantity:3,version:2,quantity_version:4}]),{wants:{100:'red'},versions:{25:4,100:2},quantities:{25:0,100:3},quantityVersions:{25:2,100:4}});
 });
 
 test('offline changes survive reload and sync on reconnect',async()=>{

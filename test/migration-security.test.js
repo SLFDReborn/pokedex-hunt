@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
 const migrationUrl=new URL('../supabase/migrations/202612120002_private_family_lists.sql',import.meta.url);
+const targetsMigrationUrl=new URL('../supabase/migrations/202612120004_exact_cards_and_quantities.sql',import.meta.url);
 
 test('private-list migration removes anonymous access and protects all exposed tables',async()=>{
  const sql=(await readFile(migrationUrl,'utf8')).toLowerCase();
@@ -37,4 +38,14 @@ test('invitations use confirmed account email inside server-side functions',asyn
 test('the service worker retains the configured Supabase module graph for offline reloads',async()=>{
  const sw=(await readFile(new URL('../sw.js',import.meta.url),'utf8')).toLowerCase();
  assert.match(sw,/r\.destination==='script'/);assert.match(sw,/cdn\.jsdelivr\.net/);assert.match(sw,/cache\.put\(r,response\.clone\(\)\)/);
+});
+
+test('exact card and quantity operations stay member-only and idempotent',async()=>{
+ const sql=(await readFile(targetsMigrationUrl,'utf8')).toLowerCase();
+ assert.match(sql,/alter table public\.exact_card_wants enable row level security/);
+ assert.match(sql,/create policy exact_card_wants_member_read[\s\S]+auth\.uid\(\)/);
+ assert.match(sql,/member\.permission in \('owner', 'editor'\)/);
+ assert.match(sql,/private\.species_quantity_operations/);
+ assert.match(sql,/private\.exact_card_quantity_operations/);
+ assert.doesNotMatch(sql,/grant (select|execute)[^;]+ to anon/);
 });
