@@ -5,6 +5,7 @@
 /* The desktop retains the full shop view; phones show one step at a time. */
 .shop-mobile{display:none}
 .storage-info{width:100%;border-top:1px solid var(--line);padding-top:12px;margin-top:6px}
+.sync-panel{grid-column:1/-1}.sync-panel[data-state=error],.sync-panel[data-state=expired]{border-color:#e4a6ac}.sync-panel[data-state=needs-import]{border-color:#e0a04f}.sync-identity{font-size:.85rem;font-weight:700;color:var(--accent);margin:0}.button-row{display:flex;flex-wrap:wrap;gap:7px}.sync-decision{width:100%;padding:14px;border:1px solid var(--line);border-radius:12px;background:#f8fafc}.sync-decision h3{margin:0 0 7px;font-size:1rem}.sync-decision p{line-height:1.45}.sync-decision button{margin:4px 5px 4px 0}
 @media(max-width:760px){
  body[data-tab=shop] .hero{display:none}
  body[data-tab=shop] main{padding-top:0}
