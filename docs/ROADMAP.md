@@ -1,6 +1,15 @@
 # Pokédex Hunt roadmap
 
-## Released locally: 0.5.0 — family-list markers and combined shopping
+## Released locally: 0.6.2 — catalogue search and responsive navigation
+
+- Bottom navigation for Manage lists, Hunt and Profile, with responsive search dialogs.
+- Separate Pokémon and Cards tabs, a visible selected collection, and Need/Upgrade search actions.
+- Online TCGdex card discovery by Pokémon name/number, optional set name/abbreviation and collector number, independent of the local wants cache.
+- Whole-series selection with partial-selection indication in the two-step Hunt flow.
+- Collection ownership/viewer counts, Google account, sharing, selected-collection import/export and offline downloads under Profile.
+- No schema migration for 0.6.2. Syntax and static-reference checks only; interactive testing is left to the user as requested.
+
+## Existing collection functionality
 
 - Google sign-in through Supabase Auth with persistent browser sessions.
 - Private owner/viewer memberships, multiple lists, one-tap switching, and owner-managed invitations.

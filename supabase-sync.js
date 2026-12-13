@@ -1,5 +1,5 @@
 import config from './config.js';
-import {SyncEngine} from './sync-core.js?v=0.5.0';
+import {SyncEngine} from './sync-core.js?v=0.6.2';
 
 export const isSupabaseConfigured=()=>{
  try{const url=new URL(config.supabaseUrl);return url.protocol==='https:'&&url.hostname.endsWith('.supabase.co')&&/^sb_publishable_|^eyJ/.test(config.supabasePublishableKey||'')}catch{return false}
@@ -15,6 +15,7 @@ async function createAdapter(){
  const {createClient}=await import(moduleUrl);
  const client=createClient(config.supabaseUrl,config.supabasePublishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  const data=async promise=>{const {data,error}=await promise;if(error)throw normalizeError(error);return data};
+ const allRows=async query=>{const rows=[],pageSize=500;for(let offset=0;;offset+=pageSize){const page=await data(query().range(offset,offset+pageSize-1));rows.push(...(page||[]));if(!page||page.length<pageSize)return rows}};
  return {
   async getSession(){const {data:{session},error}=await client.auth.getSession();if(error)throw normalizeError(error);return session},
   onAuthStateChange(callback){return client.auth.onAuthStateChange((event,session)=>callback(session,event)).data.subscription},
@@ -48,8 +49,8 @@ async function createAdapter(){
   async cancelInvite(listId,inviteId){return data(client.rpc('cancel_list_invite',{p_list_id:listId,p_invite_id:inviteId}))},
   async fetchWants(listId){return data(client.from('species_wants').select('dex_number,priority,quantity,version,quantity_version,updated_at').eq('list_id',listId))},
   async fetchExactWants(listId){return data(client.from('exact_card_wants').select('card_id,set_id,collector_number,card_name,language,variant,priority,quantity,version,quantity_version,updated_at').eq('list_id',listId))},
-  async fetchAllWants(){return data(client.from('species_wants').select('list_id,dex_number,priority,quantity,version,quantity_version,updated_at'))},
-  async fetchAllExactWants(){return data(client.from('exact_card_wants').select('list_id,card_id,set_id,collector_number,card_name,language,variant,priority,quantity,version,quantity_version,updated_at'))},
+  async fetchAllWants(){return allRows(()=>client.from('species_wants').select('list_id,dex_number,priority,quantity,version,quantity_version,updated_at').order('list_id').order('dex_number'))},
+  async fetchAllExactWants(){return allRows(()=>client.from('exact_card_wants').select('list_id,card_id,set_id,collector_number,card_name,language,variant,priority,quantity,version,quantity_version,updated_at').order('list_id').order('card_id').order('language').order('variant'))},
   async applyOperation(operation){
    let request;
    if(operation.kind==='species-quantity')request=client.rpc('adjust_species_want_quantity',{p_list_id:operation.listId,p_dex_number:operation.dexNumber,p_quantity_delta:operation.quantityDelta,p_revive_priority:operation.revivePriority,p_operation_id:operation.operationId});
