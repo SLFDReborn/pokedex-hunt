@@ -1,4 +1,4 @@
-import {normalizeCard,setCode,MAX_DEX,isPocketSet,physicalCatalogue} from './model.js?v=0.6.2';
+import {normalizeCard,setCode,MAX_DEX,isPocketSet,physicalCatalogue} from './model.js?v=0.7.0';
 const API='https://api.tcgdex.net/v2/en';
 const gql='https://api.tcgdex.net/v2/graphql';
 export async function json(url,opts={}){const r=await fetch(url,{...opts,signal:AbortSignal.timeout(45000)});if(!r.ok)throw Error(`HTTP ${r.status} from ${new URL(url).hostname}`);return r.json()}

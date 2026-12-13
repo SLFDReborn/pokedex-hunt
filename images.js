@@ -1,5 +1,5 @@
-import {imageCandidates} from './model.js?v=0.2.0';
-import {get} from './database.js?v=0.2.0';
+import {imageCandidates} from './model.js?v=0.7.0';
+import {get} from './database.js?v=0.7.0';
 export const IMAGE_CACHE='dex-hunt-images-v3';
 const LEGACY_CACHE='dex-hunt-images-v2';
 const remembered=new Map(), pending=new Map(), saved=new Map();
@@ -62,7 +62,7 @@ export async function saveVerifiedImage(url){
   await (await caches.open(IMAGE_CACHE)).put(url,res);return true;
  }catch{return false}
 }
-export async function resolveCardImage(card){
+export async function resolveCardImage(card,{refreshMetadata=true}={}){
  if(pending.has(card.id))return pending.get(card.id);
  const promise=(async()=>{
   const tried=new Set();
@@ -75,8 +75,8 @@ export async function resolveCardImage(card){
   }
   const known=imageCandidates(card.image);
   let result=await tryUrls([remembered.get(card.id),...known.slice(0,2)]);if(result)return result;
-  let fresh=[],confirmedMissing=false;
-  if(typeof navigator==='undefined'||navigator.onLine)try{
+  let fresh=[],confirmedMissing=!refreshMetadata&&!known.length;
+  if(refreshMetadata&&(typeof navigator==='undefined'||navigator.onLine))try{
    const detail=await get('/cards/'+encodeURIComponent(card.id));
    fresh=imageCandidates(detail.image);confirmedMissing=!fresh.length;
   }catch{}

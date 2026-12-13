@@ -174,4 +174,12 @@ main{padding-top:18px}
 .hunt-list-option small{color:var(--muted);font-size:.77rem;margin-top:3px}
 .hunt-list-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .hunt-list-summary .muted{margin:0}
-.hunt-record-controls{max-width:440px;margin-bottom:16px}
+.hunt-found-choices{display:grid;gap:10px}
+.search-dialog .hunt-found-choice{width:100%;display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:14px;text-align:left}
+.hunt-found-choice>span:last-child{min-width:0}
+.hunt-found-choice strong,.hunt-found-choice small{display:block;overflow-wrap:anywhere}
+.hunt-found-choice small{font-weight:500;color:var(--muted);font-size:.8rem;margin-top:4px}
+:where(.catalogue-admin) label{display:block;margin:16px 0 6px;font-weight:600}
+.catalogue-admin select{width:100%;margin-bottom:10px}
+.catalogue-admin .button-row{flex-wrap:wrap}
+#catalogueAdminStatus{overflow-wrap:anywhere;margin-top:12px}

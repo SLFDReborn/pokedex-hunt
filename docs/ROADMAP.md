@@ -1,13 +1,23 @@
 # Pokédex Hunt roadmap
 
-## Released locally: 0.6.2 — catalogue search and responsive navigation
+## Implemented locally: 0.7.0 — shared Supabase catalogue
+
+- Migration 006 adds English sets/series, card records, Pokémon names, indexed card-to-Pokémon links, and a separate catalogue administrator role.
+- Shared SQL card search and membership-scoped Hunt queries replace normal TCGdex metadata requests for configured installations.
+- Profile administration can discover new sets, import all missing sets, refresh a selected set, and stop/resume between atomic set publications.
+- Trainer and Energy cards, rarity, variant flags, and image URLs are retained alongside Pokémon cards. Existing wants and IDs remain unchanged.
+- Offline downloads fetch matching cards across all accessible lists; images stay separately cached.
+- Deployment still requires applying migration 006, granting administrator access, and running the first import. See `docs/SHARED_CATALOGUE.md`. Interactive and live database testing remains with the user.
+
+## Released locally: 0.6.3 — catalogue search and responsive navigation
 
 - Bottom navigation for Manage lists, Hunt and Profile, with responsive search dialogs.
 - Separate Pokémon and Cards tabs, a visible selected collection, and Need/Upgrade search actions.
 - Online TCGdex card discovery by Pokémon name/number, optional set name/abbreviation and collector number, independent of the local wants cache.
 - Whole-series selection with partial-selection indication in the two-step Hunt flow.
+- Hunt uses a Found button with a chooser for matching owned lists or target types, replacing the results-screen list selector.
 - Collection ownership/viewer counts, Google account, sharing, selected-collection import/export and offline downloads under Profile.
-- No schema migration for 0.6.2. Syntax and static-reference checks only; interactive testing is left to the user as requested.
+- No schema migration for 0.6.3. Syntax and static-reference checks only; interactive testing is left to the user as requested.
 
 ## Existing collection functionality
 
@@ -29,10 +39,11 @@
 - All owners can edit wants, list settings, and membership, while the database prevents an ownerless list.
 - Shop by set combines every accessible list, sorts owned matches first, and shows red/orange circle or square markers with view-only markers faded.
 
-Hosted verification and release publication remain separate approval-gated steps; see `docs/SUPABASE_SETUP.md`.
+Hosted verification and release publication are not part of this local implementation; see `docs/SUPABASE_SETUP.md`.
 
 ## Later sequence (headlines only)
 
-1. Full master-set checklist planning.
+1. Social finds: tell another list's owners that you found a card for them. Discuss notifications and how the owner accepts a find in a later version; viewing a list does not currently allow changing its wants.
+2. Full master-set checklist planning.
 
 Each later release needs its own UI/data/migration/edge-case/acceptance plan after the preceding feature is shipped.

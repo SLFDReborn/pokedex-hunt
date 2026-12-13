@@ -1,0 +1,66 @@
+# Shared English catalogue (0.7.0)
+
+Supabase holds one shared copy of the English physical-card metadata. List wants and permissions remain private and unchanged. Existing TCGdex card IDs are preserved; lists do not gain foreign keys that could invalidate older wants.
+
+## Enable on your existing project
+
+1. In Supabase's SQL Editor, run `supabase/migrations/202612130006_shared_catalogue.sql` once, after migrations 001–005. It adds tables and RPCs; it does not rewrite your lists.
+2. Grant your existing Google account catalogue administration using the SQL below. Replace the example email with the exact email you use to sign in. The account must have signed into the app already.
+
+```sql
+insert into private.catalogue_admins (user_id)
+select id from auth.users where lower(email) = lower('you@example.com')
+on conflict (user_id) do nothing;
+
+-- Confirm that exactly the intended account has access.
+select u.id, u.email
+from private.catalogue_admins a join auth.users u on u.id = a.user_id;
+```
+
+3. Reload the updated app, sign in, and open **Profile → Shared catalogue administration**.
+4. Choose **Check for sets**. For a small first import, select one familiar set and choose **Import / refresh selected**. Then choose **Import missing sets** to import the rest.
+5. Keep the page open and the device awake. The initial import fetches every English physical card from TCGdex with four concurrent requests, so it can take a long time. No API secret is needed. Stop or close the page when necessary; checking for sets and importing missing sets skips sets already published.
+
+The live database migration and initial import have not been run by Codex. These are deployment steps for your project. Run the migration before using the updated online search; if the migration or import is missing, the UI explains what is needed and retains existing offline metadata.
+
+To remove catalogue administration:
+
+```sql
+delete from private.catalogue_admins
+where user_id in (select id from auth.users where lower(email) = lower('you@example.com'));
+```
+
+List owners are **not** automatically catalogue administrators. Only a project operator with SQL access can assign this separate role. The app always uses the existing publishable key and signed-in session. No service-role key belongs in `config.js`.
+
+## Import and refresh behavior
+
+- English set/card endpoints are used; Pocket sets are excluded. Pokémon, Trainer, and Energy cards are retained. The mirror is as complete as TCGdex's English physical catalogue, including its omissions and missing scans.
+- Each set includes series, name, abbreviation, release date, counts, and asset URLs. Cards include their stable ID, collector number, rarity, category, image URL, illustrator, variant flags, and zero or more National Pokédex links. Pokémon names are seeded from PokéAPI.
+- All cards listed in a set's manifest must download successfully before publication. Duplicate IDs, mismatched sets, or invalid records fail the transaction. Publication is atomic per set. An interrupted set is downloaded again; successful sets do not need to be repeated.
+- Imports upsert rather than delete. Existing wants and older card IDs survive source corrections. A card disappearing upstream is retained locally until an explicit future reconciliation feature handles it.
+- **Check for sets** discovers new sets. **Import missing sets** imports sets absent from Supabase; it does not automatically refresh old sets. Select an existing set and refresh it to pick up corrections or additions. New empty/unavailable sets can be retried later.
+- Failures are shown in the admin panel and do not stop the rest of a batch. Successful publications are recorded in `private.catalogue_imports` with administrator, count, and timestamp. Interrupted/failed downloads are not published or recorded as successful.
+
+## Normal app behavior
+
+Exact-card search uses a paginated SQL query over the shared catalogue, regardless of the Pokémon on any list. Set abbreviations, names, Pokémon names/numbers, and collector numbers remain supported. A blank Pokémon field allows Trainer/Energy results. No TCGdex metadata request is made by normal signed-in search or Hunt.
+
+Hunt uses an indexed SQL join between selected accessible lists, species wants, exact-card wants, sets, cards, and Pokédex links. It transfers matching card metadata in batches of 500 with a cursor. Filters, markers, ownership ordering, and Found actions use the existing list logic on those results. Repeated renders and filter changes reuse the result; changing lists, sets, or synchronized wants refreshes it. Offline or temporarily unsynchronized wants can still match saved local metadata.
+
+Catalogue metadata can be read by any signed-in account. Hunt RPCs use the caller's row-level security and explicitly intersect requested list IDs with their own memberships; supplying somebody else's list ID does not grant access. Import RPCs check the separate administrator table every time, and ordinary users have no direct table-write grants.
+
+**Download / update offline cards** saves metadata for wants across all accessible lists and all imported sets. It does not download the entire global catalogue to every browser. **Save wanted images for offline use** first updates that metadata and then caches scans across those lists. Card images continue to load from their source URLs; image binaries are not stored in Supabase. Offline Hunt uses saved metadata and the list snapshots already available on that device. A list or card never downloaded cannot be discovered offline.
+
+Unconfigured local-only installations retain their existing direct-download path. Collection export/import formats and quantity semantics are unchanged.
+
+## Manual checks for you
+
+- Import one set, then search for a Pokémon absent from every want list. Search by set + collector number too, and try a Trainer card with the Pokémon field blank.
+- Add cards to separate owned/viewer lists. Hunt should show combined markers and allow Found only for owned targets.
+- Check that an unrelated account cannot search Hunt using another family's list ID, and cannot call either import RPC or write catalogue tables directly.
+- Interrupt an import before publication, then import missing sets again. The partial set should be retried; completed sets should be skipped. Refreshing a set should preserve wants/quantities.
+- Download offline cards and images, then disconnect and open previously downloaded Hunt results.
+
+Automated tests, browser tests, and live SQL execution were intentionally left to you. JavaScript syntax and static file references can be checked without contacting Supabase.
+
+Source formats: [TCGdex sets](https://tcgdex.dev/rest/set), [TCGdex cards](https://tcgdex.dev/rest/card). Data attribution/license: [TCGdex cards database](https://github.com/tcgdex/cards-database), [upstream MIT notice](https://github.com/tcgdex/cards-database/blob/master/LICENSE). Card artwork remains the property of its respective owners.

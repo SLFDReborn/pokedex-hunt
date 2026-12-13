@@ -42,6 +42,9 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 3. `supabase/migrations/202612120003_fix_create_list_owner.sql`
 4. `supabase/migrations/202612120004_exact_cards_and_quantities.sql`
 5. `supabase/migrations/202612120005_list_markers_and_coowners.sql`
+6. `supabase/migrations/202612130006_shared_catalogue.sql`
+
+After migration 006, follow [shared catalogue setup](SHARED_CATALOGUE.md) to designate a catalogue administrator and import English sets. This role is separate from list ownership. Until sets are imported, online catalogue search cannot discover their cards; existing lists and saved metadata are preserved.
 
 The second migration immediately removes all anonymous reads and writes. It adds owners, list memberships, pending email invitations, authenticated RPCs, and membership-based RLS. The existing David & Arwen list and wants keep the same IDs, but nobody can access them until an administrator assigns the first owner.
 
@@ -77,7 +80,7 @@ Authorization uses the immutable Supabase user UUID. Email is used only inside a
 - RLS checks membership for every list and want read; write and list-management RPCs require owner permission.
 - Cached wants use a separate browser-storage key for each user and list. Signing out hides the previous list from the app, and another account cannot flush its queued operations.
 - The original `dex-hunt-wants-v1` device list is copied only into the first authenticated list context on that browser. The normal first-connect merge screen and recovery backup remain available.
-- Catalogue data and card scans remain device-local and are not uploaded to Supabase.
+- Catalogue metadata is shared in Supabase after migration 006. An administrator imports it from TCGdex; normal accounts have read-only access. Card scans remain at their source URLs and in device caches.
 - Exact-card wants store only their stable catalogue ID, set, collector number, language, variant label, status, and outstanding quantity. Scans remain device-local.
 - Quantity adjustments are atomic and idempotent. Recording one find decrements one outstanding copy; retrying the same queued operation cannot decrement twice.
 

@@ -1,9 +1,12 @@
-import {get,pool,speciesNames} from './database.js?v=0.6.2';
-import {normalizeCard,setCode,isPocketSet,setSeriesCode} from './model.js?v=0.6.2';
+import {get,pool,speciesNames} from './database.js?v=0.7.0';
+import {normalizeCard,setCode,isPocketSet,setSeriesCode} from './model.js?v=0.7.0';
+import {isSupabaseConfigured} from './supabase-sync.js?v=0.7.0';
+import {sharedCatalogueIndex,searchSharedCards} from './shared-catalogue.js?v=0.7.0';
 
 export const fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 let indexPromise;
 export function searchIndex(){
+ if(isSupabaseConfigured())return sharedCatalogueIndex();
  if(!indexPromise)indexPromise=Promise.all([speciesNames(),get('/sets')]).then(([species,rows])=>{
   if(!Array.isArray(rows))throw Error('The catalogue returned an invalid set list.');
   return {species,sets:rows.filter(set=>!isPocketSet(set)).map(set=>({...set,code:setCode(set),symbol:set.symbol?set.symbol+'.png':null,official:set.cardCount?.official||null}))};
@@ -11,6 +14,15 @@ export function searchIndex(){
  return indexPromise;
 }
 export async function searchCardBriefs({pokemon,set,number},index){
+ if(isSupabaseConfigured()){
+  if(!index.sets.length)throw Error('No shared sets imported yet. A catalogue administrator can import them under Profile.');
+  const setQuery=fold(set),matched=index.sets.filter(s=>[s.id,s.name,s.code,setSeriesCode(s)].some(value=>fold(value).includes(setQuery)));
+  const term=pokemon.trim().replace(/^#/,''),species=Object.entries(index.species).find(([,name])=>fold(name)===fold(term));
+  if(/^\d+$/.test(term)&&(Number(term)<1||Number(term)>1025))throw Error('Enter a Pokédex number between 1 and 1025.');
+  const query={p_pokemon:species?species[0]:term,p_set_ids:setQuery?matched.map(s=>s.id):null,p_number:number.trim()};
+  const first=await searchSharedCards(query);
+  return {length:first.total,query,first:first.cards};
+ }
  const params=new URLSearchParams(),term=pokemon.trim().replace(/^#/,'');
  if(term){
   if(/^\d+$/.test(term)){const dex=Number(term);if(dex<1||dex>1025)throw Error('Enter a Pokédex number between 1 and 1025.');params.set('dexId','eq:'+dex)}
@@ -36,7 +48,8 @@ export async function searchCardBriefs({pokemon,set,number},index){
  throw Error('Too many results. Please add a Pokémon or set filter.');
 }
 export async function cardSearchPage(briefs,start=0){
+ if(briefs.query)return start===0?briefs.first:(await searchSharedCards(briefs.query,start)).cards;
  const page=briefs.slice(start,start+24),cards=[];
  await pool(page,4,async(brief,i)=>{const raw=await get('/cards/'+encodeURIComponent(brief.id));cards[i]=normalizeCard(raw)});
- return cards.filter(card=>card.dexIds.length&&!isPocketSet({id:card.setId}));
+ return cards.filter(card=>!isPocketSet({id:card.setId}));
 }

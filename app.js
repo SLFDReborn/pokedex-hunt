@@ -1,9 +1,10 @@
-import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.6.2';
+import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.7.0';
 import {demo} from './demo.js';
-import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.6.2';
-import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue} from './images.js?v=0.6.2';
-import {createSyncEngine,isSupabaseConfigured,signInWithGoogle} from './supabase-sync.js?v=0.6.2';
-import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.6.2';
+import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.7.0';
+import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue} from './images.js?v=0.7.0';
+import {createSyncEngine,isSupabaseConfigured,signInWithGoogle} from './supabase-sync.js?v=0.7.0';
+import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.7.0';
+import {sharedCatalogueIndex,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex} from './shared-catalogue.js?v=0.7.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const trustedUrl=s=>{try{const u=new URL(s);return u.protocol==='https:'?u.href:'./icon.svg'}catch{return './icon.svg'}};
@@ -84,6 +85,7 @@ function updateShopSummary(){
  $('selectedOrangeCount').textContent=counts.orange;
  $('viewCards').textContent='View '+counts.total+' card'+(counts.total===1?'':'s')+' →';
  $('viewCards').disabled=chosen.size===0||shoppingTargets({huntOnly:true}).lists.length===0;
+ if(sharedHuntPending){$('selectedCardCount').textContent='Searching catalogue…';$('viewCards').textContent='View cards →'}
  $('resultSetsSummary').textContent=chosen.size+' selected set'+(chosen.size===1?'':'s');
 }
 const mobileShop=matchMedia('(max-width: 760px)');
@@ -102,6 +104,7 @@ if(mobileShop.addEventListener)mobileShop.addEventListener('change',onShopLayout
 function exactMatchesFilters(card,target){
  if(!target||!chosen.has(card.setId))return false;const priority=$('shopPriority').value;if(priority!=='all'&&target.priority!==priority)return false;const rarity=$('rarityFilter').value,rar=String(card.rarity||'').toLowerCase();if(rarity==='bulk'&&!['common','uncommon'].includes(rar))return false;if(rarity==='standard'&&!['common','uncommon','rare','rare holo','holo rare'].includes(rar))return false;const query=$('cardSearch').value.trim().toLowerCase();return !query||[card.name,card.localId,card.id,card.setId].some(value=>String(value).toLowerCase().includes(query));
 }
+let huntFindBusy=false;
 const huntExclusions=new Map();
 function excludedHuntLists(){const account=syncState.user?.id||'local';if(!huntExclusions.has(account))huntExclusions.set(account,new Set());return huntExclusions.get(account)}
 function shoppingTargets({huntOnly=false}={}){
@@ -112,26 +115,24 @@ function shoppingTargets({huntOnly=false}={}){
  return {lists,byList,activeId};
 }
 function renderHuntLists(){
- const {lists,activeId}=shoppingTargets(),excluded=excludedHuntLists(),included=lists.filter(list=>!excluded.has(list.listId));
+ const {lists}=shoppingTargets(),excluded=excludedHuntLists(),included=lists.filter(list=>!excluded.has(list.listId));
  const focused=document.activeElement?.dataset.huntList;
  $('huntLists').innerHTML=lists.length?[...lists].sort((a,b)=>(a.permission==='viewer')-(b.permission==='viewer')||a.name.localeCompare(b.name)).map(list=>`<label class="hunt-list-option"><input type="checkbox" data-hunt-list="${esc(list.listId)}" ${excluded.has(list.listId)?'':'checked'}><span class="list-abbreviation">${esc(list.marker)}</span><span><strong>${esc(list.name)}</strong><small>${list.permission==='viewer'?'View only':'Owner'}</small></span></label>`).join(''):'<p class="muted">Sign in and create a list or accept an invitation to start hunting.</p>';
  if(focused)Array.from($('huntLists').querySelectorAll('[data-hunt-list]')).find(input=>input.dataset.huntList===focused)?.focus({preventScroll:true});
  $('huntListsSummary').textContent=`${included.length} of ${lists.length} lists included`;
  $('includeAllHuntLists').disabled=!lists.length||included.length===lists.length;
- const owned=included.filter(list=>list.permission!=='viewer'),activeOwned=owned.some(list=>list.listId===activeId);
- $('huntCollection').innerHTML=(activeOwned?'':'<option value="" selected disabled>Choose a list to record finds</option>')+owned.map(list=>`<option value="${esc(list.listId)}" ${list.listId===activeId?'selected':''}>[${esc(list.marker)}] ${esc(list.name)}</option>`).join('');
- $('huntRecordControls').hidden=!owned.length;
- $('huntCollection').disabled=!configured||owned.length===1&&activeOwned;
+
 }
 function results(){
  const {lists,byList,activeId}=shoppingTargets({huntOnly:true});
- const catalogue=new Map(db.cards.map(card=>[card.id,card]));
+ const cloudResult=configured&&navigator.onLine&&sharedHuntLoadedKey===sharedHuntContext().key;
+ const catalogue=new Map(db.cards.filter(card=>!cloudResult||sharedHuntIds.has(card.id)).map(card=>[card.id,card]));
  for(const targets of Object.values(byList))for(const target of Object.values(targets.cards||{}))if(!catalogue.has(target.cardId))catalogue.set(target.cardId,{id:target.cardId,name:target.cardName,setId:target.setId,localId:target.collectorNumber,dexIds:[],rarity:'Unknown',language:target.language,variant:target.variant});
  return [...catalogue.values()].map(card=>{
   const markers=[];let activeSpecies=null,activeExact=null;
   for(const list of lists){const targets=byList[list.listId]||{wants:{},quantities:{},cards:{}},species=matches(card,targets.wants||{},chosen,$('rarityFilter').value,$('shopPriority').value,$('cardSearch').value),exact=targets.cards?.[exactKey(exactIdentity(card))],exactMatch=exactMatchesFilters(card,exact)?exact:null;
    if(species){const quantity=species.matched.reduce((sum,dex)=>sum+(targets.quantities?.[dex]||1),0);markers.push({list,shape:'circle',priority:species.priority,quantity,matched:species.matched});if(list.listId===activeId)activeSpecies=species}
-   if(exactMatch){markers.push({list,shape:'square',priority:exactMatch.priority,quantity:exactMatch.quantity});if(list.listId===activeId)activeExact=exactMatch}
+   if(exactMatch){markers.push({list,shape:'square',priority:exactMatch.priority,quantity:exactMatch.quantity,target:exactMatch});if(list.listId===activeId)activeExact=exactMatch}
   }
   if(!markers.length)return null;markers.sort((a,b)=>(a.list.permission==='viewer')-(b.list.permission==='viewer')||a.list.name.localeCompare(b.list.name));
   return {...card,markers,matched:activeSpecies?.matched||[],speciesPriority:activeSpecies?.priority||null,exactTarget:activeExact,ownedMatch:markers.some(marker=>marker.list.permission!=='viewer'),priority:markers.some(marker=>marker.priority==='red')?'red':'orange'};
@@ -143,7 +144,7 @@ async function showCardImage(box){
  if(!box.card||box.dataset.loading)return;
  box.dataset.loading='true';
  try{
-   const result=await queueImage(()=>resolveCardImage(box.card),()=>box.isConnected);
+   const result=await queueImage(()=>resolveCardImage(box.card,{refreshMetadata:!configured}),()=>box.isConnected);
    if(!result||!box.isConnected)return;
    const {url,image}=result;
    image.alt=box.card.name+' card';image.loading='eager';
@@ -156,10 +157,10 @@ async function showCardImage(box){
  }
 }
 const previewObserver='IntersectionObserver'in window?new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){previewObserver.unobserve(entry.target);showCardImage(entry.target)}},{rootMargin:'300px'}):null;
-function renderCards(){updateShopSummary();const rows=results(),setMap=new Map(db.sets.map(s=>[s.id,s]));let missing=[...new Set(Object.values(shoppingTargets({huntOnly:true}).byList).flatMap(target=>Object.keys(target.wants)))].filter(n=>db.mode==='targeted'&&!db.covered.includes(Number(n))).length;
- const info=db.mode==='sample'?'Sample catalogue only — download the database in Profile.':missing?`${missing} wants not downloaded yet — update the database.`:'';
+function renderCards(){scheduleSharedHunt();updateShopSummary();const rows=results(),setMap=new Map(db.sets.map(s=>[s.id,s]));let missing=[...new Set(Object.values(shoppingTargets({huntOnly:true}).byList).flatMap(target=>Object.keys(target.wants)))].filter(n=>db.mode==='targeted'&&!db.covered.includes(Number(n))).length;
+ const info=configured?(navigator.onLine?'':'Offline · showing saved cards only'):db.mode==='sample'?'Sample catalogue only — download the database in Profile.':missing?`${missing} wants not downloaded yet — update the database.`:'';
  $('resultCount').textContent=(chosen.size?`${rows.length} matching cards · ${chosen.size} selected set${chosen.size===1?'':'s'}`:'Select one or more sets to see cards.')+(info?' · '+info:'');
- $('cardGrid').innerHTML=rows.length?rows.slice(0,limit).map(c=>{const s=setMap.get(c.setId)||{},exactEncoded=c.exactTarget?encodeURIComponent(exactKey(c.exactTarget)):'',editable=(!configured||!!sync?.canEdit?.())&&shoppingTargets({huntOnly:true}).lists.some(list=>list.listId===(syncState.list?.listId||'local'));return `<article class="card ${c.priority==='orange'?'orangeborder':''}">${targetMarkers(c)}<div class="card-preview" data-image-id="${esc(c.id)}" aria-label="${esc(c.name)} card image"><span class="image-note">Loading card image…</span></div><h3>${esc(c.name)}</h3><div class="meta">${esc(s.code||c.setId)} · ${esc(c.localId)}${s.official?'/'+s.official:''} · ${esc(c.rarity)}</div>${c.matched.length?`<div class="meta">Selected list: ${c.matched.map(n=>'#'+pad(n)+' '+esc(name(n))).join(', ')}</div>`:''}${editable&&c.matched.length?`<button class="primary" data-card="${esc(c.id)}">Found for selected list</button>`:''}${editable?(c.exactTarget?`<button class="primary" data-shop-found-exact="${exactEncoded}">Found exact copy</button>`:`<button class="secondary" data-add-exact="${esc(c.id)}">Track exact printing</button>`):''}</article>`}).join(''):empty(!chosen.size?'Choose a set above.':!shoppingTargets({huntOnly:true}).lists.length?'Include at least one list in step 1.':'No matching cards across the included lists for these filters.');
+ $('cardGrid').innerHTML=rows.length?rows.slice(0,limit).map(c=>{const s=setMap.get(c.setId)||{};return `<article class="card ${c.priority==='orange'?'orangeborder':''}">${targetMarkers(c)}<div class="card-preview" data-image-id="${esc(c.id)}" aria-label="${esc(c.name)} card image"><span class="image-note">Loading card image…</span></div><h3>${esc(c.name)}</h3><div class="meta">${esc(s.code||c.setId)} · ${esc(c.localId)}${s.official?'/'+s.official:''} · ${esc(c.rarity)}</div>${c.ownedMatch?`<button class="primary" data-hunt-found="${esc(c.id)}" ${huntFindBusy?'disabled':''}>Found</button>`:'<span class="muted">View-only lists</span>'}</article>`}).join(''):empty(!chosen.size?'Choose a set above.':!shoppingTargets({huntOnly:true}).lists.length?'Include at least one list in step 1.':'No matching cards across the included lists for these filters.');
  $('more').hidden=rows.length<=limit;
  if(previewObserver)previewObserver.disconnect();
  const cards=new Map(rows.slice(0,limit).map(c=>[c.id,c]));
@@ -209,13 +210,54 @@ function renderSync(){
  const backup=sync?.latestBackup?.();$('downloadRecovery').hidden=!backup;
  $('connection').textContent=!navigator.onLine?'Offline':state.pending?`${state.pending} pending`:signedIn?'Private':'Local';
 }
-function render(){const species=Object.keys(wants);$('redCount').textContent=species.filter(dex=>wants[dex]==='red').reduce((total,dex)=>total+(wantQuantities[dex]||1),0);$('orangeCount').textContent=species.filter(dex=>wants[dex]==='orange').reduce((total,dex)=>total+(wantQuantities[dex]||1),0);$('dbStatus').textContent=db.mode==='sample'?'Sample catalogue · not complete':`${db.mode==='full'?'Full English catalogue downloaded':'Catalogue for downloaded wants only'} · ${db.sets.length} sets · ${db.cards.length.toLocaleString()} Pokémon cards · ${db.updated?new Date(db.updated).toLocaleString():''}`;renderWants();renderExact();renderSets();renderCards();renderSync();const readOnly=configured&&!sync?.canEdit?.();document.querySelectorAll('[data-move],[data-done],[data-more-species],[data-move-exact],[data-more-exact],[data-found-exact],[data-shop-found-exact],[data-add-exact],[data-card],#addForm textarea,#addForm button,#importMode,#importFile').forEach(element=>element.disabled=readOnly)}
+function render(){const species=Object.keys(wants);$('redCount').textContent=species.filter(dex=>wants[dex]==='red').reduce((total,dex)=>total+(wantQuantities[dex]||1),0);$('orangeCount').textContent=species.filter(dex=>wants[dex]==='orange').reduce((total,dex)=>total+(wantQuantities[dex]||1),0);$('dbStatus').textContent=configured?`Shared catalogue in Supabase · ${db.cards.length.toLocaleString()} cards saved on this device`:db.mode==='sample'?'Sample catalogue · not complete':`${db.mode==='full'?'Full English catalogue downloaded':'Catalogue for downloaded wants only'} · ${db.sets.length} sets · ${db.cards.length.toLocaleString()} Pokémon cards · ${db.updated?new Date(db.updated).toLocaleString():''}`;renderWants();renderExact();renderSets();renderCards();renderSync();const readOnly=configured&&!sync?.canEdit?.();document.querySelectorAll('[data-move],[data-done],[data-more-species],[data-move-exact],[data-more-exact],[data-found-exact],[data-add-exact],#addForm textarea,#addForm button,#importMode,#importFile').forEach(element=>element.disabled=readOnly)}
 for(const id of ['wantSearch','wantFilter'])$(id).addEventListener('input',renderWants);
 $('exactWantSearch').addEventListener('input',renderExact);$('exactWantFilter').addEventListener('input',renderExact);
 $('setSearch').addEventListener('input',renderSets);for(const id of ['cardSearch','rarityFilter','shopPriority'])$(id).addEventListener('input',()=>{limit=60;renderCards()});
 $('clearSets').onclick=()=>{chosen.clear();limit=60;renderSets();renderCards()};
 $('setToggle').onclick=()=>{$('setList').hidden=!$('setList').hidden;$('setToggle').textContent=$('setList').hidden?'Show sets':'Hide sets';$('setToggle').setAttribute('aria-expanded',String(!$('setList').hidden))};
 $('more').onclick=()=>{limit+=60;renderCards()};
+function showHuntFound(cardId){
+ if(huntFindBusy)return;
+ const card=results().find(row=>row.id===cardId);if(!card)return;
+ const {byList}=shoppingTargets({huntOnly:true}),choices=[];
+ for(const marker of card.markers){
+  if(marker.list.permission!=='owner')continue;
+  if(marker.shape==='circle')for(const dex of marker.matched)choices.push({list:marker.list,dex,quantity:byList[marker.list.listId]?.quantities[dex]||1,label:`Pokémon #${pad(dex)} · ${name(dex)}`});
+  else choices.push({list:marker.list,card:marker.target,quantity:marker.quantity,label:`Exact card · ${card.name} #${card.localId}`});
+ }
+ if(!choices.length){notify('You can only record finds for lists you own.',true);return}
+ const account=syncState.user?.id||null;
+ if(choices.length===1){recordHuntFind(choices[0],account);return}
+ $('huntFoundDescription').textContent=`${card.name} #${card.localId} — choose one target to mark. One copy will be removed from that target only.`;
+ $('huntFoundStatus').textContent=card.markers.some(marker=>marker.list.permission==='viewer')?'View-only lists cannot be updated here.':'';
+ $('huntFoundChoices').innerHTML=choices.map((choice,index)=>`<button class="secondary hunt-found-choice" type="button" data-found-choice="${index}"><span class="list-abbreviation">${esc(choice.list.marker)}</span><span><strong>${esc(choice.list.name)}</strong><small>${esc(choice.label)} · ×${choice.quantity} outstanding</small></span></button>`).join('');
+ for(const button of $('huntFoundChoices').querySelectorAll('[data-found-choice]'))button.onclick=()=>recordHuntFind(choices[Number(button.dataset.foundChoice)],account);
+ $('huntFoundDialog').showModal();
+}
+async function recordHuntFind(choice,account){
+ if(huntFindBusy)return;
+ const dialog=$('huntFoundDialog'),fromDialog=dialog.open;
+ huntFindBusy=true;renderCards();for(const button of $('huntFoundChoices').querySelectorAll('button'))button.disabled=true;
+ try{
+  if((syncState.user?.id||null)!==account)throw Error('The signed-in account changed. Please select Found again.');
+  const eligible=shoppingTargets({huntOnly:true}).lists.find(list=>list.listId===choice.list.listId&&list.permission==='owner');
+  if(!eligible)throw Error('This list is no longer available for recording a find.');
+  if(configured){
+   if(!sync)throw Error('Sign in before recording a find.');
+   if(syncState.list?.listId!==choice.list.listId)await sync.selectList(choice.list.listId);
+   if(fromDialog&&!dialog.open)return;
+   if(syncState.user?.id!==account||syncState.list?.listId!==choice.list.listId||!sync.canEdit())throw Error('List access changed. Please select Found again.');
+   if(!sync.isReady())throw Error('Finish connecting this list under Profile, then try Found again.');
+  }
+  let saved=false;
+  if(choice.dex){if(!wants[choice.dex])throw Error('This Pokémon is already collected.');saved=adjustSpecies(choice.dex,-1)}
+  else {const target=exactWants[exactKey(choice.card)];if(!target||target.quantity<1)throw Error('This exact card is already collected.');saved=adjustExact(target,-1)}
+  if(!saved)throw Error('The find could not be saved. Please try again.');
+  if(dialog.open)dialog.close();notify(`Found one copy for ${choice.list.name}.`);
+ }catch(error){if(dialog.open)$('huntFoundStatus').textContent=error.message;else notify('Could not record find: '+error.message,true)}
+ finally{huntFindBusy=false;renderCards();for(const button of $('huntFoundChoices').querySelectorAll('button'))button.disabled=false}
+}
 function showFound(ids){const dialog=$('foundDialog');$('foundText').textContent='Select which Pokémon this physical card satisfies. Exact-card wants are kept separate.';$('foundChoices').innerHTML=ids.map(n=>`<p><strong>#${pad(n)} ${esc(name(n))}</strong> <span class="quantity">×${wantQuantities[n]||1}</span></p><button class="primary" type="button" data-done="${n}">${(wantQuantities[n]||1)>1?'Found one copy':'Mark collected'}</button>${wants[n]==='red'?`<button class="secondary" type="button" data-move="${n}">Move to upgrade instead</button>`:''}`).join('');dialog.showModal()}
 function requireSyncMethod(method){if(typeof sync?.[method]==='function')return true;notify('This device is still using an older app version. Refresh or reopen Pokédex Hunt, then try again.',true);return false}
 function adjustSpecies(dex,delta){const priority=wants[dex]||'red';if(configured)return requireSyncMethod('adjustSpeciesQuantity')&&sync.adjustSpeciesQuantity(Number(dex),delta,priority);const nextQuantity=Math.min(999,Math.max(0,(wantQuantities[dex]||0)+delta)),nextWants={...wants},nextQuantities={...wantQuantities};if(nextQuantity){nextWants[dex]=priority;nextQuantities[dex]=nextQuantity}else{delete nextWants[dex];delete nextQuantities[dex]}return save(nextWants,{queue:false,quantities:nextQuantities})}
@@ -224,11 +266,10 @@ function adjustExact(card,delta){if(configured)return requireSyncMethod('adjustE
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.set){chosen.has(b.dataset.set)?chosen.delete(b.dataset.set):chosen.add(b.dataset.set);limit=60;renderSets();renderCards();return}
- if(b.dataset.card){const row=results().find(c=>c.id===b.dataset.card);if(row)showFound(row.matched);return}
+ if(b.dataset.huntFound){showHuntFound(b.dataset.huntFound);return}
  if(b.dataset.move){const n=b.dataset.move;if(save({...wants,[n]:wants[n]==='red'?'orange':'red'})){if($('foundDialog').open)$('foundDialog').close();notify('Priority updated.')}return}
  if(b.dataset.moreSpecies){const n=Number(b.dataset.moreSpecies),before=wantQuantities[n]||1;if(adjustSpecies(n,1))notify(`Now looking for ${before+1} copies of #${pad(n)}.`);return}
  if(b.dataset.done){const n=Number(b.dataset.done);if(!$('foundDialog').open){showFound([n]);return}const before=wantQuantities[n]||1;if(adjustSpecies(n,-1)){$('foundDialog').close();notify(before>1?`Found one #${pad(n)}. ${before-1} still needed.`:`#${pad(n)} marked collected!`)}return}
- if(b.dataset.shopFoundExact){const card=exactWants[decodeURIComponent(b.dataset.shopFoundExact)];if(card&&adjustExact(card,-1))notify(card.quantity>1?`Found one exact ${card.cardName}. ${card.quantity-1} still needed.`:`Exact ${card.cardName} marked collected.`);return}
  if(b.dataset.addExact){const catalogue=db.cards.find(card=>card.id===b.dataset.addExact);if(!catalogue)return;const card=exactIdentity(catalogue),existing=exactWants[exactKey(card)];if(existing){if(adjustExact(existing,1))notify(`Now looking for ${existing.quantity+1} copies of ${existing.cardName}.`)}else if(setExact(card,'red'))notify(`${card.cardName} #${card.collectorNumber} added as an exact card want.`);return}
  if(b.dataset.moveExact){const card=exactWants[decodeURIComponent(b.dataset.moveExact)];if(card&&setExact(card,card.priority==='red'?'orange':'red'))notify('Exact card status updated.');return}
  if(b.dataset.moreExact){const card=exactWants[decodeURIComponent(b.dataset.moreExact)];if(card&&adjustExact(card,1))notify(`Now looking for ${card.quantity+1} copies of ${card.cardName}.`);return}
@@ -261,7 +302,46 @@ $('importFile').onchange=async e=>{try{const file=e.target.files[0];if(!file)ret
  else if(!confirm('Replace your existing local want list with this backup?'))return;
  }const target=replace?incoming:mergeCollection({wants,quantities:wantQuantities,cards:exactWants},incoming);applyCollection(target);notify(replace?'Want list replaced. Shared changes will sync per target.':'Want list merged.')}catch(err){notify('Import failed: '+err.message,true)}finally{e.target.value=''}};
 let searchContext=null,searchGeneration=0,searchBriefs=[],searchCards=[],searchOffset=0,searchBusy=false,indexLoading=false,huntLoading=false;
+let sharedHuntKey='',sharedHuntTimer,sharedHuntGeneration=0,sharedHuntPending=false;
+let sharedHuntLoadedKey='',sharedHuntIds=new Set();
+const refreshCatalogueAdmin=setupCatalogueAdmin({onImported:async()=>{
+ clearCatalogueIndex();sharedHuntKey='';await prepareSearchIndex();render();
+}});
+function sharedHuntContext(){
+ const {lists,byList}=shoppingTargets({huntOnly:true}),ids=lists.map(list=>list.listId).sort(),setIds=[...chosen].sort();
+ const targets=ids.map(id=>[id,Object.keys(byList[id]?.wants||{}).sort(),[...new Set(Object.values(byList[id]?.cards||{}).filter(card=>card.quantity>0).map(card=>card.cardId))].sort()]);
+ // Reuse metadata while only priorities/quantities/markers change. The pending
+ // flag guarantees another query after new local wants have reached Supabase.
+ return {ids,setIds,key:JSON.stringify([syncState.user?.id,targets,setIds,Boolean(syncState.pending),db.catalogueRevision])};
+}
+function scheduleSharedHunt(){
+ if(!configured||!navigator.onLine||!syncState.user||document.body.dataset.tab!=='shop'||!chosen.size){
+  if(sharedHuntPending){++sharedHuntGeneration;clearTimeout(sharedHuntTimer);sharedHuntKey='';sharedHuntPending=false}
+  return;
+ }
+ const context=sharedHuntContext();if(context.key===sharedHuntKey)return;
+ sharedHuntKey=context.key;const generation=++sharedHuntGeneration;clearTimeout(sharedHuntTimer);
+ if(!context.ids.length){sharedHuntPending=false;$('huntLoadStatus').textContent='Include a list to search the catalogue.';return}
+ sharedHuntPending=true;
+ $('huntLoadStatus').textContent='Searching the shared catalogue…';
+ sharedHuntTimer=setTimeout(()=>loadSharedHunt(context,generation),250);
+}
+async function loadSharedHunt(context,generation){
+ const current=()=>generation===sharedHuntGeneration&&context.key===sharedHuntContext().key&&navigator.onLine;
+ try{
+  const index=await sharedCatalogueIndex();
+  if(!current())return;
+  if(!index.sets.length)throw Error('No sets imported yet. A catalogue administrator can import them under Profile.');
+  const cards=await huntSharedCards(context.ids,context.setIds,message=>{if(current())$('huntLoadStatus').textContent=message},current);
+  if(!cards||!current())return;
+  sharedHuntLoadedKey=context.key;sharedHuntIds=new Set(cards.map(card=>card.id));
+  db={...db,mode:'shared',updated:new Date().toISOString(),cards:[...new Map([...db.cards,...cards].map(card=>[card.id,card])).values()]};
+  await storeDb(db);if(!current())return;sharedHuntPending=false;renderCards();renderExact();
+  $('huntLoadStatus').textContent='Shared catalogue searched. Downloaded cards are available offline.';
+ }catch(error){if(current()){sharedHuntPending=false;renderCards();$('huntLoadStatus').textContent='Showing saved cards. '+error.message+' Use View cards to retry.'}}
+}
 async function prepareHunt(){
+ if(configured){sharedHuntKey='';scheduleSharedHunt();return}
  if(huntLoading||busy||!navigator.onLine)return;huntLoading=true;
  try{
   await prepareSearchIndex();const collections=Object.values(shoppingTargets({huntOnly:true}).byList),allWants=Object.assign({},...collections.map(collection=>collection.wants)),known=new Set(db.cards.map(card=>card.id));
@@ -280,7 +360,7 @@ function editingAllowed(){return !configured||!!(sync?.canEdit?.()&&sync?.isRead
 function validSearchContext(){return searchContext===activeWantsKey&&editingAllowed()}
 async function prepareSearchIndex(){
  const index=await searchIndex();
- db={...db,mode:db.mode==='sample'?'targeted':db.mode,cards:db.mode==='sample'?[]:db.cards,species:{...db.species,...index.species},sets:[...new Map([...index.sets,...db.sets].map(set=>[set.id,set])).values()]};
+ db={...db,mode:configured?'shared':db.mode==='sample'?'targeted':db.mode,cards:db.mode==='sample'?[]:db.cards,species:{...db.species,...index.species},sets:db.mode==='sample'?index.sets:[...new Map([...db.sets,...index.sets].map(set=>[set.id,set])).values()],catalogueRevision:index.revision??db.catalogueRevision};
  await storeDb(db);$('catalogSetOptions').innerHTML=index.sets.map(set=>`<option value="${esc(set.code)}">${esc(set.name)}</option>`).join('');return index;
 }
 function renderPokemonSearch(){
@@ -299,7 +379,9 @@ async function loadSearchPage(generation){
  const page=await cardSearchPage(searchBriefs,searchOffset);
  if(generation!==searchGeneration||!$('cardSearchDialog').open)return;
  searchOffset+=24;searchCards.push(...page);renderCardSearch();
- $('exactSearchStatus').textContent=searchCards.length?`${searchCards.length} cards shown${searchOffset<searchBriefs.length?' · more results available':''}. Choose Need or Upgrade.`:'No matching Pokémon cards. Try another Pokémon, set or card number.';
+ db={...db,cards:[...new Map([...db.cards,...page].map(card=>[card.id,card])).values()]};
+ await storeDb(db);
+ $('exactSearchStatus').textContent=searchCards.length?`${searchCards.length} cards shown${searchOffset<searchBriefs.length?' · more results available':''}. Choose Need or Upgrade.`:'No matching cards in the available catalogue. Try another Pokémon, set or card number.';
 }
 async function openSearch(kind){
  if(!editingAllowed()){notify('Select a collection you own before adding wants.',true);return}
@@ -339,14 +421,30 @@ document.addEventListener('click',async event=>{
 });
 function report(message,done,total){$('taskStatus').textContent=message;$('progress').hidden=false;if(total){$('progress').max=total;$('progress').value=done}else $('progress').removeAttribute('value')}
 function task(active){busy=active;$('updateDb').disabled=active;$('cacheImages').disabled=active;if(!active)$('progress').hidden=true}
-$('updateDb').onclick=async()=>{if(busy)return;task(true);try{const allWants=Object.assign({},...Object.values(shoppingTargets().byList).map(targets=>targets.wants));const data=await fullUpdate(allWants,report,db);if(data.mode==='targeted'&&db.mode==='full')throw Error('Full refresh unavailable. Keeping your existing full catalogue.');if(data.mode==='targeted'&&data.failures?.length){if(db.mode==='targeted'){const merged=new Map([...db.cards,...data.cards].map(c=>[c.id,c]));data.cards=[...merged.values()];data.covered=[...new Set([...db.covered,...data.covered])]} }const retained=new Map([...db.cards,...data.cards].map(card=>[card.id,card]));data.cards=[...retained.values()];const clean=physicalCatalogue(data);await storeDb(clean);db=clean;chosen=new Set([...chosen].filter(id=>db.sets.some(s=>s.id===id)));render();report(data.mode==='full'?'Full English card catalogue saved.':`Downloaded cards for ${data.covered.length} wanted Pokémon. ${data.failures?.length||0} failed; retry to refresh. Full catalogue unavailable.`,1,1);notify('Database saved on this device.')}catch(e){report('Download failed. Previous catalogue kept. '+e.message,1,1);notify('Database update failed: '+e.message,true)}finally{task(false);refreshStorage()}};
+async function downloadSharedWants(){
+ if(!syncState.user)throw Error('Sign in before downloading shared catalogue cards.');
+ if(!navigator.onLine)throw Error('Connect to the internet to update your offline library.');
+ const userId=syncState.user.id;
+ clearCatalogueIndex();const index=await prepareSearchIndex();
+ if(!index.sets.length)throw Error('No shared sets imported yet. A catalogue administrator can import them under Profile.');
+ const ids=shoppingTargets().lists.map(list=>list.listId);
+ if(!ids.length)throw Error('Create or join a list before downloading wanted cards.');
+ const cards=await huntSharedCards(ids,null,message=>report(message,0,0),()=>syncState.user?.id===userId);
+ if(!cards)throw Error('Account changed; download cancelled.');
+ db={...db,mode:'shared',updated:new Date().toISOString(),cards:[...new Map([...db.cards,...cards].map(card=>[card.id,card])).values()]};
+ await storeDb(db);render();report(`${cards.length.toLocaleString()} matching cards saved for offline use across ${ids.length} lists.`,1,1);
+ notify('Offline catalogue updated from Supabase.');
+}
+$('updateDb').onclick=async()=>{if(busy)return;task(true);try{if(configured){await downloadSharedWants();return}const allWants=Object.assign({},...Object.values(shoppingTargets().byList).map(targets=>targets.wants));const data=await fullUpdate(allWants,report,db);if(data.mode==='targeted'&&db.mode==='full')throw Error('Full refresh unavailable. Keeping your existing full catalogue.');if(data.mode==='targeted'&&data.failures?.length){if(db.mode==='targeted'){const merged=new Map([...db.cards,...data.cards].map(c=>[c.id,c]));data.cards=[...merged.values()];data.covered=[...new Set([...db.covered,...data.covered])]} }const retained=new Map([...db.cards,...data.cards].map(card=>[card.id,card]));data.cards=[...retained.values()];const clean=physicalCatalogue(data);await storeDb(clean);db=clean;chosen=new Set([...chosen].filter(id=>db.sets.some(s=>s.id===id)));render();report(data.mode==='full'?'Full English card catalogue saved.':`Downloaded cards for ${data.covered.length} wanted Pokémon. ${data.failures?.length||0} failed; retry to refresh. Full catalogue unavailable.`,1,1);notify('Database saved on this device.')}catch(e){report('Download failed. Previous catalogue kept. '+e.message,1,1);notify('Database update failed: '+e.message,true)}finally{task(false);refreshStorage()}};
 $('cacheImages').onclick=async()=>{if(busy)return;task(true);try{
  if(!('caches'in window))throw Error('Offline caching requires localhost or HTTPS.');
- const urls=[...new Set([...Object.keys(wants).map(sprite),...db.sets.map(s=>s.symbol)].filter(Boolean))];
- const cards=db.cards.filter(c=>c.dexIds.some(n=>wants[n])||exactWants[exactKey(exactIdentity(c))]);
+ if(configured)await downloadSharedWants();
+ const targets=Object.values(shoppingTargets().byList),allWants=Object.assign({},...targets.map(target=>target.wants)),exactIds=new Set(targets.flatMap(target=>Object.values(target.cards||{}).map(card=>card.cardId)));
+ const urls=[...new Set([...Object.keys(allWants).map(sprite),...db.sets.map(s=>s.symbol)].filter(Boolean))];
+ const cards=db.cards.filter(c=>c.dexIds.some(n=>allWants[n])||exactIds.has(c.id));
  const jobs=[...urls.map(url=>({url})),...cards.map(card=>({card}))];let done=0,failed=0,missing=0;
  await pool(jobs,4,async job=>{try{
-   const url=job.card?(await resolveCardImage(job.card)).url:job.url;
+   const url=job.card?(await resolveCardImage(job.card,{refreshMetadata:!configured})).url:job.url;
    if(!job.card)await loadImage(url);
    if(!await saveVerifiedImage(url))throw Error('Could not store image');
  }catch(err){if(err instanceof MissingScanError)missing++;else failed++}finally{report(`Saving verified images ${++done}/${jobs.length}`,done,jobs.length)}});
@@ -376,7 +474,6 @@ $('googleSignIn').onclick=async()=>{const button=$('googleSignIn'),label=button.
 $('signOut').onclick=()=>sync&&sync.signOut().catch(error=>notify('Could not sign out: '+error.message,true));
 $('syncRefresh').onclick=()=>sync&&sync.retry().then(()=>refreshSharing(true)).catch(error=>notify('Could not refresh lists: '+error.message,true));
 $('catalogCollection').onchange=e=>sync&&sync.selectList(e.target.value).then(()=>{render();refreshSharing(true)}).catch(error=>notify('Could not switch collections: '+error.message,true));
-$('huntCollection').onchange=$('catalogCollection').onchange;
 $('openCreateList').onclick=()=>{$('createListDialog').querySelector('.dialog-notice').textContent='';$('createListDialog').showModal();$('newListName').focus()};
 function openEditList(){
  if(syncState.list?.permission!=='owner')return;
@@ -420,11 +517,11 @@ async function initializeSync(){
  if(!isSupabaseConfigured()){renderSync();return}if(sync||syncStarting)return;syncStarting=true;
  try{
   await serviceWorkerReady;
-  sync=await createSyncEngine({storage:localStorage,getLocalWants:()=>wants,writeLocalWants:(next,quantities)=>save(next,{queue:false,quantities:quantities||wantQuantities}),getLocalQuantities:()=>wantQuantities,getLocalExactWants:()=>exactWants,writeLocalExactWants:saveExact,onContextChange:switchWantsContext,onOverview:overview=>{shoppingOverview=overview;renderCards()},onState:state=>{const previousOwnerList=syncState?.list?.permission==='owner'?syncState.list.listId:'';syncState=state;renderSync();const nextOwnerList=state.list?.permission==='owner'?state.list.listId:'';if(nextOwnerList&&nextOwnerList!==previousOwnerList)refreshSharing(true);else if(!nextOwnerList){sharingRows=[];sharingLoading=false;refreshSharing.key='';refreshSharing.token=null}},onFirstConnect:()=>renderSync(),online:()=>navigator.onLine});
+  sync=await createSyncEngine({storage:localStorage,getLocalWants:()=>wants,writeLocalWants:(next,quantities)=>save(next,{queue:false,quantities:quantities||wantQuantities}),getLocalQuantities:()=>wantQuantities,getLocalExactWants:()=>exactWants,writeLocalExactWants:saveExact,onContextChange:switchWantsContext,onOverview:overview=>{shoppingOverview=overview;renderCards()},onState:state=>{const previousOwnerList=syncState?.list?.permission==='owner'?syncState.list.listId:'';syncState=state;renderSync();renderCards();refreshCatalogueAdmin(state.user);const nextOwnerList=state.list?.permission==='owner'?state.list.listId:'';if(nextOwnerList&&nextOwnerList!==previousOwnerList)refreshSharing(true);else if(!nextOwnerList){sharingRows=[];sharingLoading=false;refreshSharing.key='';refreshSharing.token=null}},onFirstConnect:()=>renderSync(),online:()=>navigator.onLine});
   await sync.start();renderSync();
  }catch(error){sync=null;syncState={mode:'error',message:`Private sync could not start. ${error.message}`};renderSync()}finally{syncStarting=false}
 }
-window.addEventListener('online',()=>{render();sync?sync.retry():initializeSync()});window.addEventListener('offline',()=>{render();sync?.refresh()});
+window.addEventListener('online',()=>{sharedHuntKey='';clearCatalogueIndex();render();sync?sync.retry():initializeSync()});window.addEventListener('offline',()=>{render();sync?.refresh()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync?.retry()});
 const serviceWorkerReady='serviceWorker'in navigator?navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).catch(e=>{notify('Offline app shell could not be enabled: '+e.message,true)}):Promise.resolve();
 render();initializeSync();loadDb().then(saved=>{if(saved?.sets&&saved?.cards){db=physicalCatalogue(saved);render();storeDb(db).catch(()=>{})}}).catch(e=>notify('Could not load the saved catalogue: '+e.message,true));

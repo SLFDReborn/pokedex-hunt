@@ -1,5 +1,5 @@
 import config from './config.js';
-import {SyncEngine} from './sync-core.js?v=0.6.2';
+import {SyncEngine} from './sync-core.js?v=0.7.0';
 
 export const isSupabaseConfigured=()=>{
  try{const url=new URL(config.supabaseUrl);return url.protocol==='https:'&&url.hostname.endsWith('.supabase.co')&&/^sb_publishable_|^eyJ/.test(config.supabasePublishableKey||'')}catch{return false}
@@ -17,6 +17,7 @@ async function createAdapter(){
  const data=async promise=>{const {data,error}=await promise;if(error)throw normalizeError(error);return data};
  const allRows=async query=>{const rows=[],pageSize=500;for(let offset=0;;offset+=pageSize){const page=await data(query().range(offset,offset+pageSize-1));rows.push(...(page||[]));if(!page||page.length<pageSize)return rows}};
  return {
+  async catalogueRpc(name,args){return data(client.rpc(name,args))},
   async getSession(){const {data:{session},error}=await client.auth.getSession();if(error)throw normalizeError(error);return session},
   onAuthStateChange(callback){return client.auth.onAuthStateChange((event,session)=>callback(session,event)).data.subscription},
   async signIn(){
@@ -77,4 +78,9 @@ export async function signInWithGoogle(){
 export async function createSyncEngine(options){
  if(!isSupabaseConfigured())return null;
  const adapter=await getAdapter();return new SyncEngine({...options,adapter});
+}
+
+export async function catalogueRpc(name,args={}){
+ if(!isSupabaseConfigured())throw Error('Supabase is not configured.');
+ return (await getAdapter()).catalogueRpc(name,args);
 }

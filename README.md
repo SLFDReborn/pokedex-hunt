@@ -2,13 +2,15 @@
 
 Pokédex Hunt is a mobile-first, installable shopping companion for an English Pokémon card binder. It keeps red missing-species wants and orange upgrade wants, groups matching cards by set, and retains the catalogue and downloaded scans on the device.
 
-Version 0.6.2 introduces three bottom-navigation destinations: Manage lists, Hunt, and Profile. Pokémon and exact-card wants have separate tabs and search dialogs. Exact-card discovery searches TCGdex online independently of downloaded wants, with Pokémon, set and card-number filters. Hunt supports whole-series selection, and Profile groups collection sharing, ownership counts and offline backups. Existing private-list permissions and v2 backups remain compatible; this release needs no new database migration.
+Version 0.7.0 adds a shared English physical-card catalogue in Supabase. Exact-card search reads it independently of your wants; Hunt joins cards to all selected accessible lists. A separate catalogue administrator can import every English set, refresh individual sets, and resume the initial import from Profile. Includes Trainer and Energy cards, rarity, images, variant flags, series, and Pokémon links. Existing lists, permissions, card IDs, quantities, and v2 backups remain compatible.
 
-New card searches require an internet connection. Chosen card records are saved on the device, and Hunt downloads missing records for accessible collections when online. The Pokémon name index is saved after its first successful download. Use Profile to export/import the selected collection, including quantities and exact cards.
+**Setup required:** apply migration 006, designate a catalogue administrator, and import the sets. See [shared catalogue setup](docs/SHARED_CATALOGUE.md). This migration and the initial import have not been applied to your live project.
+
+New card searches require an internet connection. Matching metadata is saved on the device; Profile can download wanted cards across all accessible collections for offline use. Images remain separately cached. Normal configured searches use Supabase, while TCGdex metadata downloads run only in the administrator importer. Unconfigured local-only installations retain direct downloads. Use Profile to export/import the selected collection, including quantities and exact cards.
 
 List creation, naming, abbreviations and invitations are managed in dialogs from Manage lists. Profile shows the Google account name, owned/viewed list overview, backups and database tools.
 
-Hunt includes all owned and view-only lists by default. Uncheck lists in step 1 to exclude their matches and markers, or choose Include all lists to restore them. Exclusions last for the current page session and are separate for each account. The results-screen selector only controls where finds are recorded.
+Hunt includes all owned and view-only lists by default. Uncheck lists in step 1 to exclude their matches and markers, or choose Include all lists to restore them. Exclusions last for the current page session and are separate for each account. Each result has a Found button: a single owned target is marked directly; multiple matching owned lists or target types open a chooser. Each find decrements only the chosen target by one copy. Notifications for other owners are planned for a later version.
 
 ## Local development
 
