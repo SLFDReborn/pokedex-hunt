@@ -1,5 +1,23 @@
 # Pokédex Hunt roadmap
 
+## Implemented locally: 0.9.0 — DexTCG CSV imports
+
+- Manage lists → Cards has a multi-file CSV preview and import into an owned list.
+- Imports missing copies (Folder Quantity minus Quantity) with Need/Upgrade for new wants, preserving separate variant labels.
+- Unsupported locales including Japanese/Chinese, malformed rows, unavailable cards and uncertain matches are skipped with a downloadable overview.
+- Existing priorities and larger quantities are retained; overlapping files and repeat imports do not accumulate copies.
+- Hunt/Found now handles every exact variant of a matching card, including social finds.
+- Migration 008 adds an atomic owner-only merge RPC. No live migration or app tests run; see `docs/DEXTCG_IMPORT.md`.
+
+## Implemented locally: 0.8.0 — social finds in Hunt
+
+- The existing Found button supports owned and viewed lists in one chooser.
+- Viewed-list finds notify owners about one copy with an optional note; wants stay unchanged until acceptance.
+- Hunt has a map-icon badge and a top-of-page inbox button, with one card per popup page, finder details, note, and Accept/Decline actions with optional feedback.
+- The finder receives the decision and feedback in the same inbox. Counts include pending received finds and unread responses.
+- Owner decisions are atomic and retry-safe; co-owners cannot decrement the same report twice. Membership is checked on every RPC.
+- Migration 007 is ready for the user to apply. No live database or interactive tests run; see `docs/SOCIAL_FINDS.md`.
+
 ## Implemented locally: 0.7.0 — shared Supabase catalogue
 
 - Migration 006 adds English sets/series, card records, Pokémon names, indexed card-to-Pokémon links, and a separate catalogue administrator role.
@@ -7,7 +25,7 @@
 - Profile administration can discover new sets, import all missing sets, refresh a selected set, and stop/resume between atomic set publications.
 - Trainer and Energy cards, rarity, variant flags, and image URLs are retained alongside Pokémon cards. Existing wants and IDs remain unchanged.
 - Offline downloads fetch matching cards across all accessible lists; images stay separately cached.
-- Deployment still requires applying migration 006, granting administrator access, and running the first import. See `docs/SHARED_CATALOGUE.md`. Interactive and live database testing remains with the user.
+- The user confirmed the shared catalogue works. Fresh installations still need migration 006, administrator assignment, and the initial import; see `docs/SHARED_CATALOGUE.md`.
 
 ## Released locally: 0.6.3 — catalogue search and responsive navigation
 
@@ -43,7 +61,6 @@ Hosted verification and release publication are not part of this local implement
 
 ## Later sequence (headlines only)
 
-1. Social finds: tell another list's owners that you found a card for them. Discuss notifications and how the owner accepts a find in a later version; viewing a list does not currently allow changing its wants.
-2. Full master-set checklist planning.
+1. Full master-set checklist planning.
 
 Each later release needs its own UI/data/migration/edge-case/acceptance plan after the preceding feature is shipped.

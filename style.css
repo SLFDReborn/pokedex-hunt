@@ -183,3 +183,34 @@ main{padding-top:18px}
 .catalogue-admin select{width:100%;margin-bottom:10px}
 .catalogue-admin .button-row{flex-wrap:wrap}
 #catalogueAdminStatus{overflow-wrap:anywhere;margin-top:12px}
+.hunt-nav-icon{position:relative;display:inline-flex;align-items:center;justify-content:center}
+.bottom-nav .notification-badge{position:absolute;top:-7px;right:-15px;min-width:19px;height:19px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;border-radius:20px;background:var(--red);color:white;font-size:11px;font-weight:800;line-height:1;border:2px solid white}
+.hunt-notifications{margin:0 0 16px;padding:12px 16px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.hunt-notifications .button-row{flex-wrap:wrap}
+.hunt-notifications .muted:empty{display:none}
+.hunt-notifications .muted{margin:8px 0 0}
+.find-review-dialog{width:min(820px,calc(100vw - 24px))}
+.find-review-navigation{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0}
+.find-review-navigation .muted{margin:0;text-align:center}
+.find-review-card{display:grid;grid-template-columns:minmax(130px,220px) minmax(0,1fr);gap:20px;align-items:start}
+.find-review-card>img{width:100%;max-height:310px;object-fit:contain;border-radius:10px}
+.find-review-card.no-image{grid-template-columns:1fr}
+.find-review-details{min-width:0;overflow-wrap:anywhere}
+.find-review-details h3{margin:0 0 8px}
+.find-note{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f7fa;border-radius:10px;padding:12px;margin:10px 0 16px;font-size:.95rem}
+.find-review-details label,#socialFindForm label{display:block;font-weight:600;margin-bottom:8px}
+.find-review-details .button-row{flex-wrap:wrap}
+#socialFindStatus,#findReviewStatus{overflow-wrap:anywhere}
+@media(max-width:560px){.find-review-card{grid-template-columns:1fr;gap:14px}.find-review-card>img{max-height:190px}.find-review-navigation button{padding:9px;font-size:.85rem}}
+.csv-import-dialog{width:min(1120px,calc(100vw - 24px))}
+.csv-import-controls{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:16px 0}
+.csv-import-controls label{display:grid;gap:6px;min-width:0;font-weight:600;flex:1 1 200px}
+.csv-import-controls input{width:100%}
+.csv-import-dialog .button-row{flex-wrap:wrap;align-items:center}
+.csv-import-table{overflow:auto;max-height:45vh;border:1px solid var(--line);border-radius:10px;margin:12px 0 16px}
+.csv-import-table table{width:100%;border-collapse:collapse;font-size:.85rem}
+.csv-import-table th,.csv-import-table td{padding:10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;min-width:100px;max-width:260px;overflow-wrap:anywhere}
+.csv-import-table th{position:sticky;top:0;background:#e9f0f5;z-index:1}
+.csv-import-table td:last-child{min-width:220px}
+.csv-import-summary{font-weight:600;line-height:1.6}
+#dexImportStatus{overflow-wrap:anywhere}

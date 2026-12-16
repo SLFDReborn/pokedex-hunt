@@ -1,5 +1,5 @@
 import config from './config.js';
-import {SyncEngine} from './sync-core.js?v=0.7.0';
+import {SyncEngine} from './sync-core.js?v=0.9.0';
 
 export const isSupabaseConfigured=()=>{
  try{const url=new URL(config.supabaseUrl);return url.protocol==='https:'&&url.hostname.endsWith('.supabase.co')&&/^sb_publishable_|^eyJ/.test(config.supabasePublishableKey||'')}catch{return false}
@@ -48,8 +48,8 @@ async function createAdapter(){
   async setMemberPermission(listId,userId,permission){return data(client.rpc('set_list_member_permission',{p_list_id:listId,p_user_id:userId,p_permission:permission}))},
   async removeMember(listId,userId){return data(client.rpc('remove_list_member',{p_list_id:listId,p_user_id:userId}))},
   async cancelInvite(listId,inviteId){return data(client.rpc('cancel_list_invite',{p_list_id:listId,p_invite_id:inviteId}))},
-  async fetchWants(listId){return data(client.from('species_wants').select('dex_number,priority,quantity,version,quantity_version,updated_at').eq('list_id',listId))},
-  async fetchExactWants(listId){return data(client.from('exact_card_wants').select('card_id,set_id,collector_number,card_name,language,variant,priority,quantity,version,quantity_version,updated_at').eq('list_id',listId))},
+  async fetchWants(listId){return allRows(()=>client.from('species_wants').select('dex_number,priority,quantity,version,quantity_version,updated_at').eq('list_id',listId).order('dex_number'))},
+  async fetchExactWants(listId){return allRows(()=>client.from('exact_card_wants').select('card_id,set_id,collector_number,card_name,language,variant,priority,quantity,version,quantity_version,updated_at').eq('list_id',listId).order('card_id').order('language').order('variant'))},
   async fetchAllWants(){return allRows(()=>client.from('species_wants').select('list_id,dex_number,priority,quantity,version,quantity_version,updated_at').order('list_id').order('dex_number'))},
   async fetchAllExactWants(){return allRows(()=>client.from('exact_card_wants').select('list_id,card_id,set_id,collector_number,card_name,language,variant,priority,quantity,version,quantity_version,updated_at').order('list_id').order('card_id').order('language').order('variant'))},
   async applyOperation(operation){
@@ -80,7 +80,8 @@ export async function createSyncEngine(options){
  const adapter=await getAdapter();return new SyncEngine({...options,adapter});
 }
 
-export async function catalogueRpc(name,args={}){
+export async function authenticatedRpc(name,args={}){
  if(!isSupabaseConfigured())throw Error('Supabase is not configured.');
  return (await getAdapter()).catalogueRpc(name,args);
 }
+export const catalogueRpc=authenticatedRpc;

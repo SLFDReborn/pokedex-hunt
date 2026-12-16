@@ -1,6 +1,6 @@
-import {catalogueRpc} from './supabase-sync.js?v=0.7.0';
-import {get,pool,speciesNames} from './database.js?v=0.7.0';
-import {isPocketSet,normalizeCard,setCode} from './model.js?v=0.7.0';
+import {catalogueRpc} from './supabase-sync.js?v=0.9.0';
+import {get,pool,speciesNames} from './database.js?v=0.9.0';
+import {isPocketSet,normalizeCard,setCode} from './model.js?v=0.9.0';
 
 let indexPromise,indexTime=0;
 export function clearCatalogueIndex(){indexPromise=null;indexTime=0}

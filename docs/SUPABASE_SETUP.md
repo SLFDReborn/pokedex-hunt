@@ -43,8 +43,14 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 4. `supabase/migrations/202612120004_exact_cards_and_quantities.sql`
 5. `supabase/migrations/202612120005_list_markers_and_coowners.sql`
 6. `supabase/migrations/202612130006_shared_catalogue.sql`
+7. `supabase/migrations/202612150007_social_finds.sql`
+8. `supabase/migrations/202612160008_dextcg_import.sql`
 
 After migration 006, follow [shared catalogue setup](SHARED_CATALOGUE.md) to designate a catalogue administrator and import English sets. This role is separate from list ownership. Until sets are imported, online catalogue search cannot discover their cards; existing lists and saved metadata are preserved.
+
+Migration 007 enables Hunt find notifications and owner accept/decline actions. No extra credentials or services are required. Follow [social finds setup](SOCIAL_FINDS.md) for the UI flow and manual checks.
+
+Migration 008 adds the owner-only merge used by DexTCG CSV imports. See [CSV import setup](DEXTCG_IMPORT.md). It retains existing priorities and the larger quantity, making repeated imports safe.
 
 The second migration immediately removes all anonymous reads and writes. It adds owners, list memberships, pending email invitations, authenticated RPCs, and membership-based RLS. The existing David & Arwen list and wants keep the same IDs, but nobody can access them until an administrator assigns the first owner.
 
