@@ -2,11 +2,11 @@
 
 Pokédex Hunt is a mobile-first, installable shopping companion for an English Pokémon card binder. It keeps red missing-species wants and orange upgrade wants, groups matching cards by set, and retains the catalogue and downloaded scans on the device.
 
-Version 0.9.1 displays one tile per card, with separate finishes, counts and actions underneath. This groups previously imported wants immediately; no re-import or additional migration is needed for this display change.
+Version 0.9.2 adds **Ignore variants — accept any finish** to CSV imports. It defaults on and combines finishes into one Any finish want using the largest missing quantity. Uncheck it to keep separate finishes. The choice is remembered on the device, and the preview/report shows both the source finish and the import target.
 
-**Import DexTCG CSV** in Manage lists → Cards lets you preview one or several exports, import missing copies (Folder Quantity minus Quantity), preserve separate finishes, and review/download skipped rows. Japanese, Chinese and other unsupported locales are skipped. Re-imports preserve existing status and the larger quantity.
+**Import DexTCG CSV** in Manage lists → Cards lets you preview one or several exports, import missing copies (Folder Quantity minus Quantity), choose how to handle finishes, and review/download skipped rows. Japanese, Chinese and other unsupported locales are skipped. Re-imports preserve existing status and the larger quantity. Existing finish-specific wants remain until cleared; a [manual list reset script](supabase/scripts/reset_list_card_wants.sql) is included for a fresh import. See [cleanup instructions](docs/DEXTCG_IMPORT.md#clear-old-card-wants-and-re-import).
 
-**Upgrade:** apply migration 008 after earlier migrations and reload the app. See [DexTCG import setup](docs/DEXTCG_IMPORT.md). This migration has not been applied by Codex. Earlier features use [social finds setup](docs/SOCIAL_FINDS.md) and [shared catalogue setup](docs/SHARED_CATALOGUE.md).
+**Upgrade:** reload the app if migration 008 is already installed; 0.9.2 needs no additional schema migration. Fresh installations should apply migration 008 after earlier migrations. See [DexTCG import setup](docs/DEXTCG_IMPORT.md), [social finds setup](docs/SOCIAL_FINDS.md) and [shared catalogue setup](docs/SHARED_CATALOGUE.md).
 
 The shared English catalogue remains in Supabase. Exact-card search is independent of your wants, and Hunt joins cards to selected accessible lists. Catalogue administrators can import and refresh English sets from Profile. Existing lists, permissions, card IDs, quantities, and v2 backups remain compatible.
 

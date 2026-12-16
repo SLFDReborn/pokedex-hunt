@@ -1,5 +1,12 @@
 # Pokédex Hunt roadmap
 
+## Implemented locally: 0.9.2 — optional variant-independent imports
+
+- CSV imports default to Ignore variants, merging finishes into one Any finish want with the largest missing quantity. The toggle is remembered and can be changed in the preview.
+- The overview/report preserves the CSV finish and shows the resulting import target.
+- A manual, list-scoped SQL utility clears existing card wants for re-import while retaining sync versions, general Pokémon wants and catalogue data.
+- No schema migration beyond 008 is needed. The cleanup script has not been executed; static checks only.
+
 ## Implemented locally: 0.9.1 — grouped card finishes
 
 - Manage lists shows one image per card, grouping imported finishes underneath instead of displaying repeated card tiles.

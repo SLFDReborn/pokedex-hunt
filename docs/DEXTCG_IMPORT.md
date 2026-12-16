@@ -1,17 +1,20 @@
-# DexTCG CSV import (0.9.0)
+# DexTCG CSV import (0.9.2)
 
 ## Enable and use
 
 Apply `supabase/migrations/202612160008_dextcg_import.sql` once after the previous migrations, then reload the app. This adds an owner-only merge function; it requires no new tables or keys. Codex has not applied it to your live project.
 
-In **Manage lists → Cards**, choose a list you own and click **Import DexTCG CSV**. Select one or several files, choose Need or Upgrade for new wants, and click **Preview import**. Review the rows and their skip reasons, then click **Import matched cards**. Use **Skipped rows only** to see unsupported/unmatched entries and **Download overview** to retain the report.
+In **Manage lists → Cards**, choose a list you own and click **Import DexTCG CSV**. Select one or several files, choose Need or Upgrade for new wants, and choose whether to **Ignore variants — accept any finish**. Click **Preview import**, review the rows and their skip reasons, then click **Import matched cards**. Use **Skipped rows only** to see unsupported/unmatched entries and **Download overview** to retain the report. The overview keeps the CSV variant and shows the separate **Import as** target.
+
+Ignore variants is enabled by default and remembered on this device. Changing it updates an existing preview without downloading the catalogue again. Version 0.9.2 uses the existing migration 008; no further schema migration is required.
 
 ## Import rules
 
 - Missing copies are `max(Folder Quantity − Quantity, 0)`, as requested. Zero missing copies are skipped. Counts must be integers from 0 to 999.
 - `International`, English and recognized English locale codes are matched to the English catalogue. Japanese, Chinese and every other unsupported/unknown locale are skipped with a reason. Known non-English card-ID prefixes are also rejected even if the locale claims International.
 - Set names are matched conservatively, with source set IDs as a fallback/disambiguation hint. Card name and collector number must then match exactly after punctuation/case/leading-zero normalization. This handles differing IDs when the set name matches (for example DexTCG's `sm35` versus TCGdex's `sm3.5`). Ambiguous, unavailable and unmatched cards are skipped rather than guessed. Importing missing English sets through catalogue administration may resolve some skipped rows.
-- Holo, Reverse Holo, Normal, Cosmos Holo, Expansion Stamp and other finish labels remain separate exact wants. Labels are trimmed, lowercased and limited to 40 characters. The base card is verified against the catalogue; special finish labels are preserved from the export, not independently authenticated against TCGdex's incomplete variant flags.
+- With **Ignore variants** enabled, matched rows for the same card and language become one `standard` target, displayed as **Any finish**. It keeps the largest row-level missing quantity, not the sum: Normal ×1 + Reverse Holo ×1 becomes Any finish ×1; ×2 + ×3 becomes Any finish ×3. Existing Any finish targets retain their priority and larger quantity. This changes new imports only; previously imported finish-specific targets are not deleted or converted automatically.
+- With **Ignore variants** disabled, Holo, Reverse Holo, Normal, Cosmos Holo, Expansion Stamp and other finish labels remain separate exact wants. Labels are trimmed, lowercased and limited to 40 characters. The base card is verified against the catalogue; special finish labels are preserved from the export, not independently authenticated against TCGdex's incomplete variant flags.
 - Manage lists displays one tile/image per card, with each wanted finish/language and its quantity, status and actions underneath. This also groups previously imported wants; no re-import or database cleanup is needed. Priority/search filters show only the matching finish rows.
 - An existing generic `standard` want remains distinct from a specifically imported `normal` or `holo` want. Hunt shows all matching finish targets and the Found chooser identifies which one to record or report to another owner.
 - Duplicate rows for the same card/language/variant, including across selected files, keep the larger missing quantity. Existing wants keep their status and the larger quantity. Re-imports are repeatable merges, not additions of every copy again. A new import can restore a card already marked collected if the source CSV still says it is missing.
@@ -19,6 +22,17 @@ In **Manage lists → Cards**, choose a list you own and click **Import DexTCG C
 - Placeholders, unsupported row types, malformed records and invalid quantities are shown as skipped. DexTCG folder names, positions, custom notes and illustrator columns do not modify list settings or create app notes.
 
 The supplied `Voltorb & Electrode.csv` has 34 rows: 28 International and 6 Japanese. Those six Japanese rows are deliberately skipped; the remaining rows are matched against the catalogue actually available in your project. This is format inspection, not a live import result.
+
+## Clear old card wants and re-import
+
+The manual utility [reset_list_card_wants.sql](../supabase/scripts/reset_list_card_wants.sql) clears **all exact-card wants in one selected list**, across finishes, languages and priorities. It preserves the list, members, general Pokémon wants and shared card catalogue. It has not been run by Codex.
+
+1. Let pending changes for the list finish syncing on all devices, then close the app. Export the selected collection first if you want to keep a backup.
+2. In the Supabase SQL Editor, run the script's initial SELECT to find the intended list ID.
+3. Replace `NULL` in `v_list_id` with that quoted UUID and run the DO block. It reports the list name and number of cleared wants. Leaving the ID blank prevents changes.
+4. Reopen or refresh the app online and confirm the Cards tab is empty. Preview/import the CSV with **Ignore variants** checked.
+
+The cleanup sets quantities to zero and clears priorities while advancing sync versions. These retained sync records are hidden from the Cards tab; the script deliberately preserves operation history so retries remain safe. Old unsent offline edits can restore wants, so complete pending sync before the reset. This utility is separate from migrations and should only be run when you want to clear that list's card wants.
 
 ## Storage and reliability
 

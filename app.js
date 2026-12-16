@@ -6,7 +6,7 @@ import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc}
 import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.9.0';
 import {sharedCatalogueIndex,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex} from './shared-catalogue.js?v=0.9.0';
 import {setupSocialFinds} from './social-finds.js?v=0.9.0';
-import {setupDexImport} from './dextcg-import.js?v=0.9.0';
+import {setupDexImport} from './dextcg-import.js?v=0.9.2';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const trustedUrl=s=>{try{const u=new URL(s);return u.protocol==='https:'?u.href:'./icon.svg'}catch{return './icon.svg'}};
@@ -84,7 +84,7 @@ const exactIdentity=card=>({cardId:card.id||card.cardId,setId:card.setId,collect
 const exactKey=card=>`${card.cardId||card.id}\u001f${card.language||'en'}\u001f${card.variant||'standard'}`;
 function renderExact(){
  const query=$('exactWantSearch').value.trim().toLowerCase(),filter=$('exactWantFilter').value,setMap=new Map(db.sets.map(set=>[set.id,set])),cardMap=new Map(db.cards.map(card=>[card.id,card]));
- const rows=Object.entries(exactWants).map(([key,card])=>({key,...card})).filter(card=>card.quantity>0&&(filter==='all'||card.priority===filter)&&(!query||[card.cardName,card.cardId,card.setId,card.collectorNumber,card.variant,card.language].some(value=>String(value).toLowerCase().includes(query))));
+ const rows=Object.entries(exactWants).map(([key,card])=>({key,...card})).filter(card=>card.quantity>0&&(filter==='all'||card.priority===filter)&&(!query||[card.cardName,card.cardId,card.setId,card.collectorNumber,card.variant,card.variant==='standard'?'any finish':'',card.language].some(value=>String(value).toLowerCase().includes(query))));
  const groups=new Map();
  for(const card of rows){if(!groups.has(card.cardId))groups.set(card.cardId,{card,targets:[],priority:card.priority});const group=groups.get(card.cardId);group.targets.push(card);if(card.priority==='red')group.priority='red'}
  const cards=[...groups.values()].sort((a,b)=>(a.priority==='red'?0:1)-(b.priority==='red'?0:1)||a.card.setId.localeCompare(b.card.setId)||a.card.collectorNumber.localeCompare(b.card.collectorNumber,undefined,{numeric:true}));
@@ -258,7 +258,7 @@ function showHuntFound(cardId){
  const {byList}=shoppingTargets({huntOnly:true}),choices=[];
  for(const marker of card.markers){
   if(marker.shape==='circle')for(const dex of marker.matched)choices.push({list:marker.list,dex,quantity:byList[marker.list.listId]?.quantities[dex]||1,label:`Pokémon #${pad(dex)} · ${name(dex)}`});
-  else choices.push({list:marker.list,card:marker.target,quantity:marker.quantity,label:`Exact card · ${card.name} #${card.localId} · ${marker.target.language.toUpperCase()} · ${marker.target.variant}`});
+  else choices.push({list:marker.list,card:marker.target,quantity:marker.quantity,label:`Exact card · ${card.name} #${card.localId} · ${marker.target.language.toUpperCase()} · ${marker.target.variant==='standard'?'Any finish':marker.target.variant}`});
  }
  if(!choices.length){notify('This card no longer matches an included list.',true);return}
  const account=syncState.user?.id||null;
