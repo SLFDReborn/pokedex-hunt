@@ -1,5 +1,11 @@
 # Pokédex Hunt roadmap
 
+## Implemented locally: 0.9.1 — grouped card finishes
+
+- Manage lists shows one image per card, grouping imported finishes underneath instead of displaying repeated card tiles.
+- Each finish retains its quantity, priority and individual actions. Search also matches finish names and languages.
+- Applies to existing wants without a database migration or re-import. Static checks only; interactive testing remains with the user.
+
 ## Implemented locally: 0.9.0 — DexTCG CSV imports
 
 - Manage lists → Cards has a multi-file CSV preview and import into an owned list.

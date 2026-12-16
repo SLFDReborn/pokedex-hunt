@@ -214,3 +214,9 @@ main{padding-top:18px}
 .csv-import-table td:last-child{min-width:220px}
 .csv-import-summary{font-weight:600;line-height:1.6}
 #dexImportStatus{overflow-wrap:anywhere}
+.exact-finishes{display:grid;gap:12px;width:100%;margin-top:8px}
+.exact-finish{border-top:1px solid var(--line);padding-top:12px;min-width:0}
+.exact-finish-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+.exact-finish-heading strong{font-size:.85rem;overflow-wrap:anywhere}
+.exact-finish-heading .muted{margin:0;font-size:.75rem}
+.exact-finish .quantity-actions{margin-top:8px}

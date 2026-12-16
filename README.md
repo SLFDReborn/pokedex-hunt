@@ -2,7 +2,9 @@
 
 Pokédex Hunt is a mobile-first, installable shopping companion for an English Pokémon card binder. It keeps red missing-species wants and orange upgrade wants, groups matching cards by set, and retains the catalogue and downloaded scans on the device.
 
-Version 0.9.0 adds **Import DexTCG CSV** to Manage lists → Cards. Preview one or several exports, import missing copies (Folder Quantity minus Quantity), preserve separate finishes, and review/download skipped rows. Japanese, Chinese and other unsupported locales are skipped. Re-imports preserve existing status and the larger quantity.
+Version 0.9.1 displays one tile per card, with separate finishes, counts and actions underneath. This groups previously imported wants immediately; no re-import or additional migration is needed for this display change.
+
+**Import DexTCG CSV** in Manage lists → Cards lets you preview one or several exports, import missing copies (Folder Quantity minus Quantity), preserve separate finishes, and review/download skipped rows. Japanese, Chinese and other unsupported locales are skipped. Re-imports preserve existing status and the larger quantity.
 
 **Upgrade:** apply migration 008 after earlier migrations and reload the app. See [DexTCG import setup](docs/DEXTCG_IMPORT.md). This migration has not been applied by Codex. Earlier features use [social finds setup](docs/SOCIAL_FINDS.md) and [shared catalogue setup](docs/SHARED_CATALOGUE.md).
 
