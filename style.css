@@ -222,3 +222,6 @@ main{padding-top:18px}
 .exact-finish .quantity-actions{margin-top:8px}
 .csv-variant-setting{display:flex;align-items:center;gap:10px;font-weight:600;margin:12px 0}
 .csv-variant-setting input{width:20px;height:20px;min-height:20px;flex-shrink:0;accent-color:var(--accent)}
+
+.sample-summary{white-space:pre-line;overflow-wrap:anywhere}
+#testSignInForm{display:grid;gap:12px}

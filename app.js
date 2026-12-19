@@ -1,15 +1,16 @@
-import {imageDisplayUrl} from './image-policy.js?v=0.10.0';
-import {refreshSavedCards,mergeCatalogueMetadata} from './catalogue-cache.js?v=0.10.0';
-import {exactIdentity,exactKey,decodeCollectionBackup,mergeCollection} from './collection.js?v=0.10.0';
-import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.10.0';
-import {demo} from './demo.js?v=0.10.0';
-import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.10.0';
-import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue,clearSavedImages} from './images.js?v=0.10.0';
-import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.10.0';
-import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.10.0';
-import {sharedCatalogueIndex,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex} from './shared-catalogue.js?v=0.10.0';
-import {setupSocialFinds} from './social-finds.js?v=0.10.0';
-import {setupDexImport} from './dextcg-import.js?v=0.10.0';
+import {imageDisplayUrl} from './image-policy.js?v=0.11.0';
+import {refreshSavedCards,mergeCatalogueMetadata} from './catalogue-cache.js?v=0.11.0';
+import {exactIdentity,exactKey,decodeCollectionBackup,mergeCollection} from './collection.js?v=0.11.0';
+import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.11.0';
+import {demo} from './demo.js?v=0.11.0';
+import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.11.0';
+import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue,clearSavedImages} from './images.js?v=0.11.0';
+import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.11.0';
+import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.11.0';
+import {sharedCatalogueIndex,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex} from './shared-catalogue.js?v=0.11.0';
+import {setupSocialFinds} from './social-finds.js?v=0.11.0';
+import {setupDexImport} from './dextcg-import.js?v=0.11.0';
+import {setupTestAccounts} from './test-accounts.js?v=0.11.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const trustedUrl=s=>{try{const u=new URL(s);return u.protocol==='https:'?u.href:'./icon.svg'}catch{return './icon.svg'}};
@@ -26,7 +27,7 @@ function switchWantsContext(context){
  if(!context?.user||!context?.list){activeWantsKey=null;activeExtrasKey=null;wants={};wantQuantities={};exactWants={};limit=60;render();return}
  const contextId=`${context.user.id}:${context.list.listId}`,nextKey=`${key}:${contextId}`,nextExtrasKey=nextKey+':extras';
  let next=readWants(nextKey);
- if(!next){
+ if(!next&&!context.list.isSample){
   const claimed=localStorage.getItem(legacyClaimKey),legacy=readWants(key);
   if(legacy&&Object.keys(legacy).length&&(!claimed||claimed===contextId)){
    next=legacy;localStorage.setItem(legacyClaimKey,contextId);localStorage.setItem(nextKey,JSON.stringify(encodeBackup(next)));
@@ -38,6 +39,7 @@ function switchWantsContext(context){
 }
 let db=physicalCatalogue(demo),chosen=new Set(),limit=60,busy=false,noticeTimer,sync=null,syncStarting=false,sharingRows=[],sharingLoading=false,shoppingOverview={lists:[],byList:{}},syncState={mode:configured?'connecting':'local-only',message:configured?'Preparing private-list sign-in…':'Local-only mode. Add the public Supabase configuration to enable family sync.'};
 const socialFinds=setupSocialFinds({notify,onAccepted:async()=>{await sync?.refresh();render()}});
+const testAccounts=setupTestAccounts({configured,getUser:()=>syncState.user,notify,refresh:async()=>{socialFinds.setUser(null);await sync?.retry();socialFinds.setUser(syncState.user)}});
 const dexImporter=setupDexImport({configured,notify,
  getContext:()=>({key:activeWantsKey,name:syncState.list?.name||'local collection',canEdit:editingAllowed()}),
  getCatalogue:()=>db,getExisting:()=>exactWants,
@@ -582,11 +584,22 @@ async function refreshSharing(force=false){
  const token={};refreshSharing.token=token;refreshSharing.key=keyForList;sharingLoading=true;renderSync();
  try{const rows=await sync.listSharing();if(refreshSharing.token===token)sharingRows=rows}catch(error){if(refreshSharing.token===token){sharingRows=[];notify('Could not load list members: '+error.message,true)}}finally{if(refreshSharing.token===token){sharingLoading=false;renderSync()}}
 }
+function clearAccountUi(){
+ for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+ searchGeneration++;searchContext=null;searchBriefs=[];searchCards=[];searchOffset=0;searchBusy=false;
+ sharedHuntGeneration++;clearTimeout(sharedHuntTimer);sharedHuntKey='';sharedHuntLoadedKey='';sharedHuntIds=new Set();sharedHuntPending=false;
+ clearCatalogueIndex();sharingRows=[];sharingLoading=false;refreshSharing.key='';refreshSharing.token=null;
+ for(const id of ['inviteEmail','listName','listMarker','newListName','newListMarker','wantSearch','exactWantSearch','pokemonSearch','exactCardSearch','exactSetSearch','exactNumberSearch'])$(id).value='';
+ $('addForm').reset();$('huntFoundDescription').textContent='';$('huntFoundStatus').textContent='';
+ $('huntFoundChoices').replaceChildren();$('exactSearchGrid').replaceChildren();$('pokemonSearchResults').replaceChildren();
+ $('authName').textContent='';$('authEmail').textContent='';$('authAvatar').removeAttribute('src');
+ clearTimeout(noticeTimer);$('notice').textContent='';
+}
 async function initializeSync(){
  if(!isSupabaseConfigured()){renderSync();return}if(sync||syncStarting)return;syncStarting=true;
  try{
   await serviceWorkerReady;
-  sync=await createSyncEngine({storage:localStorage,getLocalWants:()=>wants,writeLocalWants:(next,quantities)=>save(next,{queue:false,quantities:quantities||wantQuantities}),getLocalQuantities:()=>wantQuantities,getLocalExactWants:()=>exactWants,writeLocalExactWants:saveExact,onContextChange:switchWantsContext,onOverview:overview=>{shoppingOverview=overview;renderCards()},onState:state=>{const previousOwnerList=syncState?.list?.permission==='owner'?syncState.list.listId:'';syncState=state;socialFinds.setUser(state.user);renderSync();renderCards();refreshCatalogueAdmin(state.user);const nextOwnerList=state.list?.permission==='owner'?state.list.listId:'';if(nextOwnerList&&nextOwnerList!==previousOwnerList)refreshSharing(true);else if(!nextOwnerList){sharingRows=[];sharingLoading=false;refreshSharing.key='';refreshSharing.token=null}},onFirstConnect:()=>renderSync(),online:()=>navigator.onLine});
+  sync=await createSyncEngine({storage:localStorage,getLocalWants:()=>wants,writeLocalWants:(next,quantities)=>save(next,{queue:false,quantities:quantities||wantQuantities}),getLocalQuantities:()=>wantQuantities,getLocalExactWants:()=>exactWants,writeLocalExactWants:saveExact,onContextChange:switchWantsContext,onOverview:overview=>{shoppingOverview=overview;renderCards()},onState:state=>{const previousOwnerList=syncState?.list?.permission==='owner'?syncState.list.listId:'';if(syncState.user?.id!==state.user?.id)clearAccountUi();syncState=state;socialFinds.setUser(state.user);testAccounts.setUser(state.user);renderSync();renderCards();refreshCatalogueAdmin(state.user);const nextOwnerList=state.list?.permission==='owner'?state.list.listId:'';if(nextOwnerList&&nextOwnerList!==previousOwnerList)refreshSharing(true);else if(!nextOwnerList){sharingRows=[];sharingLoading=false;refreshSharing.key='';refreshSharing.token=null}},onFirstConnect:()=>renderSync(),online:()=>navigator.onLine});
   await sync.start();renderSync();
  }catch(error){sync=null;syncState={mode:'error',message:`Private sync could not start. ${error.message}`};renderSync()}finally{syncStarting=false}
 }

@@ -1,4 +1,4 @@
-# Architecture — 0.10.0
+# Architecture — 0.11.0
 
 Current repository reference, updated 2026-12-19. The [historical audit](ARCHITECTURE_AUDIT.md) describes the earlier baseline; [remediation](AUDIT_REMEDIATION.md) records changes, evidence and rollout limits. Live deployment state has not been inspected or changed.
 
@@ -16,15 +16,16 @@ The app is static HTML/CSS and browser ES modules, with no build step or runtime
 | sync-storage.js | Immutable batch/receipt journal, legacy migration, snapshots, account scopes and compaction. |
 | sync-engine.js | Session/membership lifecycle, offline restore, first-connect merge, queue/retry, conflicts and UI callbacks. |
 | supabase-sync.js | Supabase SDK setup, Auth, paginated reads and RPC adapter. |
+| test-auth.js / test-accounts.js | Restricted password-session validation, paired tester status and sample creation/reset UI. |
 | database.js | IndexedDB catalogue snapshot and local-only metadata downloads. |
 | catalog-search.js / shared-catalogue.js | Catalogue discovery/search/Hunt and administrator publication. |
 | catalogue-cache.js | Expiring index requests, revision refresh batches and metadata merge. |
 | images.js / image-policy.js | Scan resolution/cache management and source/language/revision identity. |
 | dextcg-import.js / dextcg-core.js | Import popup and pure CSV parsing/matching/planning. |
 | social-finds.js | Viewer submissions, owner review, inbox and feedback UI. |
-| sw.js | Offline shell v24, cached pinned SDK graph and image request lookup. |
+| sw.js | Offline shell v25, cached pinned SDK graph and image request lookup. |
 
-The main DOM controller remains substantial. Domain extraction makes identity, imports, storage and cache policies independently testable; this release does not replace the UI framework or implement roadmap steps 2–4. Their contracts are in [data contracts](DATA_CONTRACTS.md).
+The main DOM controller remains substantial. Domain extraction makes identity, imports, storage and cache policies independently testable. Step 2 now has a restricted test identity and sample lifecycle; steps 3–4 remain planned. Their contracts are in [data contracts](DATA_CONTRACTS.md).
 
 ## Identity and quantities
 
@@ -66,10 +67,13 @@ Viewers can report a wanted copy without changing wants. Owner acceptance atomic
 | catalogue series/sets/cards/species/link tables | Any authenticated account can read; separate private catalogue-admin membership permits publication. |
 | private.catalogue_imports | Successful import history/revision, no direct browser access. |
 | hunt_finds | No direct browser grants; scoped RPCs check sender/viewer or reviewer/owner access. |
+| private.test_pairs, private.test_sample_lists | Operator-only pairing; scoped status/reset RPCs for active pair members. Membership/invitation triggers isolate samples from other users and keep test identities out of real lists. |
 
 Migration 009 acquires parent/membership locks and shared operation/list advisory locks before want mutation. Public RPC signatures remain compatible, wrapping private 008 implementations with browser access revoked. CSV and social acceptance join the same list-write locking. A trigger protects the final owner even during Auth-user deletion; deleting the parent list can still cascade. Legacy create_shopping_list delegates to current family-list creation rules.
 
-SQL accepts authenticated users with the required membership, not specifically Google identities. The UI currently exposes Google only. Invitations require confirmed email; a future test-login method must preserve real identity and RLS. Browser configuration contains only public URL/publishable key. Apply migrations 001–009 in order; never leave a deployment at the historical public schema 001. See [setup](SUPABASE_SETUP.md).
+SQL accepts authenticated users with the required membership, not specifically Google identities. The UI exposes Google and a dedicated email/password test login. Password authentication is validated against the private tester registry on an ephemeral client before its session reaches the app. Switching uses explicit sign-out/sign-in; normal SDK session propagation across tabs remains. Invitations require confirmed email. Browser configuration contains only public URL/publishable key. Apply migrations 001–010 in order; never leave a deployment at the historical public schema 001. See [setup](SUPABASE_SETUP.md).
+
+Migration 010 creates no accounts automatically. An operator pairs a fresh Auth user with an existing authorized tester. Sample creation/reset requires an active pair and the current run UUID; it selects an existing English Pokémon card and replaces only registered sample lists with new UUIDs. Ordinary owner/viewer memberships drive both directions of Hunt finds. Old queues/receipts cannot target the fresh lists. `list_my_lists_v3` includes a server-controlled sample flag; legacy local wants are never claimed by samples. See [test account lifecycle and acceptance](TEST_ACCOUNT.md).
 
 ## Device storage
 
@@ -84,7 +88,7 @@ SQL accepts authenticated users with the required membership, not specifically G
 | Supabase SDK storage | Persistent Auth session, managed by SDK; local-scope sign-out. |
 | IndexedDB pokedex-hunt-v1 | Shared metadata snapshot and catalogue revision, no private list IDs/wants. |
 | dex-hunt-image-urls-v3 | Shared successful URL memories keyed by metadata identity; 30-day/5,000-entry retention. |
-| Cache Storage | Shell v24, SDK runtime v1, image v3/v2 fallback. Old shell versions removed on activation. |
+| Cache Storage | Shell v25, SDK runtime v1, image v3/v2 fallback. Old shell versions removed on activation. |
 | Preferences and memory | Device CSV finish preference; per-account session Hunt exclusions, transient search/social dialogs. |
 
 Replay markers and server ledgers intentionally grow; deleting them without an operation-expiry protocol can break retry safety. [Remediation](AUDIT_REMEDIATION.md) records compaction measurements and remaining operational limits. User JSON exports remain the portable recovery mechanism; persistent-storage permission only reduces eviction risk.

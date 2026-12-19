@@ -4,6 +4,14 @@
 
 Pokédex Hunt focuses on wishlists, finding cards, and helping others find theirs. Full collection inventory and full-set/master-set completion tracking are outside the intended scope. The previous master-set checklist item has been removed.
 
+## Implemented locally: 0.11.0 — test account and sample wishlists
+
+- Restricted administrator-provisioned email/password identity paired with an authorized Google tester; explicit sign-out/sign-in switching needs no second Google account.
+- Profile creates/resets two `[TEST]` wishlists with reversed owner/viewer roles and species/exact wants from the existing English catalogue.
+- Ordinary Hunt, inbox, accept/decline and feedback flows exercise both identities. Server guards isolate sample sharing and prevent the test identity joining real lists.
+- Migration 010 resets only registered samples using fresh list IDs and a run token. Delayed writes cannot affect the new run; real lists and catalogue are preserved.
+- 51 unit tests, static checks and 20 isolated PostgreSQL integration checks pass. Hosted migration/provisioning and interactive acceptance remain outstanding; see [test account guide](TEST_ACCOUNT.md).
+
 ## Implemented locally: 0.10.0 — audit remediation
 
 - Addressed A01–A06 and R01–R04 with account-scoped recovery, tombstone/quantity fixes, offline snapshots, concurrent-tab journals, cache revision handling and shared pure contracts.
@@ -96,12 +104,13 @@ Hosted verification and release publication are not part of this local implement
 - The original audit recorded 18/19 passing tests and five defect reproductions. Follow-up remediation on 2026-12-19 repaired these paths, expanded regression coverage and executed all nine migrations plus concurrency/access checks in isolated PostgreSQL.
 - All audit findings are addressed locally in 0.10.0; see [remediation and rollout](AUDIT_REMEDIATION.md). Hosted verification and interactive acceptance are still required before release.
 
-### 2. Test account and sample wishlists
+### 2. Test account and sample wishlists — implemented locally, 2026-12-19
 
 - Provide a separate test identity with a couple of sample wishlists that can be added/shared for testing, without requiring a second Google account.
 - Allow the tester to exercise both sides of social interactions: find a card for another list, receive a notification, accept/decline it, and receive feedback.
 - Include owner/viewer sharing scenarios and a way to reset the sample data for another test.
-- Choose the authentication and account-switching approach before implementation. Keep test access restricted to authorized testers, preserve real membership checks, and keep sample data clearly separate from real wishlists. Do not introduce a general account-impersonation shortcut.
+- Authentication choice: administrator-created email/password account, registered tester pair and explicit sign-out/sign-in. Test access preserves real membership checks, with server-enforced sample boundaries and no account impersonation.
+- Implementation, provisioning, reset behavior and acceptance are documented in the [test account guide](TEST_ACCOUNT.md). Hosted setup and interactive acceptance are not yet completed.
 
 ### 3. Additional card and image source
 
@@ -119,4 +128,4 @@ Hosted verification and release publication are not part of this local implement
 - Keep Ignore variants independent from language selection: ignoring a finish must not silently change the requested language.
 - Preserve existing English wants and quantities during the transition.
 
-Steps 2–4 are planned, not implemented functionality. Their identity, provider and language boundaries are recorded in [data contracts](DATA_CONTRACTS.md). Each release needs its own UI/data/migration/edge-case/acceptance plan before implementation. Interactive testing remains with the user unless requested otherwise.
+Steps 3–4 are planned, not implemented functionality. Identity, provider and language boundaries are recorded in [data contracts](DATA_CONTRACTS.md). Each release needs its own UI/data/migration/edge-case/acceptance plan before implementation. Interactive testing remains with the user unless requested otherwise.

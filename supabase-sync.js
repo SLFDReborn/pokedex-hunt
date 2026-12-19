@@ -1,5 +1,6 @@
-import config from './config.js?v=0.10.0';
-import {SyncEngine} from './sync-core.js?v=0.10.0';
+import config from './config.js?v=0.11.0';
+import {SyncEngine} from './sync-core.js?v=0.11.0';
+import {signInRestrictedTest} from './test-auth.js?v=0.11.0';
 
 export const isSupabaseConfigured=()=>{
  try{const url=new URL(config.supabaseUrl);return url.protocol==='https:'&&url.hostname.endsWith('.supabase.co')&&/^sb_publishable_|^eyJ/.test(config.supabasePublishableKey||'')}catch{return false}
@@ -28,10 +29,14 @@ async function createAdapter(){
    window.location.assign(oauth.url);
   },
   async signOut(){const {error}=await client.auth.signOut({scope:'local'});if(error)throw normalizeError(error)},
+  async signInTest(email,password){
+   const probe=createClient(config.supabaseUrl,config.supabasePublishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'dex-hunt-test-login-'+crypto.randomUUID()}});
+   return signInRestrictedTest({client,probe,email,password});
+  },
   async claimInvites(){return data(client.rpc('claim_list_invites'))},
   async listMemberships(){
-   const rows=await data(client.rpc('list_my_lists_v2'));
-   return (rows||[]).map(row=>({listId:row.list_id,name:row.name,marker:row.marker,permission:row.permission,ownerId:row.owner_id}));
+   const rows=await data(client.rpc('list_my_lists_v3'));
+   return (rows||[]).map(row=>({listId:row.list_id,name:row.name,marker:row.marker,permission:row.permission,ownerId:row.owner_id,isSample:row.is_sample}));
   },
   async createList(name,marker){
    const rows=await data(client.rpc('create_family_list',{p_name:name,p_marker:marker}));
@@ -73,6 +78,11 @@ async function getAdapter(){
 export async function signInWithGoogle(){
  if(!isSupabaseConfigured())throw Error('Supabase is not configured.');
  return (await getAdapter()).signIn();
+}
+
+export async function signInWithTestAccount(email,password){
+ if(!isSupabaseConfigured())throw Error('Supabase is not configured.');
+ return (await getAdapter()).signInTest(email,password);
 }
 
 export async function createSyncEngine(options){

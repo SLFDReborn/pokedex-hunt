@@ -1,7 +1,7 @@
-import {sharedCatalogueIndex,searchSharedCards} from './shared-catalogue.js?v=0.10.0';
+import {sharedCatalogueIndex,searchSharedCards} from './shared-catalogue.js?v=0.11.0';
 
-import {resolveDexRows,planDexImport} from './dextcg-core.js?v=0.10.0';
-export {parseDexCsv,resolveDexRows,planDexImport} from './dextcg-core.js?v=0.10.0';
+import {resolveDexRows,planDexImport} from './dextcg-core.js?v=0.11.0';
+export {parseDexCsv,resolveDexRows,planDexImport} from './dextcg-core.js?v=0.11.0';
 
 export function setupDexImport({configured,getContext,getCatalogue,getExisting,cacheCatalogue,applyCards,notify}){
  const $=id=>document.getElementById(id);let context=null,rows=[],catalogue=null,work=0,busy=false,applied=false,plan=null;

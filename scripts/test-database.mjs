@@ -1,10 +1,13 @@
 // Always starts a fresh, loopback-only PostgreSQL cluster. No external URL or
 // application config is accepted. Supabase Auth is represented by minimal test
 // users/roles and auth.uid(); this does not test OAuth or the PostgREST gateway.
+import {testAccounts} from './test-accounts-database.mjs';
 import EmbeddedPostgres from 'embedded-postgres';
 import {Client} from 'pg';
 import assert from 'node:assert/strict';
-import {mkdir, mkdtemp, readFile, readdir, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, readdir, writeFile, access} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {resolve, join} from 'node:path';
 import {createServer} from 'node:net';
 import {randomUUID, randomBytes} from 'node:crypto';
@@ -53,7 +56,7 @@ try {
     grant usage on schema public,auth to anon,authenticated;
     grant execute on function auth.uid() to anon,authenticated;`);
   const migrations = (await readdir('supabase/migrations')).filter(name => name.endsWith('.sql')).sort();
-  for (const name of migrations.filter(name => !name.includes('0009'))) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
+  for (const name of migrations.filter(name => name < '202612190009')) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
   for (const [id, name] of [[alice, 'alice'], [bob, 'bob'], [claire, 'claire'], [outsider, 'outsider']]) {
     await admin.query("insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,$2,now(),$3)", [id, `${name}@example.test`, {full_name: name}]);
   }
@@ -71,8 +74,8 @@ try {
   const oldResults = await oldRequests;
   assert.equal(oldResults.filter(result => result.status === 'rejected' && result.reason.code === '23505').length, 1);
   console.log('CONFIRMED baseline 008 concurrent duplicate request raises 23505.');
-  for (const name of migrations.filter(name => name.includes('0009'))) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
-  await check('ordered migration chain 001–009 and legacy operation retry', async () => {
+  for (const name of migrations.filter(name => name >= '202612190009')) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
+  await check('ordered migration chain 001–010 and legacy operation retry', async () => {
     const [row] = await actor(alice, "select * from public.adjust_species_want_quantity($1,26,1,'red',$2)", [listId, oldId]);
     assert.equal(row.quantity, 1);
   });
@@ -178,9 +181,18 @@ try {
     const retained = (await admin.query("select data from public.catalogue_cards where id='audit-1'")).rows[0].data;
     assert.equal(retained.sourceListed, false);
   });
+  await testAccounts({admin,actor,check,alice,bob,outsider,listId});
   console.log(`${passed} PostgreSQL integration checks passed. Temporary data: ${directory}`);
 } finally {
   if (admin) { await admin.query('rollback').catch(() => {}); await admin.end(); }
-  await cluster.stop();
+  if(process.platform==='win32'){
+    // The dependency uses unchecked taskkill on Windows, which can hang under
+    // restricted process permissions. Ask this exact temporary cluster to stop.
+    const running=await access(join(directory,'data','postmaster.pid')).then(()=>true,()=>false);
+    if(running){
+      const {pg_ctl}=await import('@embedded-postgres/windows-x64');
+      await promisify(execFile)(pg_ctl,['stop','-D',join(directory,'data'),'-m','fast','-w','-t','15'],{windowsHide:true,timeout:20000});
+    }
+  }else await cluster.stop();
   await writeFile(join(directory, 'postgres.log'), logs.join('\n'));
 }

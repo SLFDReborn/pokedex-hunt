@@ -1,6 +1,6 @@
 # Supabase setup for private family lists
 
-The current 0.10.0 app uses Google through Supabase Auth and migrations 001–009. Database shopping lists are private: only members can read their wants. Owners can create multiple lists, manage equal co-owners or viewers, rename lists, change markers, remove access, and cancel pending invitations. Viewers can report finds for owner review.
+The current 0.11.0 app uses Google through Supabase Auth, optional restricted test-account password sign-in, and migrations 001–010. Database shopping lists are private: only members can read their wants. Owners can create multiple lists, manage equal co-owners or viewers, rename lists, change markers, remove access, and cancel pending invitations. Viewers can report finds for owner review. Dedicated test identities are restricted to their registered sample lists.
 
 This guide describes repository setup, not an inventory of your deployed migrations. The shared catalogue was previously reported working by the user; later migration installation must be checked in your project. See the [architecture](ARCHITECTURE.md) and [audit](ARCHITECTURE_AUDIT.md) for implementation details and historical findings; the [remediation record](AUDIT_REMEDIATION.md) describes the fixes.
 
@@ -48,8 +48,9 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 7. `supabase/migrations/202612150007_social_finds.sql`
 8. `supabase/migrations/202612160008_dextcg_import.sql`
 9. `supabase/migrations/202612190009_audit_reliability.sql`
+10. `supabase/migrations/202612190010_test_accounts.sql`
 
-Apply through 009 before using the current app. Do not stop a fresh deployment at 001: it represents the former public legacy list; 002 removes anonymous access. Migrations are ordered history, not reset scripts, and several are not safe to rerun. Check installed migrations before applying missing files; do not replay all nine on an existing project. Version 0.10.0 requires 009, which has been tested locally but has not been applied to the live project. Future fixes should use new migrations rather than editing installed history.
+Apply through 010 before using the current app. Do not stop a fresh deployment at 001: it represents the former public legacy list; 002 removes anonymous access. Migrations are ordered history, not reset scripts, and several are not safe to rerun. Check installed migrations before applying missing files; do not replay all ten on an existing project. Version 0.11.0 requires 010, tested locally but not applied to the live project by this work. Future fixes should use new migrations rather than editing installed history.
 
 After migration 006, follow [shared catalogue setup](SHARED_CATALOGUE.md) to designate a catalogue administrator and import English sets. This role is separate from list ownership. Until sets are imported, online catalogue search cannot discover their cards; existing lists and saved metadata are preserved.
 
@@ -58,6 +59,8 @@ Migration 007 enables Hunt find notifications and owner accept/decline actions. 
 Migration 008 adds the owner-only merge used by DexTCG CSV imports. See [CSV import setup](DEXTCG_IMPORT.md). It retains existing priorities and the larger quantity, making repeated imports safe.
 
 Migration 009 adds shared write/retry locking, protects final owners even during Auth-user deletion, keeps legacy public RPC signatures, and adds revision-aware catalogue metadata refresh. Export important collections, finish pending sync and close older tabs before upgrading.
+
+Migration 010 adds restricted test pairs, sample isolation, sample-aware list membership reads and atomic sample resets. It creates no Auth user or sample lists automatically. Follow [test account provisioning](TEST_ACCOUNT.md) to create a dedicated email/password account and pair it with an authorized Google tester. Keep provisioning credentials outside the browser and repository.
 
 The second migration immediately removes all anonymous reads and writes. It adds owners, list memberships, pending email invitations, authenticated RPCs, and membership-based RLS. The existing David & Arwen list and wants keep the same IDs, but nobody can access them until an administrator assigns the first owner.
 
@@ -84,7 +87,7 @@ Any signed-in user can create a private list with a 1–3 letter marker. The cre
 - Pokédex Hunt does not send invitation email yet; the owner should share the app link directly.
 - Owners can invite equal co-owners or view-only members, change roles, remove members, rename the list, change its marker, and cancel pending invitations. The final owner cannot be removed or downgraded.
 
-Authorization uses the immutable Supabase user UUID and current membership role. Email matching happens inside server-side functions against confirmed Auth accounts. The app exposes Google sign-in, but SQL does not restrict confirmed accounts to that provider. Enabling another sign-in method therefore needs an explicit access design. The legacy `shopping_lists.owner_id` is not the co-owner authorization source.
+Authorization uses the immutable Supabase user UUID and current membership role. Email matching happens inside server-side functions against confirmed Auth accounts. The app exposes Google and restricted test sign-in; ordinary SQL authorization is provider-independent. The test registry and membership guards restrict sample boundaries regardless of how its Auth identity signs in. The legacy `shopping_lists.owner_id` is not the co-owner authorization source.
 
 ## Privacy and offline behavior
 

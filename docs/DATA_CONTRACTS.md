@@ -1,6 +1,6 @@
 # Data contracts and next-feature boundaries
 
-These decisions guide roadmap steps 2–4. Release 0.10.0 establishes reusable modules and metadata fields; it does not add a test login, another provider or multilingual catalogue support.
+These decisions guide roadmap steps 2–4. Release 0.10.0 established reusable modules and metadata fields. Release 0.11.0 implements the restricted test identity; additional providers and multilingual catalogue support remain planned.
 
 ## Collection and synchronization
 
@@ -28,6 +28,6 @@ A want's language is independent of finish. `standard` means Any finish within t
 
 ## Restricted test identity
 
-Use a real separate Supabase Auth UUID and ordinary owner/viewer memberships. Choose an explicitly restricted test sign-in method and provisioning/reset workflow before implementation. SQL currently accepts any authenticated provider with the required membership, while the UI exposes Google only; changing that UI is a security/product decision, not a reason to bypass RLS.
+Use a real separate Supabase Auth UUID and ordinary owner/viewer memberships. Release 0.11.0 chooses an administrator-created email/password identity paired with one authorized Google tester. The app validates the registered identity through a nonpersistent Auth client before activating its session. Ordinary SQL membership checks still authorize every wishlist and social action. Migration 010 restricts the test identity to registered samples and sample sharing to the pair. See [provisioning and acceptance](TEST_ACCOUNT.md).
 
-Do not add client impersonation, service-role credentials or a generally accessible demo account with access to real lists. Sample wishlists must be clearly marked, isolated and reset only by authorized testers. Account switching must clear active views, social drafts and cache request state; recovery and pending writes remain scoped to their original account/list. Acceptance needs both sides of viewer submission, owner review and feedback, alongside denial of unrelated real-list access.
+Do not add client impersonation, service-role credentials or a generally accessible demo account with access to real lists. Sample wishlists remain marked `[TEST]`, isolated and reset only by the registered pair. Reset replaces their registered list UUIDs atomically and checks an expected run UUID; old queues cannot modify the new run. `list_my_lists_v3` returns `is_sample` so the app never copies legacy device wants into samples. Account switching clears active views, social drafts and cache request state; recovery and pending writes remain scoped to their original account/list. Acceptance needs both sides of viewer submission, owner review and feedback, alongside denial of unrelated real-list access.
