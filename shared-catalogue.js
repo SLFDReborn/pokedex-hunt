@@ -1,14 +1,11 @@
-import {catalogueRpc} from './supabase-sync.js?v=0.9.0';
-import {get,pool,speciesNames} from './database.js?v=0.9.0';
-import {isPocketSet,normalizeCard,setCode} from './model.js?v=0.9.0';
+import {catalogueRpc} from './supabase-sync.js?v=0.10.0';
+import {get,pool,speciesNames} from './database.js?v=0.10.0';
+import {isPocketSet,normalizeCard,setCode} from './model.js?v=0.10.0';
+import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.10.0';
 
-let indexPromise,indexTime=0;
-export function clearCatalogueIndex(){indexPromise=null;indexTime=0}
-export function sharedCatalogueIndex(force=false){
- if(force||Date.now()-indexTime>60000)clearCatalogueIndex();
- if(!indexPromise){indexTime=Date.now();indexPromise=catalogueRpc('catalogue_info').catch(error=>{clearCatalogueIndex();throw Error('Shared catalogue unavailable. Apply catalogue migration 006 if needed. '+error.message)})}
- return indexPromise;
-}
+const indexCache=createCatalogueIndexCache(()=>catalogueRpc('catalogue_info').catch(error=>{throw Error('Shared catalogue unavailable. Check that migrations are installed. '+error.message)}));
+export const clearCatalogueIndex=()=>indexCache.clear();
+export const sharedCatalogueIndex=(force=false)=>indexCache.get(force);
 export const searchSharedCards=(query,offset=0,limit=24)=>catalogueRpc('catalogue_search',{...query,p_offset:offset,p_limit:limit});
 
 export async function huntSharedCards(listIds,setIds,report=()=>{},current=()=>true){
@@ -62,7 +59,7 @@ export async function importCatalogueSets(sets,report,stopped=()=>false){
     try{
      const card=await retryGet('/cards/'+encodeURIComponent(id),stopped);
      if(card.id!==id||card.set?.id!==raw.id)throw Error('Card ID or set does not match the manifest.');
-     cards[i]={...normalizeCard(card),category:card.category||'Unknown',variants:card.variants||{},illustrator:card.illustrator||null,source:'supabase'};
+     cards[i]={...normalizeCard(card),category:card.category||'Unknown',variants:card.variants||{},illustrator:card.illustrator||null,source:'tcgdex',language:'en'};
      fetched++;report(`${raw.name}: ${fetched}/${ids.length} cards downloaded…`);
     }catch(error){firstFailure=error}
    });

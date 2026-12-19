@@ -1,6 +1,8 @@
 # Supabase setup for private family lists
 
-Version 0.5.0 uses Google through Supabase Auth. Every shopping list is private: only its owners and explicitly invited viewers can read it. Owners can create multiple lists, manage equal co-owners or viewers, rename lists, change markers, remove access, and cancel pending invitations.
+The current 0.10.0 app uses Google through Supabase Auth and migrations 001–009. Database shopping lists are private: only members can read their wants. Owners can create multiple lists, manage equal co-owners or viewers, rename lists, change markers, remove access, and cancel pending invitations. Viewers can report finds for owner review.
+
+This guide describes repository setup, not an inventory of your deployed migrations. The shared catalogue was previously reported working by the user; later migration installation must be checked in your project. See the [architecture](ARCHITECTURE.md) and [audit](ARCHITECTURE_AUDIT.md) for implementation details and historical findings; the [remediation record](AUDIT_REMEDIATION.md) describes the fixes.
 
 The browser receives only the public Supabase URL and publishable key. Keep the Google client secret, Supabase secret/service-role keys, database password, and all other provisioning credentials out of this repository.
 
@@ -33,7 +35,7 @@ In **Supabase Dashboard → Authentication → URL Configuration**:
 
 The app calculates its redirect from the current origin and pathname. Avoid broad production wildcards.
 
-## 3. Apply the private-list migration
+## 3. Apply the migration chain
 
 Apply the migrations in filename order with the Supabase CLI, or paste only the migrations not yet installed into the SQL Editor:
 
@@ -45,12 +47,17 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 6. `supabase/migrations/202612130006_shared_catalogue.sql`
 7. `supabase/migrations/202612150007_social_finds.sql`
 8. `supabase/migrations/202612160008_dextcg_import.sql`
+9. `supabase/migrations/202612190009_audit_reliability.sql`
+
+Apply through 009 before using the current app. Do not stop a fresh deployment at 001: it represents the former public legacy list; 002 removes anonymous access. Migrations are ordered history, not reset scripts, and several are not safe to rerun. Check installed migrations before applying missing files; do not replay all nine on an existing project. Version 0.10.0 requires 009, which has been tested locally but has not been applied to the live project. Future fixes should use new migrations rather than editing installed history.
 
 After migration 006, follow [shared catalogue setup](SHARED_CATALOGUE.md) to designate a catalogue administrator and import English sets. This role is separate from list ownership. Until sets are imported, online catalogue search cannot discover their cards; existing lists and saved metadata are preserved.
 
 Migration 007 enables Hunt find notifications and owner accept/decline actions. No extra credentials or services are required. Follow [social finds setup](SOCIAL_FINDS.md) for the UI flow and manual checks.
 
 Migration 008 adds the owner-only merge used by DexTCG CSV imports. See [CSV import setup](DEXTCG_IMPORT.md). It retains existing priorities and the larger quantity, making repeated imports safe.
+
+Migration 009 adds shared write/retry locking, protects final owners even during Auth-user deletion, keeps legacy public RPC signatures, and adds revision-aware catalogue metadata refresh. Export important collections, finish pending sync and close older tabs before upgrading.
 
 The second migration immediately removes all anonymous reads and writes. It adds owners, list memberships, pending email invitations, authenticated RPCs, and membership-based RLS. The existing David & Arwen list and wants keep the same IDs, but nobody can access them until an administrator assigns the first owner.
 
@@ -64,7 +71,7 @@ select private.assign_legacy_list_owner('owner@example.com');
 ```
 
 3. Refresh the app. The existing **David & Arwen** list and its wants will appear.
-4. Open **Manage & offline → Share this list** and invite the other person's Google email as an owner.
+4. Open **Manage lists → Edit list → Share this list** and invite the other person's Google email as an owner.
 
 `assign_legacy_list_owner` is not executable by browser roles. It refuses to replace a different existing owner.
 
@@ -77,18 +84,21 @@ Any signed-in user can create a private list with a 1–3 letter marker. The cre
 - Pokédex Hunt does not send invitation email yet; the owner should share the app link directly.
 - Owners can invite equal co-owners or view-only members, change roles, remove members, rename the list, change its marker, and cancel pending invitations. The final owner cannot be removed or downgraded.
 
-Authorization uses the immutable Supabase user UUID. Email is used only inside a server-side function to match a pending invitation to the confirmed Google account.
+Authorization uses the immutable Supabase user UUID and current membership role. Email matching happens inside server-side functions against confirmed Auth accounts. The app exposes Google sign-in, but SQL does not restrict confirmed accounts to that provider. Enabling another sign-in method therefore needs an explicit access design. The legacy `shopping_lists.owner_id` is not the co-owner authorization source.
 
 ## Privacy and offline behavior
 
 - The Google flow requests only `openid`, `email`, and `profile`.
 - Signed-out users cannot read any database list.
 - RLS checks membership for every list and want read; write and list-management RPCs require owner permission.
-- Cached wants use a separate browser-storage key for each user and list. Signing out hides the previous list from the app, and another account cannot flush its queued operations.
+- Active wants use a separate browser-storage key for each user and list, and queued operations are filtered by user/list before flushing. Signing out clears active list views but does not erase browser data. Recovery retrieval is also scoped to the current account and accessible selected list, and is unavailable while signed out.
 - The original `dex-hunt-wants-v1` device list is copied only into the first authenticated list context on that browser. The normal first-connect merge screen and recovery backup remain available.
 - Catalogue metadata is shared in Supabase after migration 006. An administrator imports it from TCGdex; normal accounts have read-only access. Card scans remain at their source URLs and in device caches.
-- Exact-card wants store only their stable catalogue ID, set, collector number, language, variant label, status, and outstanding quantity. Scans remain device-local.
+- Exact-card wants store their stable card ID, set, collector number, card name, language, variant label, priority, quantity and sync versions. Scan binaries remain at source URLs/in device caches; catalogue and social-report records may store image URLs.
 - Quantity adjustments are atomic and idempotent. Recording one find decrements one outstanding copy; retrying the same queued operation cannot decrement twice.
+- Offline startup and foreground restore saved memberships/snapshots with a restored SDK session for seven days after access verification. Selectable lists must have been opened and linked online. Saved all-list snapshots support offline Hunt; metadata/scans are downloaded separately. Revocation is learned on reconnection and checked before any queued write.
+- Immutable operation batches and receipts preserve concurrent tabs' edits. Profile can export/discard unsent edits for the selected list; quota failures preserve previous data and malformed storage is not silently reset.
+- Collected exact targets retain hidden versions for normal re-adds. First-connect merges keep red priority and the maximum local/shared quantity, with a recovery snapshot before choosing.
 
 ## Manual verification checklist
 
@@ -99,16 +109,18 @@ Authorization uses the immutable Supabase user UUID. Email is used only inside a
 5. Create a second family list and confirm its members cannot see David & Arwen.
 6. Remove a member and confirm refresh removes the list from their selector.
 7. Switch between two lists and confirm counts, want tiles, and shopping matches change immediately.
-8. Sign out on a shared device and confirm the private wants disappear from the UI.
+8. Sign out on a shared device and confirm private wants disappear, including recovery downloads. Try the recovery control in both accounts and while signed out.
 9. Queue an edit offline, switch accounts, reconnect, and confirm the queued operation remains bound to its original user and list.
 10. Confirm the local and production Google redirects both complete without an OAuth redirect error.
 11. Increase a Pokémon to two copies, record one find, and confirm one remains on a second device.
-12. Add an exact card as both needed and upgrade, change its quantity, and confirm its square badge and count sync.
+12. Add an exact target as Need, change it to Upgrade, change its quantity, and confirm its square badge and count sync. One card/language/finish target has one priority at a time. Collect its last copy and re-add it after refresh and after an offline collect/re-add.
 13. For a card that matches both a species and exact target, use each find action separately and confirm the other target is unchanged.
 14. Retry the same quantity operation after interrupting its response and confirm it decrements only once.
 15. Confirm existing editor memberships became owners after migration 005.
 16. Create several lists with distinct markers and confirm Shop by set combines their matches, sorts owned matches first, uses circles for species and squares for exact cards, and fades viewer markers.
 17. Confirm two owners can rename the same list and manage members, but the final owner cannot be removed or changed to a viewer.
+
+These are manual acceptance checks, not browser test results. The [remediation record](AUDIT_REMEDIATION.md) records automated regressions and 13 passing integration checks in isolated PostgreSQL. Live Supabase/PostgREST, OAuth redirects and interactive testing remain unverified.
 
 ## Official references
 

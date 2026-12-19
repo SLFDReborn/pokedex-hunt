@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SYNC_STATE_KEY,SyncEngine,diffWants,mergePreview,rowsToRemote} from '../sync-core.js';
+import {loadSyncState,SYNC_STATE_KEY,SyncEngine,diffWants,mergePreview,rowsToRemote} from '../sync-core.js';
 
-class MemoryStorage{
+class MemoryStorage {
+ removeItem(key){this.values.delete(key)}
+ get length(){return this.values.size}
+ key(index){return [...this.values.keys()][index]??null}
+
  constructor(seed={}){this.values=new Map(Object.entries(seed))}
  getItem(key){return this.values.has(key)?this.values.get(key):null}
  setItem(key,value){this.values.set(key,String(value))}
@@ -14,7 +18,7 @@ class FakeAdapter{
  }
  onAuthStateChange(callback){this.authCallback=callback}
  async getSession(){return this.session}
- async listMemberships(){return [{listId:'list-1',name:'David & Arwen',permission:'editor'}]}
+ async listMemberships(){return [{listId:'list-1',name:'David & Arwen',permission:'owner'}]}
  async fetchWants(){return [...this.rows.values()].map(row=>({...row}))}
  async signIn(){}
  async signOut(){}
@@ -55,11 +59,11 @@ test('remote rows retain tombstone versions but hide collected wants',()=>{
 });
 
 test('offline changes survive reload and sync on reconnect',async()=>{
- let connected=false;const adapter=new FakeAdapter([{dex_number:25,priority:'red',version:1}]),storage=new MemoryStorage({[SYNC_STATE_KEY]:linkedState()});
- const first=engineFixture({adapter,storage,online:()=>connected,wants:{25:'red'}});await first.engine.start();first.setLocal({25:'red',100:'orange'});first.engine.localChanged({25:'red'},first.local);
- assert.equal(JSON.parse(storage.getItem(SYNC_STATE_KEY)).pending.length,1);
+ let connected=true;const adapter=new FakeAdapter([{dex_number:25,priority:'red',version:1}]),storage=new MemoryStorage({[SYNC_STATE_KEY]:linkedState()});
+ const first=engineFixture({adapter,storage,online:()=>connected,wants:{25:'red'}});await first.engine.start();connected=false;first.setLocal({25:'red',100:'orange'});first.engine.localChanged({25:'red'},first.local);
+ assert.equal(loadSyncState(storage).pending.length,1);
  connected=true;const second=engineFixture({adapter,storage,online:()=>connected,wants:first.local});await second.engine.start();
- assert.equal(adapter.rows.get(100).priority,'orange');assert.equal(JSON.parse(storage.getItem(SYNC_STATE_KEY)).pending.length,0);assert.deepEqual(second.local,{25:'red',100:'orange'});
+ assert.equal(adapter.rows.get(100).priority,'orange');assert.equal(loadSyncState(storage).pending.length,0);assert.deepEqual(second.local,{25:'red',100:'orange'});
 });
 
 test('independent edits from two devices both survive',async()=>{
@@ -73,26 +77,26 @@ test('a stale queued edit cannot revive a want collected elsewhere',async()=>{
  let bOnline=true;const adapter=new FakeAdapter([{dex_number:25,priority:'red',version:1}]),a=engineFixture({adapter,wants:{25:'red'}}),b=engineFixture({adapter,wants:{25:'red'},online:()=>bOnline});await a.engine.start();await b.engine.start();
  bOnline=false;b.setLocal({25:'orange'});b.engine.localChanged({25:'red'},b.local);
  a.setLocal({});a.engine.localChanged({25:'red'},{});await a.engine.flush();assert.equal(adapter.rows.get(25).priority,null);
- bOnline=true;await b.engine.refresh();assert.equal(adapter.rows.get(25).priority,null);assert.deepEqual(b.local,{});assert.match(b.state.message,/newer shared change won/);
+ bOnline=true;await b.engine.refresh();assert.equal(adapter.rows.get(25).priority,null);assert.deepEqual(b.local,{});assert.match(b.state.message,/newer shared priority won/);
 });
 
 test('retry after a lost response is idempotent',async()=>{
  const adapter=new FakeAdapter(),fixture=engineFixture({adapter});await fixture.engine.start();adapter.failAfterApply=true;
  fixture.setLocal({25:'red'});fixture.engine.localChanged({},fixture.local);await fixture.engine.flush();
- assert.equal(adapter.rows.get(25).version,1);assert.equal(JSON.parse(fixture.storage.getItem(SYNC_STATE_KEY)).pending.length,1);
- await fixture.engine.flush();assert.equal(adapter.rows.get(25).version,1);assert.equal(JSON.parse(fixture.storage.getItem(SYNC_STATE_KEY)).pending.length,0);
+ assert.equal(adapter.rows.get(25).version,1);assert.equal(loadSyncState(fixture.storage).pending.length,1);
+ await fixture.engine.flush();assert.equal(adapter.rows.get(25).version,1);assert.equal(loadSyncState(fixture.storage).pending.length,0);
 });
 
 test('unavailable backend keeps pending writes durable',async()=>{
  const adapter=new FakeAdapter(),fixture=engineFixture({adapter});await fixture.engine.start();adapter.failure=Error('Backend unavailable');
  fixture.setLocal({25:'red'});fixture.engine.localChanged({},fixture.local);await fixture.engine.flush();
- assert.equal(JSON.parse(fixture.storage.getItem(SYNC_STATE_KEY)).pending.length,1);assert.match(fixture.state.message,/pending changes remain/);
+ assert.equal(loadSyncState(fixture.storage).pending.length,1);assert.match(fixture.state.message,/saved changes remain/);
 });
 
 test('rejected shared access keeps pending writes bound to the shared list',async()=>{
  const adapter=new FakeAdapter(),fixture=engineFixture({adapter});await fixture.engine.start();const error=Error('JWT expired');error.status=401;error.unauthorized=true;adapter.failure=error;
  fixture.setLocal({25:'red'});fixture.engine.localChanged({},fixture.local);await fixture.engine.flush();
- const [operation]=JSON.parse(fixture.storage.getItem(SYNC_STATE_KEY)).pending;assert.equal(operation.userId,'user-1');assert.equal(operation.listId,'list-1');assert.equal(fixture.state.mode,'error');
+ const [operation]=loadSyncState(fixture.storage).pending;assert.equal(operation.userId,'user-1');assert.equal(operation.listId,'list-1');assert.equal(fixture.state.mode,'error');
 });
 
 test('an in-flight response cannot cross a sign-out boundary',async()=>{
@@ -101,6 +105,6 @@ test('an in-flight response cannot cross a sign-out boundary',async()=>{
  adapter.applyOperation=async operation=>{started();await gate;return realApply(operation)};
  const fixture=engineFixture({adapter});await fixture.engine.start();fixture.setLocal({25:'red'});fixture.engine.localChanged({},fixture.local);await began;
  const inFlight=fixture.engine.flushPromise;await fixture.engine.useSession(null);release();await inFlight;
- const [operation]=JSON.parse(fixture.storage.getItem(SYNC_STATE_KEY)).pending;
- assert.equal(operation.userId,'user-1');assert.equal(operation.listId,'list-1');assert.equal(fixture.state.mode,'signed-out');assert.equal(adapter.rows.get(25).priority,'red');
+ const state=loadSyncState(fixture.storage);const operation=state.receipts[0].operation;
+ assert.equal(state.pending.length,0);assert.equal(operation.userId,'user-1');assert.equal(operation.listId,'list-1');assert.equal(fixture.state.mode,'signed-out');assert.equal(adapter.rows.get(25).priority,'red');
 });

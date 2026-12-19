@@ -1,5 +1,16 @@
 # Pokédex Hunt roadmap
 
+## Product scope
+
+Pokédex Hunt focuses on wishlists, finding cards, and helping others find theirs. Full collection inventory and full-set/master-set completion tracking are outside the intended scope. The previous master-set checklist item has been removed.
+
+## Implemented locally: 0.10.0 — audit remediation
+
+- Addressed A01–A06 and R01–R04 with account-scoped recovery, tombstone/quantity fixes, offline snapshots, concurrent-tab journals, cache revision handling and shared pure contracts.
+- Migration 009 fixes concurrent retries, stabilizes permission checks, extends final-owner protection and adds catalogue metadata refresh. Existing migration history and public RPC signatures are retained.
+- Added sync/CSV/cache/storage regression tests and an isolated PostgreSQL harness; 13 SQL integration checks pass. No live database migration, deployment or interactive browser testing was performed.
+- See the [remediation record](AUDIT_REMEDIATION.md) for rollout, evidence and storage/offline policies, and [data contracts](DATA_CONTRACTS.md) for the next features.
+
 ## Implemented locally: 0.9.2 — optional variant-independent imports
 
 - CSV imports default to Ignore variants, merging finishes into one Any finish want with the largest missing quantity. The toggle is remembered and can be changed in the preview.
@@ -59,7 +70,7 @@
 - Anonymous reads and writes are removed; RLS and write RPCs require authenticated membership.
 - Private wants are cached per user and list and hidden by the app on sign-out.
 - Stable `(list_id, dex_number)` rows, tombstones, optimistic versions, and idempotent operation IDs.
-- Durable shared-list offline queue, resume/refresh retries, first-connect preview, and v1 recovery backups.
+- Account/list-bound operation queue, resume/refresh retries, first-connect preview, and recovery backups. Release 0.10.0 repairs the audited multiple-tab durability, offline startup, recovery isolation and first-connect quantity defects.
 - Existing catalogue, scans, red/orange UI, printing, JSON backups, and two-step shopping flow remain local and compatible.
 - Exact physical printings use stable catalogue IDs plus set, collector number, language, and variant fields.
 - Red/orange squares distinguish exact-card targets from red/orange species dots.
@@ -67,13 +78,45 @@
 - A physical card matching both target kinds presents separate actions and never clears both silently.
 - v2 JSON exports retain exact cards and quantities while v1 imports remain supported.
 - Every list has a 1–3 letter marker; existing editor memberships migrate to equal owner status.
-- All owners can edit wants, list settings, and membership, while the database prevents an ownerless list.
+- All owners can edit wants, list settings, and membership; management RPCs and the migration 009 trigger prevent removing/demoting the final owner, including through Auth-user deletion.
 - Shop by set combines every accessible list, sorts owned matches first, and shows red/orange circle or square markers with view-only markers faded.
 
 Hosted verification and release publication are not part of this local implementation; see `docs/SUPABASE_SETUP.md`.
 
-## Later sequence (headlines only)
+## Next steps (in priority order)
 
-1. Full master-set checklist planning.
+### 1. Documentation and architecture audit — completed locally, 2026-12-17
 
-Each later release needs its own UI/data/migration/edge-case/acceptance plan after the preceding feature is shipped.
+- Reconciled the README, setup guides, migration instructions and roadmap with implemented behavior, correcting stale or conflicting descriptions.
+- Documented application modules, database schema, authentication/permissions, catalogue imports, wishlist synchronization, offline storage and main data flows.
+- Reviewed module responsibilities and coupling, duplicated logic, error handling, cache invalidation, synchronization conflicts, migration compatibility and access boundaries.
+- Assessed readiness for a test identity, an additional catalogue provider and multilingual cards, identifying assumptions that would cause rework.
+- Recorded file references, prioritized findings and a practical remediation plan, distinguishing confirmed defects from risks and open questions.
+- Delivered the [architecture reference](ARCHITECTURE.md) and [evidence-based audit report](ARCHITECTURE_AUDIT.md), reconciled the guides, and added repeatable local probes in `scripts/audit-sync.mjs`.
+- The original audit recorded 18/19 passing tests and five defect reproductions. Follow-up remediation on 2026-12-19 repaired these paths, expanded regression coverage and executed all nine migrations plus concurrency/access checks in isolated PostgreSQL.
+- All audit findings are addressed locally in 0.10.0; see [remediation and rollout](AUDIT_REMEDIATION.md). Hosted verification and interactive acceptance are still required before release.
+
+### 2. Test account and sample wishlists
+
+- Provide a separate test identity with a couple of sample wishlists that can be added/shared for testing, without requiring a second Google account.
+- Allow the tester to exercise both sides of social interactions: find a card for another list, receive a notification, accept/decline it, and receive feedback.
+- Include owner/viewer sharing scenarios and a way to reset the sample data for another test.
+- Choose the authentication and account-switching approach before implementation. Keep test access restricted to authorized testers, preserve real membership checks, and keep sample data clearly separate from real wishlists. Do not introduce a general account-impersonation shortcut.
+
+### 3. Additional card and image source
+
+- Investigate an additional source of card metadata and scans, especially for cards whose images are missing from the current catalogue.
+- Evaluate coverage, identifiers, image quality, access requirements and permitted reuse before selecting a provider.
+- Match records by source, language, set and collector number with validation of card identity. Preserve existing wishlist references and retain source attribution.
+- Use verified alternative images when the primary scan is unavailable, including in offline image downloads. Surface ambiguous matches for review.
+- Consider Japanese and other-language coverage when choosing the source, to support the next step.
+
+### 4. Japanese and other languages
+
+- Extend catalogue imports, set selection, card search, Hunt and offline downloads to Japanese and other supported languages, including Chinese where source coverage permits.
+- Define language preferences for wants and distinguish language editions explicitly; similar names or collector numbers must not merge unrelated printings.
+- Extend DexTCG CSV matching to supported non-English locales. Continue reporting unsupported or ambiguous rows in the import overview.
+- Keep Ignore variants independent from language selection: ignoring a finish must not silently change the requested language.
+- Preserve existing English wants and quantities during the transition.
+
+Steps 2–4 are planned, not implemented functionality. Their identity, provider and language boundaries are recorded in [data contracts](DATA_CONTRACTS.md). Each release needs its own UI/data/migration/edge-case/acceptance plan before implementation. Interactive testing remains with the user unless requested otherwise.

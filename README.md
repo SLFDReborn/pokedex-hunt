@@ -1,16 +1,18 @@
 # Pokédex Hunt
 
-Pokédex Hunt is a mobile-first, installable shopping companion for an English Pokémon card binder. It keeps red missing-species wants and orange upgrade wants, groups matching cards by set, and retains the catalogue and downloaded scans on the device.
+Pokédex Hunt is a mobile-first, installable shopping companion for Pokémon card wishlists and shared hunts. It currently uses an English card catalogue, keeps red missing-species wants and orange upgrade wants, groups matching cards by set, and retains downloaded metadata and scans on the device. Its focus is finding wanted cards and helping other collectors with their wishlists.
 
-Version 0.9.2 adds **Ignore variants — accept any finish** to CSV imports. It defaults on and combines finishes into one Any finish want using the largest missing quantity. Uncheck it to keep separate finishes. The choice is remembered on the device, and the preview/report shows both the source finish and the import target.
+Version 0.10.0 addresses the architecture-audit findings: scoped recovery, durable offline list snapshots, concurrent-tab queues, exact-card re-adds, quantity-preserving merges, SQL retry races and catalogue/image refresh. CSV imports still default to **Ignore variants — accept any finish**, retaining the largest missing quantity. See the [remediation record](docs/AUDIT_REMEDIATION.md) for changes and verification limits.
 
 **Import DexTCG CSV** in Manage lists → Cards lets you preview one or several exports, import missing copies (Folder Quantity minus Quantity), choose how to handle finishes, and review/download skipped rows. Japanese, Chinese and other unsupported locales are skipped. Re-imports preserve existing status and the larger quantity. Existing finish-specific wants remain until cleared; a [manual list reset script](supabase/scripts/reset_list_card_wants.sql) is included for a fresh import. See [cleanup instructions](docs/DEXTCG_IMPORT.md#clear-old-card-wants-and-re-import).
 
-**Upgrade:** reload the app if migration 008 is already installed; 0.9.2 needs no additional schema migration. Fresh installations should apply migration 008 after earlier migrations. See [DexTCG import setup](docs/DEXTCG_IMPORT.md), [social finds setup](docs/SOCIAL_FINDS.md) and [shared catalogue setup](docs/SHARED_CATALOGUE.md).
+**Upgrade:** apply migration 009 after 001–008, then deploy/reload the 0.10.0 app. Export important collections, finish pending sync and close older tabs before upgrading. No migration has been applied to your live project by this work. See [DexTCG import setup](docs/DEXTCG_IMPORT.md), [social finds setup](docs/SOCIAL_FINDS.md) and [shared catalogue setup](docs/SHARED_CATALOGUE.md).
 
 The shared English catalogue remains in Supabase. Exact-card search is independent of your wants, and Hunt joins cards to selected accessible lists. Catalogue administrators can import and refresh English sets from Profile. Existing lists, permissions, card IDs, quantities, and v2 backups remain compatible.
 
 New card searches require an internet connection. Matching metadata is saved on the device; Profile can download wanted cards across all accessible collections for offline use. Images remain separately cached. Normal configured searches use Supabase, while TCGdex metadata downloads run only in the administrator importer. Unconfigured local-only installations retain direct downloads. Use Profile to export/import the selected collection, including quantities and exact cards.
+
+**Offline use:** a restored sign-in session can reopen saved lists for seven days after membership verification. Open and link each selectable list online first; download matching metadata/scans for offline Hunt. Access is checked again before queued writes reach Supabase. Sign-out hides private views but does not erase browser data. New searches, CSV matching/saving and social notifications require a connection.
 
 List creation, naming, abbreviations and invitations are managed in dialogs from Manage lists. Profile shows the Google account name, owned/viewed list overview, backups and database tools.
 
@@ -18,17 +20,20 @@ Hunt includes all owned and view-only lists by default. Uncheck lists in step 1 
 
 ## Local development
 
-Node 20 or newer is sufficient; there are no installed runtime dependencies.
+Node 20 or newer runs the development server and unit tests. There are no bundled runtime npm dependencies; a configured browser loads the pinned Supabase client from jsDelivr. The optional SQL suite uses development-only PostgreSQL packages installed with `npm ci`.
 
 ```sh
 npm test
+npm run check
 npm start
 ```
 
 Open `http://127.0.0.1:4173/`. GitHub Pages still serves the static files from the repository root; no build step was added.
 
+`npm run test:audit` runs focused sync regressions. For actual SQL checks, run `npm ci` followed by `npm run test:db`: the harness creates a fresh loopback-only PostgreSQL database under `.tmp`, tests the full migration chain and concurrent writes, then stops the server. It never uses the app configuration or contacts Supabase. Browser/OAuth/deployed PostgREST acceptance remains with the user.
+
 ## Supabase
 
 Follow [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md). The schema migrations are in `supabase/migrations/`, and browser configuration contains only the public project URL and publishable key. Never put a secret/service-role key, database password, Google client secret, or provisioning credential in this repository.
 
-The next-feature plan is maintained in [docs/ROADMAP.md](docs/ROADMAP.md).
+The [architecture reference](docs/ARCHITECTURE.md) covers modules, schema, permissions, data flows and offline storage. The [audit report](docs/ARCHITECTURE_AUDIT.md) preserves the original findings; the [remediation record](docs/AUDIT_REMEDIATION.md) and [data contracts](docs/DATA_CONTRACTS.md) describe their resolution and future-feature boundaries. The next-feature plan is maintained in [docs/ROADMAP.md](docs/ROADMAP.md).

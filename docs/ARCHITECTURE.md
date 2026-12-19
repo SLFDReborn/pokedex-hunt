@@ -1,0 +1,90 @@
+# Architecture — 0.10.0
+
+Current repository reference, updated 2026-12-19. The [historical audit](ARCHITECTURE_AUDIT.md) describes the earlier baseline; [remediation](AUDIT_REMEDIATION.md) records changes, evidence and rollout limits. Live deployment state has not been inspected or changed.
+
+## Runtime and modules
+
+The app is static HTML/CSS and browser ES modules, with no build step or runtime npm bundle. A configured installation uses the pinned Supabase browser SDK, Google Auth and public-key/session RPCs. Unconfigured installations keep a local collection and direct TCGdex downloads. Development-only PostgreSQL packages support isolated SQL testing.
+
+| Module | Responsibility |
+| --- | --- |
+| app.js / index.html / style.css | DOM controllers, list/Hunt/Profile views, collection context, search, backup/download actions. |
+| collection.js | Shared target identity, validation, JSON decoding and merge rules. |
+| model.js | Catalogue normalization, species parsing/filtering, matching and display model. |
+| sync-core.js | Compatibility exports for the split sync modules. |
+| sync-state.js | Raw remote conversion, tombstones, pending projections and recovery records. |
+| sync-storage.js | Immutable batch/receipt journal, legacy migration, snapshots, account scopes and compaction. |
+| sync-engine.js | Session/membership lifecycle, offline restore, first-connect merge, queue/retry, conflicts and UI callbacks. |
+| supabase-sync.js | Supabase SDK setup, Auth, paginated reads and RPC adapter. |
+| database.js | IndexedDB catalogue snapshot and local-only metadata downloads. |
+| catalog-search.js / shared-catalogue.js | Catalogue discovery/search/Hunt and administrator publication. |
+| catalogue-cache.js | Expiring index requests, revision refresh batches and metadata merge. |
+| images.js / image-policy.js | Scan resolution/cache management and source/language/revision identity. |
+| dextcg-import.js / dextcg-core.js | Import popup and pure CSV parsing/matching/planning. |
+| social-finds.js | Viewer submissions, owner review, inbox and feedback UI. |
+| sw.js | Offline shell v24, cached pinned SDK graph and image request lookup. |
+
+The main DOM controller remains substantial. Domain extraction makes identity, imports, storage and cache policies independently testable; this release does not replace the UI framework or implement roadmap steps 2–4. Their contracts are in [data contracts](DATA_CONTRACTS.md).
+
+## Identity and quantities
+
+Species wants use list UUID plus National Pokédex number. Exact wants use list UUID, stable card ID, language and variant. Existing English TCGdex IDs remain unchanged; language defaults to en and standard means Any finish. One target has one red Need or orange Upgrade priority and 0–999 outstanding copies. A card matching both species and exact targets presents distinct actions.
+
+Rows at zero quantity remain tombstones with priority/quantity versions. Raw snapshots preserve them; visible projections hide them. Priority edits use expected versions, quantity deltas use stable operation UUIDs, and dependencies carry an acknowledged priority version to later edits. First-connect/JSON merges prefer red and maximum quantities; CSV imports retain existing outstanding priority and maximum quantities. CSV re-import can therefore restore copies collected since the export.
+
+## Session, offline and sync flow
+
+1. The SDK restores an account. Online startup claims invites, reads current memberships, saves their verification time and selects that account's saved list.
+2. The engine reads selected wants and all-list snapshots through RLS. First connection saves recovery before offering local/shared merge. The entire chosen merge is one durable local batch; only then is the context linked and visible state changed.
+3. An edit appends a separately keyed immutable batch before updating the display. Receipts suppress acknowledged operations and resolve dependencies. Storage events refresh other tabs; Web Locks serialize flushing where supported. SQL remains responsible for duplicate requests and concurrent devices.
+4. Before flushing, the engine rechecks SDK identity and memberships. Generation/account/list guards prevent late requests from displaying under another context. A completed response can still store its explicitly scoped receipt after sign-out.
+5. Version conflicts retain the newer shared value and block dependent edits for review. Permanently invalid operations do not stop independent targets. Profile offers scoped pending export/discard. Lost responses reuse the same operation UUID.
+6. Offline reload/foreground can restore saved memberships and raw snapshots with a restored SDK identity for seven days after verification. Selectable lists must have been opened and linked online. All-list saved snapshots support Hunt. Reconnection rechecks access; known authorization denial invalidates cached access rather than treating it as a network outage.
+
+The server is the authorization authority. Offline caches cannot learn about immediate revocation. Sign-out clears active private views and recovery availability but does not erase local bytes. A browser profile owner or same-origin script can read its storage. Malformed journal JSON is preserved and blocks loading; it is never silently replaced. Quota errors preserve previous saves and do not prevent sign-out.
+
+## Catalogue, images and imports
+
+Configured search uses authenticated SQL over the shared catalogue. Hunt intersects requested lists with current membership and joins species/exact wants to indexed cards. Normal configured search does not fetch upstream metadata. The index request expires after 60 seconds; visible online polling and foreground/search detect revision changes. Saved card IDs refresh in batches of 500 through catalogue_cards_by_ids, then Hunt is invalidated. Metadata is shared, not private wishlist data.
+
+Catalogue administration is separate from list ownership. The importer downloads all details in an English physical-set manifest, then publishes atomically after server consistency checks. It excludes Pocket. The server records source tcgdex, language en and imageRevision, retains disappeared cards as sourceListed false, and does not delete old wishlist references. Source consistency checks are not independent provenance verification.
+
+Offline downloads gather wanted metadata across all accessible lists and imported sets, independently of Hunt exclusions. They do not download the entire global catalogue. Image binaries remain at source URLs and in browser caches. URL memories/pending requests distinguish source, language, URL and image revision; revision query parameters prevent stale scan reuse. URL memories expire after 30 days, cap at 5,000, and Profile can clear downloaded image caches. Image binaries otherwise rely on browser storage management.
+
+CSV stays on-device; configured matching/saving needs a connection. Supported English rows must resolve uniquely; unsupported locales and ambiguous rows are reported. After selected-list pending sync finishes, an owner-only RPC validates catalogue identities and merges the complete CSV batch atomically. JSON v1/v2 imports use shared validation; configured replacement is one local batch of normal operations, not one server transaction. Backups exclude membership, invitations, notification drafts, catalogue metadata and scans.
+
+Viewers can report a wanted copy without changing wants. Owner acceptance atomically updates the selected target and report outcome. Co-owner retries return the first decision. The inbox polls while visible and clears on account change. Social actions need a connection; drafts are not durably queued. Reopening Found creates a new submission identity, so it is not a durable retry after a decided report. See [social finds](SOCIAL_FINDS.md).
+
+## Database boundaries
+
+| Tables / functions | Boundary |
+| --- | --- |
+| shopping_lists, list_members | Member reads; owner-managed settings/sharing through RPCs. Current membership role, not historical owner_id, authorizes access. |
+| list_invites | Confirmed-email matching and owner/claim RPCs; no direct browser access. |
+| species_wants, exact_card_wants | Member SELECT under RLS; owner-only priority/quantity/import RPCs. Exact IDs have no catalogue foreign key that could invalidate legacy references. |
+| private operation ledgers | Stable UUID retry results; no browser grants or automatic retention deletion. |
+| catalogue series/sets/cards/species/link tables | Any authenticated account can read; separate private catalogue-admin membership permits publication. |
+| private.catalogue_imports | Successful import history/revision, no direct browser access. |
+| hunt_finds | No direct browser grants; scoped RPCs check sender/viewer or reviewer/owner access. |
+
+Migration 009 acquires parent/membership locks and shared operation/list advisory locks before want mutation. Public RPC signatures remain compatible, wrapping private 008 implementations with browser access revoked. CSV and social acceptance join the same list-write locking. A trigger protects the final owner even during Auth-user deletion; deleting the parent list can still cascade. Legacy create_shopping_list delegates to current family-list creation rules.
+
+SQL accepts authenticated users with the required membership, not specifically Google identities. The UI currently exposes Google only. Invitations require confirmed email; a future test-login method must preserve real identity and RLS. Browser configuration contains only public URL/publishable key. Apply migrations 001–009 in order; never leave a deployment at the historical public schema 001. See [setup](SUPABASE_SETUP.md).
+
+## Device storage
+
+| Store | Scope and retention |
+| --- | --- |
+| dex-hunt-sync-v2 batch/receipt keys | Account/list-bound operation payloads; completed batches compacted, small replay markers retained. |
+| v2 account/selected/linked/snapshot keys | Per-user membership verification, selected list and per-user/list raw snapshots. |
+| v2 backups keys | Five newly managed recovery copies per account/list; legacy backups preserved and filtered. |
+| dex-hunt-sync-v1 and legacy backups | Preserved during migration; late older-client operations remain discoverable. |
+| dex-hunt-wants-v1 keys / extras | Legacy local lists and first-context claiming. Configured current display is projected from sync storage. |
+| collection-v2 suffix | Atomic local-only collection snapshot, with legacy wants/extras fallback. |
+| Supabase SDK storage | Persistent Auth session, managed by SDK; local-scope sign-out. |
+| IndexedDB pokedex-hunt-v1 | Shared metadata snapshot and catalogue revision, no private list IDs/wants. |
+| dex-hunt-image-urls-v3 | Shared successful URL memories keyed by metadata identity; 30-day/5,000-entry retention. |
+| Cache Storage | Shell v24, SDK runtime v1, image v3/v2 fallback. Old shell versions removed on activation. |
+| Preferences and memory | Device CSV finish preference; per-account session Hunt exclusions, transient search/social dialogs. |
+
+Replay markers and server ledgers intentionally grow; deleting them without an operation-expiry protocol can break retry safety. [Remediation](AUDIT_REMEDIATION.md) records compaction measurements and remaining operational limits. User JSON exports remain the portable recovery mechanism; persistent-storage permission only reduces eviction risk.

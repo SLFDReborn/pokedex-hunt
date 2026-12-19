@@ -1,12 +1,18 @@
-import {imageCandidates} from './model.js?v=0.9.0';
-import {get} from './database.js?v=0.9.0';
+import {imageCandidates} from './model.js?v=0.10.0';
+import {get} from './database.js?v=0.10.0';
+import {imageMetadataKey,preferredImageCandidates} from './image-policy.js?v=0.10.0';
 export const IMAGE_CACHE='dex-hunt-images-v3';
 const LEGACY_CACHE='dex-hunt-images-v2';
 const remembered=new Map(), pending=new Map(), saved=new Map();
-try{for(const [id,url] of Object.entries(JSON.parse(localStorage.getItem('dex-hunt-image-urls-v2')||'{}')))if(typeof url==='string'&&url.startsWith('https://'))remembered.set(id,url)}catch{}
-function remember(id,url){remembered.set(id,url);try{localStorage.setItem('dex-hunt-image-urls-v2',JSON.stringify(Object.fromEntries(remembered)))}catch{}}
+try{for(const [id,entry] of Object.entries(JSON.parse(localStorage.getItem('dex-hunt-image-urls-v3')||'{}')))if(entry?.url?.startsWith('https://')&&Date.now()-entry.savedAt<30*86400000)remembered.set(id,entry)}catch{}
+function remember(id,url){remembered.delete(id);remembered.set(id,{url,savedAt:Date.now()});while(remembered.size>5000)remembered.delete(remembered.keys().next().value);try{localStorage.setItem('dex-hunt-image-urls-v3',JSON.stringify(Object.fromEntries(remembered)))}catch{}}
 const unique=urls=>[...new Set(urls.filter(Boolean))];
 const hasCache=()=> 'caches' in globalThis;
+export async function clearSavedImages(){
+ if(hasCache())await Promise.all([IMAGE_CACHE,LEGACY_CACHE].map(name=>caches.delete(name)));
+ remembered.clear();saved.clear();
+ try{localStorage.removeItem('dex-hunt-image-urls-v3');localStorage.removeItem('dex-hunt-image-urls-v2')}catch{}
+}
 export class MissingScanError extends Error {constructor(){super('TCGdex has not yet published a scan for this card.');this.name='MissingScanError'}}
 export function loadImage(url,timeout=12000){
  return new Promise((resolve,reject)=>{
@@ -63,20 +69,21 @@ export async function saveVerifiedImage(url){
  }catch{return false}
 }
 export async function resolveCardImage(card,{refreshMetadata=true}={}){
- if(pending.has(card.id))return pending.get(card.id);
+ const identity=imageMetadataKey(card);
+ if(pending.has(identity))return pending.get(identity);
  const promise=(async()=>{
   const tried=new Set();
   async function tryUrls(urls){
    for(const url of unique(urls)){
     if(tried.has(url))continue;tried.add(url);
-    try{const image=await attempt(url);remember(card.id,url);return {url,image}}catch{}
+    try{const image=await attempt(url);remember(identity,url);return {url,image}}catch{}
    }
    return null;
   }
-  const known=imageCandidates(card.image);
-  let result=await tryUrls([remembered.get(card.id),...known.slice(0,2)]);if(result)return result;
+  const known=preferredImageCandidates(card,remembered.get(identity)?.url);
+  let result=await tryUrls(known.slice(0,2));if(result)return result;
   let fresh=[],confirmedMissing=!refreshMetadata&&!known.length;
-  if(refreshMetadata&&(typeof navigator==='undefined'||navigator.onLine))try{
+  if(refreshMetadata&&(!card.source||card.source==='tcgdex')&&(card.language||'en')==='en'&&(typeof navigator==='undefined'||navigator.onLine))try{
    const detail=await get('/cards/'+encodeURIComponent(card.id));
    fresh=imageCandidates(detail.image);confirmedMissing=!fresh.length;
   }catch{}
@@ -84,7 +91,7 @@ export async function resolveCardImage(card,{refreshMetadata=true}={}){
   if(!result){if(confirmedMissing)throw new MissingScanError();throw Error('Could not load card image; retry when connected.')}
   return result;
  })();
- pending.set(card.id,promise);try{return await promise}finally{pending.delete(card.id)}
+ pending.set(identity,promise);try{return await promise}finally{pending.delete(identity)}
 }
 // Defer offscreen tiles and cap requests when the user selects several sets rapidly.
 export function createImageQueue(limit=4){

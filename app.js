@@ -1,12 +1,15 @@
-import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.9.0';
-import {demo} from './demo.js';
-import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.9.0';
-import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue} from './images.js?v=0.9.0';
-import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.9.0';
-import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.9.0';
-import {sharedCatalogueIndex,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex} from './shared-catalogue.js?v=0.9.0';
-import {setupSocialFinds} from './social-finds.js?v=0.9.0';
-import {setupDexImport} from './dextcg-import.js?v=0.9.2';
+import {imageDisplayUrl} from './image-policy.js?v=0.10.0';
+import {refreshSavedCards,mergeCatalogueMetadata} from './catalogue-cache.js?v=0.10.0';
+import {exactIdentity,exactKey,decodeCollectionBackup,mergeCollection} from './collection.js?v=0.10.0';
+import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.10.0';
+import {demo} from './demo.js?v=0.10.0';
+import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.10.0';
+import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue,clearSavedImages} from './images.js?v=0.10.0';
+import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.10.0';
+import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.10.0';
+import {sharedCatalogueIndex,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex} from './shared-catalogue.js?v=0.10.0';
+import {setupSocialFinds} from './social-finds.js?v=0.10.0';
+import {setupDexImport} from './dextcg-import.js?v=0.10.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const trustedUrl=s=>{try{const u=new URL(s);return u.protocol==='https:'?u.href:'./icon.svg'}catch{return './icon.svg'}};
@@ -17,7 +20,7 @@ function readWants(storageKey){try{const raw=storageKey&&localStorage.getItem(st
 function readExtras(storageKey){try{const value=JSON.parse(storageKey&&localStorage.getItem(storageKey)||'null');return value?.version===1&&value.quantities&&value.cards?value:null}catch{return null}}
 function normalizeExtras(){for(const dex of Object.keys(wants)){const quantity=Number(wantQuantities[dex]);wantQuantities[dex]=Number.isInteger(quantity)&&quantity>0?Math.min(999,quantity):1}for(const dex of Object.keys(wantQuantities))if(!wants[dex])delete wantQuantities[dex]}
 function persistExtras(){if(activeExtrasKey)localStorage.setItem(activeExtrasKey,JSON.stringify({version:1,quantities:wantQuantities,cards:exactWants}))}
-if(activeWantsKey){wants=readWants(activeWantsKey)||{};const extras=readExtras(activeExtrasKey);wantQuantities=extras?.quantities||{};exactWants=extras?.cards||{};normalizeExtras()}
+if(activeWantsKey){let saved;try{saved=JSON.parse(localStorage.getItem(activeWantsKey+':collection-v2')||'null')}catch{}wants=saved?.wants||readWants(activeWantsKey)||{};const extras=saved||readExtras(activeExtrasKey);wantQuantities=extras?.quantities||{};exactWants=extras?.cards||{};normalizeExtras()}
 function switchWantsContext(context){
  if(!configured)return;
  if(!context?.user||!context?.list){activeWantsKey=null;activeExtrasKey=null;wants={};wantQuantities={};exactWants={};limit=60;render();return}
@@ -29,7 +32,9 @@ function switchWantsContext(context){
    next=legacy;localStorage.setItem(legacyClaimKey,contextId);localStorage.setItem(nextKey,JSON.stringify(encodeBackup(next)));
   }
  }
- let extras=readExtras(nextExtrasKey);if(!extras&&localStorage.getItem(legacyClaimKey)===contextId){extras=readExtras(key+':extras');if(extras)localStorage.setItem(nextExtrasKey,JSON.stringify(extras))}activeWantsKey=nextKey;activeExtrasKey=nextExtrasKey;wants=next||{};wantQuantities=extras?.quantities||{};exactWants=extras?.cards||{};normalizeExtras();limit=60;render();
+ let collection=null;try{collection=JSON.parse(localStorage.getItem(nextKey+':collection-v2')||'null')}catch{}
+ if(collection){next=collection.wants}
+ let extras=collection?{quantities:collection.quantities,cards:collection.cards}:readExtras(nextExtrasKey);if(!extras&&localStorage.getItem(legacyClaimKey)===contextId){extras=readExtras(key+':extras');if(extras)localStorage.setItem(nextExtrasKey,JSON.stringify(extras))}activeWantsKey=nextKey;activeExtrasKey=nextExtrasKey;wants=next||{};wantQuantities=extras?.quantities||{};exactWants=extras?.cards||{};normalizeExtras();limit=60;render();
 }
 let db=physicalCatalogue(demo),chosen=new Set(),limit=60,busy=false,noticeTimer,sync=null,syncStarting=false,sharingRows=[],sharingLoading=false,shoppingOverview={lists:[],byList:{}},syncState={mode:configured?'connecting':'local-only',message:configured?'Preparing private-list sign-in…':'Local-only mode. Add the public Supabase configuration to enable family sync.'};
 const socialFinds=setupSocialFinds({notify,onAccepted:async()=>{await sync?.refresh();render()}});
@@ -51,7 +56,7 @@ const dexImporter=setupDexImport({configured,notify,
   const next={...exactWants},result={added:0,increased:0,unchanged:0};
   for(const card of cards){const key=exactKey(card),old=next[key];if(!old){next[key]=card;result.added++}else if(old.quantity<card.quantity){next[key]={...old,quantity:card.quantity};result.increased++}else result.unchanged++}
   // Persist the whole local merge before replacing the visible state.
-  localStorage.setItem(activeExtrasKey,JSON.stringify({version:1,quantities:wantQuantities,cards:next}));exactWants=next;render();return result;
+  localStorage.setItem(activeWantsKey+':collection-v2',JSON.stringify({wants,quantities:wantQuantities,cards:next}));exactWants=next;render();return result;
  }
 });
 const name=n=>db.species[n]||`Pokémon #${pad(n)}`;
@@ -60,8 +65,19 @@ const exactStatus=p=>`<span class="status ${p==='orange'?'upgrade':''}">${p==='r
 const empty=s=>`<div class="empty">${esc(s)}</div>`;
 const img=(url,alt,cls='')=>`<img class="${cls}" src="${safeUrl(url)}" alt="${esc(alt)}" loading="lazy" decoding="async">`;
 function notify(msg,error=false){for(const node of document.querySelectorAll('.list-dialog[open] .dialog-notice')){node.textContent=msg;node.classList.toggle('error',error)}clearTimeout(noticeTimer);$('notice').textContent=msg;$('notice').classList.toggle('error',error);if(!error)noticeTimer=setTimeout(()=>$('notice').textContent='',6500)}
-function save(next,{queue=true,quantities=wantQuantities}={}){try{if(!activeWantsKey){if(queue)notify('Sign in and select a private list before editing wants.',true);return false}if(queue&&configured&&!sync?.canEdit?.()){notify('This list is view only.',true);return false}const previous=wants;localStorage.setItem(activeWantsKey,JSON.stringify(encodeBackup(next)));wants=next;wantQuantities={...quantities};normalizeExtras();persistExtras();limit=60;render();if(queue)sync?.localChanged(previous,next);return true}catch(e){notify('Could not save your list: '+e.message,true);return false}}
-function saveExact(next){exactWants={...next};persistExtras();limit=60;render();return true}
+function save(next,{queue=true,quantities=wantQuantities}={}){
+ try{
+  if(!activeWantsKey){if(queue)notify('Sign in and select a list before editing wants.',true);return false}
+  if(queue&&configured)return !!sync?.localChanged(wants,next);
+  const counts=Object.fromEntries(Object.keys(next).map(dex=>[dex,quantities[dex]||1]));
+  if(!configured)localStorage.setItem(activeWantsKey+':collection-v2',JSON.stringify({wants:next,quantities:counts,cards:exactWants}));
+  wants={...next};wantQuantities=counts;limit=60;render();return true;
+ }catch(error){notify('Could not save your list: '+error.message,true);return false}
+}
+function saveExact(next){
+ if(!configured)localStorage.setItem(activeWantsKey+':collection-v2',JSON.stringify({wants,quantities:wantQuantities,cards:next}));
+ exactWants={...next};limit=60;render();return true;
+}
 let catalogTab='wants';const scrollPositions={};
 function openTab(tab){
  if(tab==='wants'||tab==='exact'){catalogTab=tab;tab='catalog'}
@@ -80,8 +96,6 @@ function renderWants(){const q=$('wantSearch').value.trim().toLowerCase(),f=$('w
  $('wantGrid').innerHTML=rows.length?rows.map(n=>{const quantity=wantQuantities[n]||1;return `<article class="want ${wants[n]==='orange'?'orangeborder':''}"><span class="number">#${pad(n)}</span>${img(sprite(n),name(n))}<h3>${esc(name(n))}</h3><div class="target-badges">${status(wants[n])}<span class="quantity">×${quantity}</span></div><div class="actions"><button class="secondary" data-move="${n}">${wants[n]==='red'?'To upgrade':'To missing'}</button><button class="secondary" data-more-species="${n}">Need another</button><button class="primary" data-done="${n}">${quantity>1?'Found one':'Collected'}</button></div></article>`}).join(''):empty(Object.keys(wants).length?'No Pokémon match the filter.':configured&&!syncState?.user?'Sign in under Profile to open your collection.':'No Pokémon yet. Tap Add Pokémon to start your collection.');
  $('print').disabled=!Object.values(wants).includes('red');
 }
-const exactIdentity=card=>({cardId:card.id||card.cardId,setId:card.setId,collectorNumber:String(card.localId??card.collectorNumber),cardName:card.name||card.cardName,language:String(card.language||'en').toLowerCase(),variant:String(card.variant||'standard').toLowerCase()});
-const exactKey=card=>`${card.cardId||card.id}\u001f${card.language||'en'}\u001f${card.variant||'standard'}`;
 function renderExact(){
  const query=$('exactWantSearch').value.trim().toLowerCase(),filter=$('exactWantFilter').value,setMap=new Map(db.sets.map(set=>[set.id,set])),cardMap=new Map(db.cards.map(card=>[card.id,card]));
  const rows=Object.entries(exactWants).map(([key,card])=>({key,...card})).filter(card=>card.quantity>0&&(filter==='all'||card.priority===filter)&&(!query||[card.cardName,card.cardId,card.setId,card.collectorNumber,card.variant,card.variant==='standard'?'any finish':'',card.language].some(value=>String(value).toLowerCase().includes(query))));
@@ -92,7 +106,7 @@ function renderExact(){
  $('exactWantGrid').innerHTML=cards.length?cards.map(({card,targets,priority})=>{
   const catalogue=cardMap.get(card.cardId),set=setMap.get(card.setId);
   targets.sort((a,b)=>(a.priority==='red'?0:1)-(b.priority==='red'?0:1)||a.language.localeCompare(b.language)||a.variant.localeCompare(b.variant));
-  return `<article class="card exact-card ${priority==='orange'?'orangeborder':''}">${catalogue?.image?img(catalogue.image,card.cardName):'<div class="card-preview"><span class="image-note">Image available after catalogue refresh</span></div>'}<h3>${esc(card.cardName)}</h3><div class="meta">${esc(set?.code||card.setId)} · #${esc(card.collectorNumber)}</div><div class="exact-finishes">${targets.map(target=>{const encoded=encodeURIComponent(target.key),label=variantName(target.variant);return `<section class="exact-finish"><div class="exact-finish-heading"><strong>${esc(label)}</strong><span class="muted">${esc(target.language.toUpperCase())}</span></div><div class="target-badges">${exactStatus(target.priority)}<span class="quantity" aria-label="${target.quantity} copies wanted">×${target.quantity}</span></div><div class="quantity-actions"><button class="secondary" data-move-exact="${encoded}" aria-label="${target.priority==='red'?'Move to upgrade':'Move to needed'}: ${esc(label)}">${target.priority==='red'?'To upgrade':'To needed'}</button><button class="secondary" data-more-exact="${encoded}" aria-label="Need another ${esc(label)} copy">Need another</button><button class="primary" data-found-exact="${encoded}" aria-label="Record one ${esc(label)} copy found">${target.quantity>1?'Found one':'Collected'}</button></div></section>`}).join('')}</div></article>`;
+  return `<article class="card exact-card ${priority==='orange'?'orangeborder':''}">${catalogue?.image?img(imageDisplayUrl(catalogue),card.cardName):'<div class="card-preview"><span class="image-note">Image available after catalogue refresh</span></div>'}<h3>${esc(card.cardName)}</h3><div class="meta">${esc(set?.code||card.setId)} · #${esc(card.collectorNumber)}</div><div class="exact-finishes">${targets.map(target=>{const encoded=encodeURIComponent(target.key),label=variantName(target.variant);return `<section class="exact-finish"><div class="exact-finish-heading"><strong>${esc(label)}</strong><span class="muted">${esc(target.language.toUpperCase())}</span></div><div class="target-badges">${exactStatus(target.priority)}<span class="quantity" aria-label="${target.quantity} copies wanted">×${target.quantity}</span></div><div class="quantity-actions"><button class="secondary" data-move-exact="${encoded}" aria-label="${target.priority==='red'?'Move to upgrade':'Move to needed'}: ${esc(label)}">${target.priority==='red'?'To upgrade':'To needed'}</button><button class="secondary" data-more-exact="${encoded}" aria-label="Need another ${esc(label)} copy">Need another</button><button class="primary" data-found-exact="${encoded}" aria-label="Record one ${esc(label)} copy found">${target.quantity>1?'Found one':'Collected'}</button></div></section>`}).join('')}</div></article>`;
  }).join(''):empty(Object.keys(exactWants).length?'No exact cards match the filter.':'No card wants yet. Tap Add card to search the online catalogue.');
 }
 const eraOpen=new Map();let previousSetQuery='';
@@ -239,13 +253,14 @@ function renderSync(){
  }
  $('syncDecision').hidden=!decision;
  if(decision&&state.preview){
-  const p=state.preview;$('syncCounts').textContent=`This device: ${p.localCount} Pokémon + ${p.localExactCount||0} exact · Shared: ${p.sharedCount} Pokémon + ${p.sharedExactCount||0} exact · After species merge: ${p.mergedCount}`;
+  const p=state.preview;$('syncCounts').textContent=`This device: ${p.localCount} Pokémon + ${p.localExactCount||0} exact · Shared: ${p.sharedCount} Pokémon + ${p.sharedExactCount||0} exact · After species merge: ${p.mergedCount} Pok?mon, ${p.mergedSpeciesCopies||p.mergedCount} copies`;
   $('syncPreview').textContent=p.collisions?`${p.collisions} priority collision${p.collisions===1?'':'s'}: red missing wins (${p.localRedWins} from this device, ${p.sharedRedWins} from shared). ${p.added} device-only want${p.added===1?'':'s'} would be added.`:`No priority collisions. ${p.added} device-only want${p.added===1?'':'s'} would be added.`;
  }
  const backup=sync?.latestBackup?.();$('downloadRecovery').hidden=!backup;
+ $('pendingRecovery').hidden=!state.list||!state.pending; $('pendingRecoveryStatus').textContent=state.blocked?state.blocked+' edits need review. Export your saved edits before discarding them.':'Saved edits are waiting to sync.';
  $('connection').textContent=!navigator.onLine?'Offline':state.pending?`${state.pending} pending`:signedIn?'Private':'Local';
 }
-function render(){const species=Object.keys(wants);$('redCount').textContent=species.filter(dex=>wants[dex]==='red').reduce((total,dex)=>total+(wantQuantities[dex]||1),0);$('orangeCount').textContent=species.filter(dex=>wants[dex]==='orange').reduce((total,dex)=>total+(wantQuantities[dex]||1),0);$('dbStatus').textContent=configured?`Shared catalogue in Supabase · ${db.cards.length.toLocaleString()} cards saved on this device`:db.mode==='sample'?'Sample catalogue · not complete':`${db.mode==='full'?'Full English catalogue downloaded':'Catalogue for downloaded wants only'} · ${db.sets.length} sets · ${db.cards.length.toLocaleString()} Pokémon cards · ${db.updated?new Date(db.updated).toLocaleString():''}`;renderWants();renderExact();renderSets();renderCards();renderSync();const readOnly=configured&&!sync?.canEdit?.();document.querySelectorAll('[data-move],[data-done],[data-more-species],[data-move-exact],[data-more-exact],[data-found-exact],[data-add-exact],#addForm textarea,#addForm button,#importMode,#importFile').forEach(element=>element.disabled=readOnly)}
+function render(){const species=Object.keys(wants);$('redCount').textContent=species.filter(dex=>wants[dex]==='red').reduce((total,dex)=>total+(wantQuantities[dex]||1),0);$('orangeCount').textContent=species.filter(dex=>wants[dex]==='orange').reduce((total,dex)=>total+(wantQuantities[dex]||1),0);$('dbStatus').textContent=configured?`Shared catalogue in Supabase · ${db.cards.length.toLocaleString()} cards saved on this device`:db.mode==='sample'?'Sample catalogue · not complete':`${db.mode==='full'?'Full English catalogue downloaded':'Catalogue for downloaded wants only'} · ${db.sets.length} sets · ${db.cards.length.toLocaleString()} Pokémon cards · ${db.updated?new Date(db.updated).toLocaleString():''}`;renderWants();renderExact();renderSets();renderCards();renderSync();const readOnly=configured&&!editingAllowed();document.querySelectorAll('[data-move],[data-done],[data-more-species],[data-move-exact],[data-more-exact],[data-found-exact],[data-add-exact],#addForm textarea,#addForm button,#importMode,#importFile').forEach(element=>element.disabled=readOnly)}
 for(const id of ['wantSearch','wantFilter'])$(id).addEventListener('input',renderWants);
 $('exactWantSearch').addEventListener('input',renderExact);$('exactWantFilter').addEventListener('input',renderExact);
 $('setSearch').addEventListener('input',renderSets);for(const id of ['cardSearch','rarityFilter','shopPriority'])$(id).addEventListener('input',()=>{limit=60;renderCards()});
@@ -318,23 +333,13 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('load',e=>{if(e.target instanceof HTMLImageElement&&!e.target.closest('.card-preview')&&e.target.currentSrc.startsWith('https://'))saveVerifiedImage(e.target.currentSrc)},true);
 document.addEventListener('error',e=>{if(e.target instanceof HTMLImageElement&&!e.target.dataset.fallback){e.target.dataset.fallback='true';e.target.src='./icon.svg'}},true);
-$('addForm').onsubmit=e=>{e.preventDefault();const red=parseNumbers($('redInput').value),orange=parseNumbers($('orangeInput').value);if(red.invalid.length||orange.invalid.length){notify('Invalid input: '+[...red.invalid,...orange.invalid].join(', '),true);return}if(!red.ids.length&&!orange.ids.length){notify('Enter at least one Pokédex number.',true);return}save(applyWants(wants,red.ids,orange.ids));$('redInput').value=$('orangeInput').value='';notify('Wants saved. '+(db.mode==='targeted'?'Refresh the catalogue for newly added Pokémon.':''));openTab('wants')};
+$('addForm').onsubmit=e=>{e.preventDefault();const red=parseNumbers($('redInput').value),orange=parseNumbers($('orangeInput').value);if(red.invalid.length||orange.invalid.length){notify('Invalid input: '+[...red.invalid,...orange.invalid].join(', '),true);return}if(!red.ids.length&&!orange.ids.length){notify('Enter at least one Pokédex number.',true);return}if(!save(applyWants(wants,red.ids,orange.ids)))return;$('redInput').value=$('orangeInput').value='';notify('Wants saved. '+(db.mode==='targeted'?'Refresh the catalogue for newly added Pokémon.':''));openTab('wants')};
 function downloadJson(value,filename){const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function encodeCollectionBackup(){return {format:'pokedex-hunt-wants',version:2,species:Object.keys(wants).map(Number).sort((a,b)=>a-b).map(dexNumber=>({dexNumber,priority:wants[dexNumber],quantity:wantQuantities[dexNumber]||1})),exactCards:Object.values(exactWants).map(card=>({...card})).sort((a,b)=>a.cardId.localeCompare(b.cardId))}}
-function decodeCollectionBackup(value){
- if(value?.version===1){const legacy=decodeBackup(value);return {wants:legacy,quantities:Object.fromEntries(Object.keys(legacy).map(dex=>[dex,1])),cards:{}}}
- if(value?.format!=='pokedex-hunt-wants'||value.version!==2||!Array.isArray(value.species)||!Array.isArray(value.exactCards))throw Error('Not a Pokédex Hunt v1 or v2 backup.');
- const nextWants={},quantities={},cards={};for(const row of value.species){if(!Number.isInteger(row.dexNumber)||row.dexNumber<1||row.dexNumber>1025||!['red','orange'].includes(row.priority)||!Number.isInteger(row.quantity)||row.quantity<1||row.quantity>999)throw Error('Backup contains an invalid Pokémon want.');nextWants[row.dexNumber]=row.priority;quantities[row.dexNumber]=row.quantity}
- for(const raw of value.exactCards){const card={...raw,language:String(raw.language||'en').toLowerCase(),variant:String(raw.variant||'standard').toLowerCase()};if(!card.cardId||!card.setId||!card.collectorNumber||!card.cardName||!['red','orange'].includes(card.priority)||!Number.isInteger(card.quantity)||card.quantity<1||card.quantity>999)throw Error('Backup contains an invalid exact card want.');cards[exactKey(card)]=card}
- return {wants:nextWants,quantities,cards};
-}
-function mergeCollection(current,incoming){const nextWants=mergeWants(current.wants,incoming.wants),quantities={...current.quantities},cards={...current.cards};for(const dex of Object.keys(incoming.wants))quantities[dex]=Math.max(quantities[dex]||0,incoming.quantities[dex]||1);for(const [key,card] of Object.entries(incoming.cards)){const old=cards[key];cards[key]=old?{...old,priority:old.priority==='red'||card.priority==='red'?'red':'orange',quantity:Math.max(old.quantity,card.quantity)}:{...card}}return {wants:nextWants,quantities,cards}}
 function applyCollection(next){
- const beforeWants={...wants},beforeQuantities={...wantQuantities},beforeCards={...exactWants};
- if(!configured){save(next.wants,{queue:false,quantities:next.quantities});saveExact(next.cards);return}
- save(next.wants,{quantities:Object.fromEntries(Object.keys(next.wants).map(dex=>[dex,beforeQuantities[dex]||1]))});
- for(const dex of Object.keys(next.wants)){const base=beforeWants[dex]?(beforeQuantities[dex]||1):1,delta=(next.quantities[dex]||1)-base;if(delta)sync.adjustSpeciesQuantity(Number(dex),delta,next.wants[dex])}
- const keys=new Set([...Object.keys(beforeCards),...Object.keys(next.cards)]);for(const key of keys){const old=beforeCards[key],card=next.cards[key];if(!card){sync.adjustExactQuantity(old,-old.quantity,old.priority);continue}if(!old||old.priority!==card.priority)sync.setExactCard(card,card.priority);const base=old?old.quantity:1,delta=card.quantity-base;if(delta)sync.adjustExactQuantity(card,delta,card.priority)}
+ if(configured){if(!sync?.replaceCollection(next))throw Error('The import was not saved. Check the sync status and retry.');return}
+ localStorage.setItem(activeWantsKey+':collection-v2',JSON.stringify(next));
+ wants=next.wants;wantQuantities=next.quantities;exactWants=next.cards;render();
 }
 $('export').onclick=()=>downloadJson(encodeCollectionBackup(),'pokedex-hunt-wants-v2.json');
 $('importFile').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;const incoming=decodeCollectionBackup(JSON.parse(await file.text())),replace=$('importMode').value==='replace';if(replace){
@@ -371,6 +376,7 @@ async function loadSharedHunt(context,generation){
  const current=()=>generation===sharedHuntGeneration&&context.key===sharedHuntContext().key&&navigator.onLine;
  try{
   const index=await sharedCatalogueIndex();
+  await refreshSavedMetadata(index);
   if(!current())return;
   if(!index.sets.length)throw Error('No sets imported yet. A catalogue administrator can import them under Profile.');
   const cards=await huntSharedCards(context.ids,context.setIds,message=>{if(current())$('huntLoadStatus').textContent=message},current);
@@ -399,8 +405,27 @@ async function prepareHunt(){
 }
 function editingAllowed(){return !configured||!!(sync?.canEdit?.()&&sync?.isReady?.())}
 function validSearchContext(){return searchContext===activeWantsKey&&editingAllowed()}
+let revisionRefresh=null;
+async function refreshSavedMetadata(index){
+ if(!configured||db.mode==='sample'||db.catalogueRevision===index.revision)return;
+ if(revisionRefresh){await revisionRefresh;if(db.catalogueRevision===index.revision)return}
+ const account=syncState.user?.id;
+ const current=()=>account&&syncState.user?.id===account&&navigator.onLine;
+ const job=(async()=>{
+  const cards=await refreshSavedCards(db.cards,ids=>authenticatedRpc('catalogue_cards_by_ids',{p_card_ids:ids}),current);
+  if(!cards||!current())return;
+  db=mergeCatalogueMetadata(db,index,cards);sharedHuntKey='';await storeDb(db);render();
+ })();
+ revisionRefresh=job;try{await job}finally{if(revisionRefresh===job)revisionRefresh=null}
+}
+async function checkCatalogueRevision(){
+ if(!configured||!syncState.user||!navigator.onLine||document.visibilityState!=='visible')return;
+ try{await refreshSavedMetadata(await sharedCatalogueIndex())}catch(error){$('taskStatus').textContent='Saved cards remain available. Catalogue refresh failed: '+error.message}
+}
+setInterval(checkCatalogueRevision,60000);
 async function prepareSearchIndex(){
  const index=await searchIndex();
+ await refreshSavedMetadata(index);
  db={...db,mode:configured?'shared':db.mode==='sample'?'targeted':db.mode,cards:db.mode==='sample'?[]:db.cards,species:{...db.species,...index.species},sets:db.mode==='sample'?index.sets:[...new Map([...db.sets,...index.sets].map(set=>[set.id,set])).values()],catalogueRevision:index.revision??db.catalogueRevision};
  await storeDb(db);$('catalogSetOptions').innerHTML=index.sets.map(set=>`<option value="${esc(set.code)}">${esc(set.name)}</option>`).join('');return index;
 }
@@ -412,7 +437,7 @@ function renderPokemonSearch(){
 }
 function renderCardSearch(){
  const sets=new Map(db.sets.map(set=>[set.id,set]));
- $('exactSearchGrid').innerHTML=searchCards.map(card=>{const target=exactWants[exactKey(exactIdentity(card))];return `<article class="card">${card.image?img(card.image,card.name):'<div class="card-preview">No scan available</div>'}<h3>${esc(card.name)}</h3><div class="meta">${esc(sets.get(card.setId)?.name||card.setId)} · ${esc(sets.get(card.setId)?.code||card.setId)} #${esc(card.localId)}</div>${target?`<span class="status ${target.priority==='orange'?'upgrade':''}">${target.priority==='red'?'Need':'Upgrade'} ×${target.quantity}</span>`:''}<div class="button-row"><button class="primary" data-search-card="${esc(card.id)}" data-priority="red">Need</button><button class="secondary" data-search-card="${esc(card.id)}" data-priority="orange">Upgrade</button></div></article>`}).join('');
+ $('exactSearchGrid').innerHTML=searchCards.map(card=>{const target=exactWants[exactKey(exactIdentity(card))];return `<article class="card">${card.image?img(imageDisplayUrl(card),card.name):'<div class="card-preview">No scan available</div>'}<h3>${esc(card.name)}</h3><div class="meta">${esc(sets.get(card.setId)?.name||card.setId)} · ${esc(sets.get(card.setId)?.code||card.setId)} #${esc(card.localId)}</div>${target?`<span class="status ${target.priority==='orange'?'upgrade':''}">${target.priority==='red'?'Need':'Upgrade'} ×${target.quantity}</span>`:''}<div class="button-row"><button class="primary" data-search-card="${esc(card.id)}" data-priority="red">Need</button><button class="secondary" data-search-card="${esc(card.id)}" data-priority="orange">Upgrade</button></div></article>`}).join('');
  $('moreExactSearch').hidden=searchOffset>=searchBriefs.length;
  $('moreExactSearch').disabled=searchBusy;
 }
@@ -505,6 +530,7 @@ async function refreshStorage(){
   button.textContent=protectedData?'Offline data protected':'Protect offline data';
  }catch{info.textContent='Could not check browser storage.'}
 }
+$('clearImages').onclick=async()=>{if(!confirm('Remove downloaded scans from this device? Your wants and catalogue metadata will stay saved.'))return;try{await clearSavedImages();await refreshStorage();notify('Downloaded images cleared. You can download them again when connected.')}catch(error){notify(error.message,true)}};
 $('protectStorage').onclick=async()=>{try{
  const granted=await navigator.storage.persist();
  await refreshStorage();
@@ -544,6 +570,8 @@ $('listSettingsForm').onsubmit=async event=>{
 $('inviteForm').onsubmit=e=>{e.preventDefault();const input=$('inviteEmail'),email=input.value.trim(),permission=$('invitePermission').value;if(!email||!sync)return;sync.inviteMember(email,permission).then(result=>{input.value='';notify(result?.status==='member'?`${result.email} now has access.`:`Invitation saved for ${result?.email||email}. Ask them to open the app and sign in.`);refreshSharing(true)}).catch(error=>notify('Could not invite that account: '+error.message,true))};
 $('mergeToShared').onclick=()=>sync?.resolveFirstConnect('merge').catch(error=>notify('Could not merge wants: '+error.message,true));
 $('useShared').onclick=()=>sync?.resolveFirstConnect('shared').catch(error=>notify('Could not load shared wants: '+error.message,true));
+$('exportPending').onclick=()=>{if(syncState.user&&syncState.list)downloadJson(sync.pendingExport(),'pokedex-hunt-pending.json')};
+$('discardPending').onclick=()=>{if(syncState.user&&syncState.list&&confirm('Discard all unsent edits for the selected list? Export them first if you need a recovery copy.'))try{sync.discardPending()}catch(error){notify(error.message,true)}};
 $('downloadRecovery').onclick=()=>{const backup=sync?.latestBackup?.();if(backup)downloadJson(backup.collection||backup.wants,`pokedex-hunt-recovery-${backup.createdAt.slice(0,10)}.json`)};
 document.addEventListener('click',e=>{const button=e.target.closest('button');if(!button)return;const memberId=button.dataset.removeMember,inviteId=button.dataset.cancelInvite;if(memberId){if(!confirm('Remove this person from the private list? The final owner cannot be removed.'))return;sync?.removeMember(memberId).then(()=>{notify('List access removed.');return memberId===syncState.user?.id?sync.retry():refreshSharing(true)}).catch(error=>notify('Could not remove access: '+error.message,true))}else if(inviteId){sync?.cancelInvite(inviteId).then(()=>{notify('Invitation cancelled.');refreshSharing(true)}).catch(error=>notify('Could not cancel invitation: '+error.message,true))}});
 document.addEventListener('change',e=>{const select=e.target.closest('[data-member-permission]');if(!select)return;const userId=select.dataset.memberPermission,permission=select.value;if(!confirm(`Change this member to ${permission==='owner'?'an owner':'view only'}? The final owner cannot be downgraded.`)){refreshSharing(true);return}sync?.setMemberPermission(userId,permission).then(()=>{notify('Member access updated.');return userId===syncState.user?.id?sync.retry():refreshSharing(true)}).catch(error=>{notify('Could not change access: '+error.message,true);refreshSharing(true)})});
@@ -562,7 +590,8 @@ async function initializeSync(){
   await sync.start();renderSync();
  }catch(error){sync=null;syncState={mode:'error',message:`Private sync could not start. ${error.message}`};renderSync()}finally{syncStarting=false}
 }
+window.addEventListener('storage',event=>{if(event.key?.startsWith('dex-hunt-sync-v2:'))sync?.storageChanged().catch(error=>notify(error.message,true))});
 window.addEventListener('online',()=>{sharedHuntKey='';clearCatalogueIndex();render();sync?sync.retry():initializeSync()});window.addEventListener('offline',()=>{render();sync?.refresh()});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync?.retry()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){sync?.retry().catch(error=>notify(error.message,true));checkCatalogueRevision()}});
 const serviceWorkerReady='serviceWorker'in navigator?navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).catch(e=>{notify('Offline app shell could not be enabled: '+e.message,true)}):Promise.resolve();
 render();initializeSync();loadDb().then(saved=>{if(saved?.sets&&saved?.cards){db=physicalCatalogue(saved);render();storeDb(db).catch(()=>{})}}).catch(e=>notify('Could not load the saved catalogue: '+e.message,true));

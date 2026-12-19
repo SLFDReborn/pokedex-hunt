@@ -1,8 +1,8 @@
-# Hunt finds and feedback (0.8.0)
+# Hunt finds and feedback (0.10.0)
 
 ## Enable
 
-Run `supabase/migrations/202612150007_social_finds.sql` once in the Supabase SQL Editor, after migrations 001–006. Reload the updated app. No new keys, notification service, or catalogue re-import are needed. Codex has not applied this migration to your live project.
+Run `supabase/migrations/202612150007_social_finds.sql` once in the Supabase SQL Editor, after migrations 001–006. Reload the updated app. No new keys, notification service, or catalogue re-import are needed. For the current client, continue the migration chain through 009, which serializes owner review with other want writes. Codex has not applied migrations to your live project.
 
 ## Flow
 
@@ -20,13 +20,13 @@ These are in-app notifications. They refresh on sign-in, opening Hunt/the inbox,
 
 ## Privacy and reliability
 
-`hunt_finds` has RLS enabled and no direct browser grants. Its four RPCs check the current session and membership. Only a current viewer can submit for a list; only current owners can see incoming reports or decide them. Senders can read their own unread responses only while still a member. Other viewers and unrelated accounts cannot read reports, notes, or feedback. Google display names are used; account emails are not exposed by this feature.
+`hunt_finds` has RLS enabled and no direct browser grants. Its four RPCs check the current session and membership. Only a current viewer can submit for a list; only current owners can see incoming reports or decide them. Senders can read their own unread responses only while still a member. Other viewers and unrelated accounts cannot read reports, notes, or feedback. Auth profile display names (normally from Google), with generic fallbacks, are used; account emails are not exposed by this feature.
 
 Species finds must reference a shared-catalogue card linked to the requested Pokémon. Exact finds must match an outstanding exact target, including language and variant. Card details and finder names are copied from server-side records rather than accepted from the browser.
 
 Each submission has a stable retry ID. There can be only one pending report from the same finder for the same card/list/target. A duplicate returns the existing report; it does not overwrite its note. After a decision, another copy can be reported if still wanted. Reviews lock the report and update the want and decision in one transaction. Repeating an accept, or accepting concurrently from another owner account, cannot deduct twice. Existing want versions and quantity versions are updated consistently with direct finds.
 
-Sending, reviewing, and acknowledging notifications require a connection. Draft notes/feedback and inbox contents stay in memory, are cleared on account changes, and are not added to collection backups. Existing offline owner-find behavior is unchanged. If a response is lost, retry the same action; the server retains the first outcome. A closed report dialog may be reopened from Found; the server's pending-target uniqueness still prevents duplicate notifications.
+Sending, reviewing, and acknowledging notifications require a connection. Draft notes/feedback and inbox contents stay in memory, are cleared on account changes, and are not added to collection backups. Owned-list finds can queue in a restored offline context for seven days after membership verification; previously opened/linked lists and the SDK session must be saved. Reconnection rechecks access before flushing. If a response is lost, retry the same action; the server retains the first outcome. Reopening Found creates a new submission ID: pending-target uniqueness prevents a duplicate while the earlier report is pending, but after a decision it can create a new report for another wanted copy. It is not a durable retry of the previous submission.
 
 Resolved records remain in Supabase for idempotency; there is no history or retention-management UI in this release. Deleting a list cascades to its reports.
 
@@ -40,4 +40,4 @@ Resolved records remain in Supabase for idempotency; there is no history or rete
 6. Submit a duplicate, remove/revoke access before reviewing, and try accepting a target that has already been collected. Verify that duplicate notifications and unauthorized edits are prevented.
 7. Check the popup on phone/tablet/desktop, reconnect after going offline, and sign out/switch accounts while a request is pending.
 
-No browser, application, or live database tests were run by Codex, per your preference. Validation is limited to JavaScript syntax and static file/DOM references.
+The isolated PostgreSQL suite now executes submission, concurrent co-owner acceptance, feedback and membership-boundary checks. See the [remediation record](AUDIT_REMEDIATION.md). Browser interactions, OAuth and deployed Supabase/PostgREST acceptance remain with the user.
