@@ -1,14 +1,14 @@
-﻿# Lorcana collection support
+# Lorcana collection support
 
 Implemented locally in 0.12.0 and moved onto the database collections in the unreleased 0.13.0 work. Not deployed.
 
 ## Use the collection
 
-Choose **Disney Lorcana** in Card game. Signed-in people work in **collections**: pick one in the Collection menu, create a new one with **New collection**, and use **Shareâ€¦** to rename it and control who can see it. A collection is independent of your PokÃ©mon wishlists. Owners edit counts; viewers can browse and export. Choose All cards to start adding copies, or filter by owned/missing, set, name, number or ink color. Regular and foil quantities are independent. Distinct printings remain distinct, including reprints and special rarities.
+Choose **Disney Lorcana** in Card game and open the **Collection** tab. Both games share four tabs: Collection (the cards you own), Manage lists (wishlists), Hunt and Profile. For Lorcana, Manage lists and Hunt show a "coming soon" note until wishlists move onto the new data model; for Pokémon, Collection shows one until Pokémon collections exist. Signed-in people work in **collections**: pick one in the Collection menu, create a new one with **New collection**, and use **Share…** to rename it and control who can see it. A collection is independent of your Pokémon wishlists. Owners edit counts; viewers can browse and export. Choose All cards to start adding copies, or filter by owned/missing, set, name, number or ink color. Regular and foil quantities are independent. Distinct printings remain distinct, including reprints and special rarities.
 
 **Sharing:** owners invite people by email as Owner or Viewer. Someone who already has an account is added immediately; otherwise the invitation is accepted automatically when they sign in with that email. Owners can change access levels and remove people, and a collection always keeps at least one owner. Collections you were invited to appear in the same menu; view-only ones are marked. If you used the previous list-based inventory, a collection named after its list was created for you with the same members.
 
-Lorcana is English-only owned inventory in this release. Hunt and PokÃ©mon wishlist priorities do not automatically add or remove owned Lorcana copies. The navigation hides Hunt while Lorcana is selected. Switch back to PokÃ©mon for its existing workflows.
+Lorcana is English-only owned inventory in this release. Hunt and Pokémon wishlist priorities do not automatically add or remove owned Lorcana copies. Switch back to Pokémon for its existing workflows.
 
 ## Dreamborn CSV exchange
 
@@ -24,11 +24,11 @@ Set Number,Card Number,Variant,Count
 
 **Export for Dreamborn** creates this CSV layout. Review the destination's import preview and quantity behavior before confirming there: this app does not control whether Dreamborn adds to or replaces existing quantities. No automatic account sync, login or account modification is performed.
 
-Promo and other special-product mappings have not been verified by the supplied file. They can be tracked in inventory, but CSV imports skip unsupported coordinates with a reason. Exports download a skipped-entry report and ask before exporting only mapped cards. They never substitute a retail printing. **Export full backup** retains every entry, including unmapped or unavailable catalogue records, in a separate `pokedex-hunt-lorcana` v1 JSON file. Restore that file through the same preview/import button. PokÃ©mon backups remain separate.
+Promo and other special-product mappings have not been verified by the supplied file. They can be tracked in inventory, but CSV imports skip unsupported coordinates with a reason. Exports download a skipped-entry report and ask before exporting only mapped cards. They never substitute a retail printing. **Export full backup** retains every entry, including unmapped or unavailable catalogue records, in a separate `pokedex-hunt-lorcana` v1 JSON file. Restore that file through the same preview/import button. Pokémon backups remain separate.
 
 ## Catalogue and storage
 
-**Signed-in apps read the catalogue from the database** (`catalog_snapshot`, migration 022). The snapshot is cached in the browser keyed by its revision, so a reload only downloads the cards again when an administrator has published something new; offline or on a flaky connection the cached copy is used. Images are linked to provider-supplied HTTPS URLs; they are not bundled or covered by the PokÃ©mon offline-image download button. Attribution is in [third-party notices](../THIRD_PARTY_NOTICES.md).
+**Signed-in apps read the catalogue from the database** (`catalog_snapshot`, migration 022). The snapshot is cached in the browser keyed by its revision, so a reload only downloads the cards again when an administrator has published something new; offline or on a flaky connection the cached copy is used. Images are linked to provider-supplied HTTPS URLs; they are not bundled or covered by the Pokémon offline-image download button. Attribution is in [third-party notices](../THIRD_PARTY_NOTICES.md).
 
 **Local-only apps** (no Supabase configured) still use the bundled `data/lorcana-en.json` (3,556 English printings from [LorcanaJSON](https://lorcanajson.org/), generated 2026-11-08, format 2.4.1) so the screen works without an account. The bundle is only refreshed with `npm run update:lorcana` (or `node scripts/update-lorcana.mjs path/to/allCards.json`); it no longer needs to be touched for cloud users, who get new sets through the admin panel below.
 
@@ -51,10 +51,10 @@ Publishing never deletes: printings missing from a file are marked retired, so o
 
 ## Rollout and validation
 
-1. Apply [migration 022](../supabase/migrations/202612210022_collection_sharing_snapshot.sql) after 012â€“021 (collection sharing functions and the catalogue snapshot). Publish the Lorcana sets first (Profile â†’ Card database administration) if you have not.
-2. Deploy all assets and hard-reload (the service worker cache is `dex-hunt-shell-v29`); close older tabs.
+1. Apply [migration 022](../supabase/migrations/202612210022_collection_sharing_snapshot.sql) after 012–021 (collection sharing functions and the catalogue snapshot). Publish the Lorcana sets first (Profile → Card database administration) if you have not.
+2. Deploy all assets and hard-reload (the service worker cache is `dex-hunt-shell-v30`); close older tabs.
 3. Sign in, open Lorcana, create a collection, add cards, reload and check the counts persist. Preview the supplied CSV, confirm 55 matched rows/120 copies, import, repeat and verify unchanged totals. Export the CSV and inspect Dreamborn's preview before confirming any real collection import there.
-4. Share the collection with a second account as Viewer: it should appear in their menu as view-only with editing disabled. Invite an email without an account and check it is claimed at sign-in. Verify offline reload, regular/foil quantities and phone layout. Switching to PokÃ©mon must behave as before.
+4. Share the collection with a second account as Viewer: it should appear in their menu as view-only with editing disabled. Invite an email without an account and check it is claimed at sign-in. Verify offline reload, regular/foil quantities and phone layout. Switching to Pokémon must behave as before.
 
 Local validation: unit tests cover the supplied-file round trip, parsing, invalid/ambiguous inputs, zero/duplicate handling, unknown IDs, retired records, scoped snapshots, stale reads, account switching, the collection picker, the revision-keyed catalogue cache and backup ID mapping. The isolated SQL suite (60 checks across the catalogue, accounts, collections, wishlists and sharing) passes. Static checks pass, and a local-only browser smoke test loaded the 17 bundled sets without page errors; the sharing dialog was rendered and checked visually.
 

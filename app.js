@@ -51,7 +51,7 @@ $('gameSelect').onchange=()=>{
  $('lorcanaSection').hidden=!isLorcana;
  document.querySelector('.hero h2').textContent=isLorcana?'Your stories, one card at a time.':'Every Pokémon deserves a spot.';
  document.querySelector('.hero > div > p:last-child').textContent=isLorcana?'Keep track of your English Lorcana cards, regular and foil.':'Find the English cards you still need, one set at a time.';
- if(isLorcana&&document.body.dataset.tab==='shop')openTab('catalog');
+ if(isLorcana)openTab('collection');else if(document.body.dataset.tab==='collection')openTab('catalog');
  lorcana.setActive(isLorcana);
 };
 const sharingLoader=createSharingLoader({
@@ -104,15 +104,15 @@ function saveExact(next){
 }
 let catalogTab='wants';const scrollPositions={};
 function openTab(tab){
- if(tab==='shop'&&$('gameSelect').value==='lorcana')tab='catalog';
+ const lorcanaMode=$('gameSelect').value==='lorcana';
  if(tab==='wants'||tab==='exact'){catalogTab=tab;tab='catalog'}
  scrollPositions[document.body.dataset.tab||'catalog']=window.scrollY;
  document.body.dataset.tab=tab;
  document.querySelectorAll('.bottom-nav [data-tab]').forEach(button=>{if(button.dataset.tab===tab)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')});
- for(const id of ['catalog','shop','manage'])$(id).hidden=id!==tab;
+ for(const id of ['collection','catalog','shop','manage'])$(id).hidden=id!==tab;
  selectCatalogTab(catalogTab);render();window.scrollTo({top:scrollPositions[tab]||0,behavior:'instant'});
- if(tab==='shop')socialFinds.refresh();
- if(tab==='shop'&&navigator.onLine)prepareSearchIndex().then(()=>{renderSets();renderCards()}).catch(error=>notify('Using saved sets. Could not refresh the set index: '+error.message,true));
+ if(tab==='shop'&&!lorcanaMode)socialFinds.refresh();
+ if(tab==='shop'&&!lorcanaMode&&navigator.onLine)prepareSearchIndex().then(()=>{renderSets();renderCards()}).catch(error=>notify('Using saved sets. Could not refresh the set index: '+error.message,true));
 }
 function selectCatalogTab(tab){catalogTab=tab;for(const id of ['wants','exact'])$(id).hidden=id!==tab;document.querySelectorAll('[data-catalog-tab]').forEach(button=>{const selected=button.dataset.catalogTab===tab;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1})}
 document.querySelectorAll('.bottom-nav [data-tab]').forEach(button=>button.onclick=()=>openTab(button.dataset.tab));

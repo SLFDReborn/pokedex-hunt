@@ -72,7 +72,7 @@ body{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
 .hero{display:none}
 header{padding-bottom:0}
 main{padding-top:18px}
-.bottom-nav{position:fixed;z-index:20;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,560px);margin:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;background:#ffffffef;backdrop-filter:blur(16px);border:1px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0;box-shadow:0 -4px 25px #183c4d15}
+.bottom-nav{position:fixed;z-index:20;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,560px);margin:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;background:#ffffffef;backdrop-filter:blur(16px);border:1px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0;box-shadow:0 -4px 25px #183c4d15}
 .bottom-nav button{flex-direction:column;gap:3px;white-space:normal;font-size:.78rem;min-height:56px;color:var(--muted);background:transparent;padding:6px}
 .bottom-nav button>span{font-size:1.55rem;line-height:1.1}
 .bottom-nav button[aria-current=page]{background:#e2f0f0;color:var(--accent)}
@@ -232,10 +232,13 @@ main{padding-top:18px}
 #testSignInForm{display:grid;gap:12px}
 .game-picker{display:flex;align-items:center;gap:12px;margin:12px 0}
 .game-picker select{max-width:230px}
+[data-lorcana-only]{display:none}
 body[data-game="lorcana"] [data-pokemon-only]{display:none}
+body[data-game="lorcana"] [data-lorcana-only]{display:block}
+body[data-game="lorcana"] #shop>:not([data-lorcana-only]){display:none}
+.coming-soon{text-align:center}
 .lorcana-card{border-top-color:var(--accent)}
-body[data-game="lorcana"] #catalog>.catalog-tabs,body[data-game="lorcana"] #wants,body[data-game="lorcana"] #exact,body[data-game="lorcana"] .hero .stats,body[data-game="lorcana"] .bottom-nav [data-tab="shop"]{display:none}
-body[data-game="lorcana"] .bottom-nav{grid-template-columns:repeat(2,1fr)}
+body[data-game="lorcana"] #catalog>.catalog-tabs,body[data-game="lorcana"] #wants,body[data-game="lorcana"] #exact,body[data-game="lorcana"] .hero .stats{display:none}
 .lorcana-card .lorcana-quantity{display:flex;gap:8px;align-items:end;width:100%;margin-top:10px}
 .lorcana-quantity label{flex:1;min-width:0;font-size:.85rem}
 .lorcana-quantity input{display:block;width:100%;margin-top:4px}
