@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {pokemonCatalogRecord, pokemonCatalogSet} from '../catalog-pokemon.js';
+import {pokemonCardFromCatalog, pokemonIndexFromCatalog, pokemonSearchArguments} from '../catalog-pokemon-read.js';
 
 // Exercises migrations 012 and 014 on the shared audit fixtures: alice is a catalogue administrator, bob is not.
 export async function testCatalog({admin, actor, check, alice, bob}) {
@@ -238,6 +240,59 @@ export async function testCatalog({admin, actor, check, alice, bob}) {
   await assert.rejects(actor(bob, "select public.catalog_snapshot('nope')"), /Unknown game/);
   await assert.rejects(actor(bob, "select public.catalog_snapshot('lorcana','xx')"), /Unknown language/);
   await assert.rejects(actor(null, "select public.catalog_snapshot('lorcana')", [], 'anon'), {code: '42501'});
+ });
+
+ await check('Pokémon index and provider-ID lookups give the existing screens their shapes, with rarity and card-type filters', async () => {
+  const names = {1020: 'Testmon'};
+  const raws = [
+   {id: 'qa99-001', localId: '001', name: 'Testmon ex', category: 'Pokemon', rarity: 'Double rare', illustrator: 'A. Artist', image: 'https://assets.tcgdex.net/en/sv/qa99/001',
+    types: ['Fire'], stage: 'Stage1', suffix: 'ex', dexId: [1020], variants: {holo: true}},
+   {id: 'qa99-002', localId: '002', name: 'Potion', category: 'Trainer', trainerType: 'Item', rarity: 'Common', variants: {normal: true, reverse: true}},
+   {id: 'qa99-003', localId: '003', name: 'Fire Energy', category: 'Energy', energyType: 'Normal', rarity: 'Common', variants: {normal: true}}];
+  const setRaw = {id: 'qa99', name: 'QA Set', releaseDate: '2026-01-01', cardCount: {official: 3, total: 3}, serie: {id: 'sv', name: 'Scarlet & Violet'}, symbol: 'https://assets.tcgdex.net/univ/sv/qa99/symbol'};
+  const ids = raws.map(card => card.id);
+  await run(alice, raws.map(card => pokemonCatalogRecord(card, names)), ids, pokemonCatalogSet(setRaw, 'QA9', ids), 'pokemon', 'tcgdex', 'en');
+  const raw = (await actor(bob, "select public.catalog_index('pokemon','en') data"))[0].data;
+  assert.equal(raw.admin, false); assert.equal((await actor(alice, "select public.catalog_index('pokemon') data"))[0].data.admin, true);
+  assert.equal(raw.revision >= 1, true); assert.equal(raw.cardCount >= 3, true);
+  const index = pokemonIndexFromCatalog(raw), set = index.sets.find(candidate => candidate.id === 'qa99');
+  assert.deepEqual([set.code, set.serieId, set.official, set.total, set.cardCount, typeof set.uuid], ['QA9', 'sv', 3, 3, 3, 'string']);
+  assert.equal(index.species['1020'], 'Testmon');
+  assert.equal(index.cardKinds.some(kind => kind.code === 'energy'), true);
+  assert.equal(raw.rarities.find(rarity => rarity.label === 'Double rare').tier, 'premium');
+  assert.equal(index.rarityTiers.some(tier => tier.code === 'premium'), true);
+  assert.equal((await actor(bob, "select public.catalog_index('lorcana','fr') data"))[0].data.sets.length, 0);
+  await assert.rejects(actor(bob, "select public.catalog_index('nope')"), /Unknown game/);
+  await assert.rejects(actor(bob, "select public.catalog_index('pokemon','xx')"), /Unknown language/);
+  await assert.rejects(actor(null, "select public.catalog_index('pokemon')", [], 'anon'), {code: '42501'});
+
+  const byIds = (await actor(bob, "select public.catalog_cards_by_external_ids('pokemon','en',$1) data", [['qa99-003', 'nope', 'qa99-001', 'qa99-003']]))[0].data.map(pokemonCardFromCatalog);
+  assert.deepEqual(byIds.map(card => card.id), ['qa99-003', 'qa99-001']);
+  const [energy, testmon] = byIds;
+  assert.deepEqual([testmon.dexIds, testmon.category, testmon.rarity, testmon.rarityTier, testmon.variants, testmon.setId, testmon.localId, testmon.illustrator],
+   [[1020], 'Pokemon', 'Double rare', 'premium', {holo: true}, 'qa99', '001', 'A. Artist']);
+  assert.deepEqual([energy.category, energy.dexIds, energy.rarity], ['Energy', [], 'Common']);
+  assert.equal(testmon.image, 'https://assets.tcgdex.net/en/sv/qa99/001/low.webp');
+  assert.deepEqual((await actor(bob, "select public.catalog_cards_by_external_ids('pokemon','fr',$1) data", [['qa99-001']]))[0].data, []);
+  await assert.rejects(actor(null, "select public.catalog_cards_by_external_ids('pokemon','en',$1)", [['qa99-001']], 'anon'), {code: '42501'});
+
+  const search = async query => {
+   const {args, empty} = pokemonSearchArguments(query, index);
+   if (empty) return {total: 0, cards: []};
+   const keys = Object.keys(args), result = (await actor(bob, `select public.catalog_search(${keys.map((key, i) => `${key} := $${i + 1}`).join(', ')}) data`, keys.map(key => args[key])))[0].data;
+   return {total: result.total, cards: result.cards.map(pokemonCardFromCatalog)};
+  };
+  const idsOf = async query => (await search({p_set_ids: ['qa99'], p_pokemon: '', p_number: '', ...query})).cards.map(card => card.id).sort();
+  assert.deepEqual(await idsOf({}), ['qa99-001', 'qa99-002', 'qa99-003']);
+  assert.deepEqual(await idsOf({p_pokemon: '1020'}), ['qa99-001']);
+  assert.deepEqual(await idsOf({p_pokemon: 'testmon', p_number: '1'}), ['qa99-001']);
+  assert.deepEqual(await idsOf({rarityTiers: ['premium']}), ['qa99-001']);
+  assert.deepEqual(await idsOf({rarityTiers: ['common']}), ['qa99-002', 'qa99-003']);
+  assert.deepEqual(await idsOf({cardKind: 'trainer'}), ['qa99-002']);
+  assert.deepEqual(await idsOf({cardKind: 'energy', rarityTiers: ['common']}), ['qa99-003']);
+  assert.deepEqual(await idsOf({cardKind: 'pokemon', rarityTiers: ['common']}), []);
+  assert.deepEqual(await idsOf({p_set_ids: ['nope']}), []);
+  assert.equal((await search({p_set_ids: ['qa99'], p_pokemon: '', p_number: ''})).total, 3);
  });
 }
 

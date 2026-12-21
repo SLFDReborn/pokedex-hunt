@@ -1,19 +1,19 @@
-import {setupLorcana} from './lorcana.js?v=0.12.1';
-import {imageDisplayUrl} from './image-policy.js?v=0.12.1';
-import {refreshSavedCards,mergeCatalogueMetadata} from './catalogue-cache.js?v=0.12.1';
-import {exactIdentity,exactKey,decodeCollectionBackup,mergeCollection} from './collection.js?v=0.12.1';
-import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.12.1';
-import {demo} from './demo.js?v=0.12.1';
-import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.12.1';
-import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue,clearSavedImages} from './images.js?v=0.12.1';
-import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.12.1';
-import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.12.1';
-import {sharedCatalogueIndex,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex} from './shared-catalogue.js?v=0.12.1';
-import {setupCatalogDatabaseAdmin} from './catalog-admin.js?v=0.12.1';
-import {setupSocialFinds} from './social-finds.js?v=0.12.1';
-import {setupDexImport} from './dextcg-import.js?v=0.12.1';
-import {createSharingLoader} from './list-sharing.js?v=0.12.1';
-import {setupTestAccounts} from './test-accounts.js?v=0.12.1';
+import {setupLorcana} from './lorcana.js?v=0.13.3';
+import {imageDisplayUrl} from './image-policy.js?v=0.13.3';
+import {refreshSavedCards,mergeCatalogueMetadata} from './catalogue-cache.js?v=0.13.3';
+import {exactIdentity,exactKey,decodeCollectionBackup,mergeCollection} from './collection.js?v=0.13.3';
+import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.13.3';
+import {demo} from './demo.js?v=0.13.3';
+import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.13.3';
+import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue,clearSavedImages} from './images.js?v=0.13.3';
+import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.13.3';
+import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.13.3';
+import {sharedCatalogueIndex,sharedCardsByIds,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex} from './shared-catalogue.js?v=0.13.3';
+import {setupCatalogDatabaseAdmin} from './catalog-admin.js?v=0.13.3';
+import {setupSocialFinds} from './social-finds.js?v=0.13.3';
+import {setupDexImport} from './dextcg-import.js?v=0.13.3';
+import {createSharingLoader} from './list-sharing.js?v=0.13.3';
+import {setupTestAccounts} from './test-accounts.js?v=0.13.3';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const trustedUrl=s=>{try{const u=new URL(s);return u.protocol==='https:'?u.href:'./icon.svg'}catch{return './icon.svg'}};
@@ -440,7 +440,7 @@ async function refreshSavedMetadata(index){
  const account=syncState.user?.id;
  const current=()=>account&&syncState.user?.id===account&&navigator.onLine;
  const job=(async()=>{
-  const cards=await refreshSavedCards(db.cards,ids=>authenticatedRpc('catalogue_cards_by_ids',{p_card_ids:ids}),current);
+  const cards=await refreshSavedCards(db.cards,sharedCardsByIds,current);
   if(!cards||!current())return;
   db=mergeCatalogueMetadata(db,index,cards);sharedHuntKey='';await storeDb(db);render();
  })();
@@ -455,7 +455,13 @@ async function prepareSearchIndex(){
  const index=await searchIndex();
  await refreshSavedMetadata(index);
  db={...db,mode:configured?'shared':db.mode==='sample'?'targeted':db.mode,cards:db.mode==='sample'?[]:db.cards,species:{...db.species,...index.species},sets:db.mode==='sample'?index.sets:[...new Map([...db.sets,...index.sets].map(set=>[set.id,set])).values()],catalogueRevision:index.revision??db.catalogueRevision};
- await storeDb(db);$('catalogSetOptions').innerHTML=index.sets.map(set=>`<option value="${esc(set.code)}">${esc(set.name)}</option>`).join('');return index;
+ await storeDb(db);$('catalogSetOptions').innerHTML=index.sets.map(set=>`<option value="${esc(set.code)}">${esc(set.name)}</option>`).join('');fillSharedFilters(index);return index;
+}
+// Rarity groups and card types exist only in the shared catalogue, so the filters stay hidden without it.
+function fillSharedFilters(index){
+ const shown=configured&&Array.isArray(index.rarityTiers);$('exactSharedFilters').hidden=!shown;if(!shown)return;
+ const fill=(id,any,rows)=>{const select=$(id),chosen=select.value;select.replaceChildren(new Option(any,''),...rows.map(row=>new Option(row.label,row.code)));if(rows.some(row=>row.code===chosen))select.value=chosen};
+ fill('exactRaritySearch','Any rarity',index.rarityTiers);fill('exactKindSearch','Any card type',index.cardKinds);
 }
 function renderPokemonSearch(){
  const query=fold($('pokemonSearch').value),numeric=/^#?\d+$/.test($('pokemonSearch').value.trim()),dex=Number($('pokemonSearch').value.trim().replace(/^#/,''));
@@ -490,8 +496,8 @@ document.querySelectorAll('[data-close-dialog]').forEach(button=>button.onclick=
 $('cardSearchDialog').addEventListener('close',()=>{searchGeneration++;searchBusy=false;$('runCatalogSearch').disabled=false});
 $('catalogSearchForm').onsubmit=async event=>{
  event.preventDefault();if(searchBusy)return;
- const query={pokemon:$('exactCardSearch').value.trim(),set:$('exactSetSearch').value.trim(),number:$('exactNumberSearch').value.trim()};
- if(!query.pokemon&&!query.set&&!query.number){$('exactSearchStatus').textContent='Enter a Pokémon, set or card number first.';return}
+ const query={pokemon:$('exactCardSearch').value.trim(),set:$('exactSetSearch').value.trim(),number:$('exactNumberSearch').value.trim(),rarity:configured?$('exactRaritySearch').value:'',kind:configured?$('exactKindSearch').value:''};
+ if(!query.pokemon&&!query.set&&!query.number&&!query.rarity&&!query.kind){$('exactSearchStatus').textContent='Enter a Pokémon, set, card number, rarity or card type first.';return}
  const generation=++searchGeneration;searchBusy=true;searchBriefs=[];searchCards=[];searchOffset=0;renderCardSearch();$('runCatalogSearch').disabled=true;$('exactSearchStatus').textContent='Searching the English card catalogue…';
  try{if(!navigator.onLine)throw Error('Online card search needs an internet connection. Your saved wants remain available offline.');const index=await prepareSearchIndex();const briefs=await searchCardBriefs(query,index);if(generation!==searchGeneration)return;searchBriefs=briefs;await loadSearchPage(generation)}
  catch(error){if(generation===searchGeneration)$('exactSearchStatus').textContent='Search could not finish. '+error.message}

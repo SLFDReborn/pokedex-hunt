@@ -111,6 +111,9 @@ main{padding-top:18px}
 .card-search-layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:24px}
 .search-fields{display:flex;flex-direction:column;gap:8px;align-self:start;position:sticky;top:0}
 .search-fields label:not(:first-child){margin-top:8px}
+.search-filters{display:flex;flex-direction:column;gap:8px}
+.search-filters label{margin-top:8px}
+.search-filters[hidden]{display:none}
 .search-fields .primary{margin-top:10px}
 .search-results{min-width:0}
 .search-results .cardgrid{grid-template-columns:repeat(auto-fill,minmax(165px,1fr))}

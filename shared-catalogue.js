@@ -1,13 +1,25 @@
-import {catalogueRpc} from './supabase-sync.js?v=0.12.1';
-import {get,pool,speciesNames} from './database.js?v=0.12.1';
-import {isPocketSet,normalizeCard,setCode} from './model.js?v=0.12.1';
-import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.12.1';
-import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.12.1';
+import {catalogueRpc} from './supabase-sync.js?v=0.13.3';
+import {get,pool,speciesNames} from './database.js?v=0.13.3';
+import {isPocketSet,normalizeCard,setCode} from './model.js?v=0.13.3';
+import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.13.3';
+import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.13.3';
+import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.13.3';
 
-const indexCache=createCatalogueIndexCache(()=>catalogueRpc('catalogue_info').catch(error=>{throw Error('Shared catalogue unavailable. Check that migrations are installed. '+error.message)}));
+const indexCache=createCatalogueIndexCache(()=>catalogueRpc('catalog_index',{p_game:POKEMON_GAME,p_language:CATALOG_LANGUAGE}).then(pokemonIndexFromCatalog).catch(error=>{throw Error('Shared catalogue unavailable. Check that migrations through 023 are installed. '+error.message)}));
 export const clearCatalogueIndex=()=>indexCache.clear();
 export const sharedCatalogueIndex=(force=false)=>indexCache.get(force);
-export const searchSharedCards=(query,offset=0,limit=24)=>catalogueRpc('catalogue_search',{...query,p_offset:offset,p_limit:limit});
+export async function searchSharedCards(query,offset=0,limit=24){
+ const {args,empty}=pokemonSearchArguments(query,await sharedCatalogueIndex(),offset,limit);
+ if(empty)return {total:0,cards:[]};
+ const result=await catalogueRpc('catalog_search',args);
+ return {total:result.total,cards:result.cards.map(pokemonCardFromCatalog)};
+}
+// Reloads cards saved on this device by their TCGdex IDs (at most 500 per call).
+export async function sharedCardsByIds(ids){
+ const wanted=[...new Set(ids)];if(!wanted.length)return [];
+ const cards=await catalogueRpc('catalog_cards_by_external_ids',{p_game:POKEMON_GAME,p_language:CATALOG_LANGUAGE,p_external_ids:wanted});
+ return cards.map(pokemonCardFromCatalog);
+}
 
 export async function huntSharedCards(listIds,setIds,report=()=>{},current=()=>true){
  const cards=[];let after='';
@@ -71,10 +83,9 @@ export async function importCatalogueSets(sets,report,stopped=()=>false){
    const asset=value=>value?value.replace(/(?:\.png)?$/i,'.png'):null;
    const set={id:raw.id,name:raw.name,code:setCode(raw),language:'en',date:raw.releaseDate||null,serieId:raw.serie?.id||null,serieName:raw.serie?.name||null,official:raw.cardCount?.official||null,total:raw.cardCount?.total||ids.length,symbol:asset(raw.symbol),logo:asset(raw.logo)};
    report(`${raw.name}: publishing ${cards.length} cards…`);
+   // Both catalogues receive every set: the legacy one still feeds Hunt until the lists move over, the multi-game one feeds search.
    await catalogueRpc('catalogue_import_set',{p_set:set,p_cards:cards,p_expected_ids:ids});
-   // The multi-game catalogue also receives the richer record (types, stage, rule box…). The legacy publish above stays authoritative and is never rolled back by this.
-   try{await catalogueRpc('catalog_import_set',{p_game:POKEMON_GAME,p_provider:POKEMON_PROVIDER,p_language:'en',p_set:pokemonCatalogSet(raw,setCode(raw),ids),p_cards:raws.map(card=>pokemonCatalogRecord(card,names)),p_expected_ids:ids})}
-   catch(error){warnings.push(`${raw.name}: saved, but the multi-game catalogue copy failed (${error.message}). Import it again after applying migration 012.`)}
+   await catalogueRpc('catalog_import_set',{p_game:POKEMON_GAME,p_provider:POKEMON_PROVIDER,p_language:CATALOG_LANGUAGE,p_set:pokemonCatalogSet(raw,setCode(raw),ids),p_cards:raws.map(card=>pokemonCatalogRecord(card,names)),p_expected_ids:ids});
    completed++;clearCatalogueIndex();
   }catch(error){failures.push({id:brief.id,name:brief.name,message:error.message});report(`${brief.name} failed: ${error.message}`)}
  }
@@ -84,7 +95,7 @@ export async function importCatalogueSets(sets,report,stopped=()=>false){
 export function setupCatalogueAdmin({onImported=()=>{}}={}){
  const $=id=>document.getElementById(id);let userId=null,epoch=0,sets=[],running=false,stop=false;
  const status=message=>{$('catalogueAdminStatus').textContent=message};
- const buttons=()=>{$('checkCatalogueSets').disabled=running;for(const id of ['importMissingSets','importCatalogueSet','catalogueSet'])$(id).disabled=running||!sets.length;$('stopCatalogueImport').hidden=!running};
+ const buttons=()=>{$('checkCatalogueSets').disabled=running;for(const id of ['importMissingSets','importCatalogueSet','refreshAllSets','catalogueSet'])$(id).disabled=running||!sets.length;$('stopCatalogueImport').hidden=!running};
  buttons();
  async function check(){
   sets=await availableCatalogueSets();const missing=sets.filter(set=>!set.previous);
@@ -107,6 +118,7 @@ export function setupCatalogueAdmin({onImported=()=>{}}={}){
  $('checkCatalogueSets').onclick=()=>check().catch(error=>status(error.message));
  $('importMissingSets').onclick=()=>run(sets.filter(set=>!set.previous));
  $('importCatalogueSet').onclick=()=>run(sets.filter(set=>set.id===$('catalogueSet').value));
+ $('refreshAllSets').onclick=()=>run(sets.filter(set=>set.previous));
  $('stopCatalogueImport').onclick=()=>{stop=true;status('Stopping after requests in progress finish. The current unpublished set will be retried next time.')};
  return async user=>{
   const id=user?.id||null;if(id===userId)return;userId=id;const token=++epoch;stop=true;sets=[];clearCatalogueIndex();$('catalogueAdminPanel').hidden=true;
