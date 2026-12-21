@@ -34,6 +34,17 @@ Configured apps save to the selected shared list through migration 011. Writes a
 
 Unconfigured local-only apps save to this browser using Web Locks and revision checks. Export full backups regularly. Local inventory is not automatically transferred when configuring Supabase; explicitly export and import the JSON backup into the intended shared list.
 
+## Updating the card database (administrators)
+
+After migration 012, catalogue administrators see **Card database administration** in Profile. To publish a new Lorcana set (or refresh existing ones):
+
+1. Download the English `allCards.json` from [LorcanaJSON](https://lorcanajson.org/) (the file is not fetched by the app).
+2. Choose it in the panel. The file is checked locally, then each set is compared with the database as *not in the database*, *database has N* (changed) or *in the database*.
+3. Choose **Publish new or changed sets** (or **Publish all sets** to refresh text and images). Each set is one atomic save and is safe to publish again; an interruption leaves finished sets saved.
+4. Give any **new rarity name** a tier (common, uncommon, rare, premium, secret, promo). Tiers drive future filters such as bulk or standard cards; imports never fail on an unknown rarity.
+
+Publishing never deletes: printings missing from a file are marked retired, so owned copies and wants keep their identity. Old text IDs such as `lorcana:lorcanajson:en:1` remain resolvable. The Lorcana screens still read the bundled catalogue until the client is switched to the database in a later release, so a new set appears in the database first. See the [data model](DATA_MODEL.md).
+
 ## Rollout and validation
 
 1. Apply [migration 011](../supabase/migrations/202612210011_lorcana_inventory.sql) after migrations 001–010. It adds private inventory and receipts plus two authenticated RPCs; it does not modify existing Pokémon wants or provision accounts.

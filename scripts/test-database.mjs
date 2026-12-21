@@ -3,6 +3,13 @@
 // users/roles and auth.uid(); this does not test OAuth or the PostgREST gateway.
 import {testAccounts} from './test-accounts-database.mjs';
 import {testLorcana} from './test-lorcana-database.mjs';
+import {testCatalog} from './test-catalog-database.mjs';
+import {testAccountsSchema} from './test-accounts-schema-database.mjs';
+import {testWishlistMirror} from './test-wishlist-database.mjs';
+import {testCollectionApi} from './test-collection-database.mjs';
+import {testWishlistLists} from './test-wishlist-lists-database.mjs';
+import {testWishlistWants} from './test-wishlist-wants-database.mjs';
+import {testWishlistFinds} from './test-wishlist-finds-database.mjs';
 import EmbeddedPostgres from 'embedded-postgres';
 import {Client} from 'pg';
 import assert from 'node:assert/strict';
@@ -24,6 +31,7 @@ const makeClient = () => new Client({host: '127.0.0.1', port, user: 'postgres', 
 const logs = [], cluster = new EmbeddedPostgres({databaseDir: join(directory, 'data'), port,
   user: 'postgres', password, persistent: true, createPostgresUser: false,
   postgresFlags: ['-h', '127.0.0.1', '-c', 'max_connections=30'],
+  initdbFlags: ['--encoding=UTF8', '--locale=C'],
   onLog: message => logs.push(String(message)), onError: message => logs.push(String(message))});
 let admin, passed = 0;
 const alice = randomUUID(), bob = randomUUID(), claire = randomUUID(), outsider = randomUUID();
@@ -182,7 +190,14 @@ try {
     const retained = (await admin.query("select data from public.catalogue_cards where id='audit-1'")).rows[0].data;
     assert.equal(retained.sourceListed, false);
   });
+  await testCatalog({admin,actor,check,alice,bob});
+  await testAccountsSchema({admin,actor,check,alice,bob,outsider});
   await testLorcana({admin,actor,check,alice,bob,claire,outsider,listId});
+  await testWishlistMirror({admin,actor,check,alice,bob,listId});
+  await testCollectionApi({admin,actor,check,alice,bob,claire});
+  await testWishlistLists({admin,actor,check,alice,bob,claire,outsider});
+  await testWishlistWants({admin,actor,check,alice,bob,outsider});
+  await testWishlistFinds({admin,actor,check,alice,bob,claire,outsider});
   await testAccounts({admin,actor,check,alice,bob,outsider,listId});
   console.log(`${passed} PostgreSQL integration checks passed. Temporary data: ${directory}`);
 } finally {

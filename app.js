@@ -9,6 +9,7 @@ import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImag
 import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.12.1';
 import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.12.1';
 import {sharedCatalogueIndex,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex} from './shared-catalogue.js?v=0.12.1';
+import {setupCatalogDatabaseAdmin} from './catalog-admin.js?v=0.12.1';
 import {setupSocialFinds} from './social-finds.js?v=0.12.1';
 import {setupDexImport} from './dextcg-import.js?v=0.12.1';
 import {createSharingLoader} from './list-sharing.js?v=0.12.1';
@@ -377,6 +378,7 @@ $('importFile').onchange=async e=>{try{const file=e.target.files[0];if(!file)ret
 let searchContext=null,searchGeneration=0,searchBriefs=[],searchCards=[],searchOffset=0,searchBusy=false,indexLoading=false,huntLoading=false;
 let sharedHuntKey='',sharedHuntTimer,sharedHuntGeneration=0,sharedHuntPending=false;
 let sharedHuntLoadedKey='',sharedHuntIds=new Set();
+const refreshCatalogDatabaseAdmin=setupCatalogDatabaseAdmin();
 const refreshCatalogueAdmin=setupCatalogueAdmin({onImported:async()=>{
  clearCatalogueIndex();sharedHuntKey='';await prepareSearchIndex();render();
 }});
@@ -619,7 +621,7 @@ async function initializeSync(){
  if(!isSupabaseConfigured()){renderSync();return}if(sync||syncStarting)return;syncStarting=true;
  try{
   await serviceWorkerReady;
-  sync=await createSyncEngine({storage:localStorage,getLocalWants:()=>wants,writeLocalWants:(next,quantities)=>save(next,{queue:false,quantities:quantities||wantQuantities}),getLocalQuantities:()=>wantQuantities,getLocalExactWants:()=>exactWants,writeLocalExactWants:saveExact,onContextChange:switchWantsContext,onOverview:overview=>{shoppingOverview=overview;renderCards()},onState:state=>{if(syncState.user?.id!==state.user?.id)clearAccountUi();syncState=state;socialFinds.setUser(state.user);testAccounts.setUser(state.user);renderSync();renderCards();refreshCatalogueAdmin(state.user);refreshSharing()},onFirstConnect:()=>renderSync(),online:()=>navigator.onLine});
+  sync=await createSyncEngine({storage:localStorage,getLocalWants:()=>wants,writeLocalWants:(next,quantities)=>save(next,{queue:false,quantities:quantities||wantQuantities}),getLocalQuantities:()=>wantQuantities,getLocalExactWants:()=>exactWants,writeLocalExactWants:saveExact,onContextChange:switchWantsContext,onOverview:overview=>{shoppingOverview=overview;renderCards()},onState:state=>{if(syncState.user?.id!==state.user?.id)clearAccountUi();syncState=state;socialFinds.setUser(state.user);testAccounts.setUser(state.user);renderSync();renderCards();refreshCatalogueAdmin(state.user);refreshCatalogDatabaseAdmin(state.user);refreshSharing()},onFirstConnect:()=>renderSync(),online:()=>navigator.onLine});
   await sync.start();renderSync();
  }catch(error){sync=null;syncState={mode:'error',message:`Private sync could not start. ${error.message}`};renderSync()}finally{syncStarting=false}
 }

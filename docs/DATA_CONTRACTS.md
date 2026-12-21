@@ -2,6 +2,8 @@
 
 These decisions guide roadmap steps 2–4. Release 0.10.0 established reusable modules and metadata fields. Release 0.11.0 implements the restricted test identity. Release 0.12.0 adds separate English Lorcana inventory; additional Pokémon providers and multilingual catalogue support remain planned.
 
+> The database layout proposed in [DATA_MODEL.md](DATA_MODEL.md) (shared multi-game catalogue, collection, wishlist and accounts schemas) supersedes the Pokémon/Lorcana table separation described below once implemented.
+
 ## Lorcana inventory
 
 Lorcana uses `lorcana:lorcanajson:en:<external ID>` identities in a separate catalogue and inventory. No Lorcana IDs are inserted into Pokémon catalogue, wants or social-find tables. Set codes are scoped to this provider/language catalogue. Dreamborn coordinates are a separate mapping and are not internal identities. Unverified promos remain in inventory and full backups but are reported as skipped in CSV exchange.

@@ -1,0 +1,522 @@
+# Target data model (proposal)
+
+Status: **phases 1, 2 and 3 and the catalogue read API are implemented locally** (migrations `202612210012` to `202612210020`; see [section 12](#12-implementation-status)). Phases 5–7 (RPC facade, cut-over, cleanup) remain a proposal. This replaces the Pokémon-only `public.catalogue_*` / `species_wants` / `exact_card_wants` tables and the Lorcana JSON inventory with one model for every trading card game (TCG).
+
+## 1. Principles
+
+1. **Four domains, four Postgres schemas:** `catalog`, `collection`, `wishlist`, `accounts`.
+2. **Game- and language-neutral.** A game is data (`catalog.game`), not a table prefix. Pokémon and Lorcana use the same tables.
+3. **The atom of identity is a language-specific printing** (`catalog.card`). A reprint, a promo and a Japanese print are different cards. Cross-language linking is optional and only added when verified.
+4. **Internal UUIDs everywhere.** Provider IDs are attributes, never keys. Old IDs stay resolvable through `catalog.card_alias`.
+5. **Nothing is deleted from the catalogue.** Upstream removals set `source_listed = false`, so wants, finds and owned copies never dangle.
+6. **No copied card data.** Wants, finds and collection rows reference `catalog.card` instead of storing name/set/number.
+7. **The database is the only catalogue source.** No bundled Pokémon or Lorcana data files. Clients cache by dataset revision.
+8. **Domain schemas are not exposed to the client API.** `public` keeps only RPC functions (today's pattern). Domain tables use RLS (enabled and forced) and no direct grants, except read-only `catalog` access for authenticated users.
+
+## 2. Overview
+
+```text
+accounts   profile · app_role · test_pair · test_sample_list
+catalog    game · provider · language · series · card_set · card · card_finish · finish
+           rarity · rarity_alias · subject · subject_label · card_subject
+           trait_type · trait · trait_label · card_trait · card_external_ref · card_alias
+           card_family · import_run · dataset_revision
+collection collection · member · invite · item · operation
+wishlist   list · member · invite · want · find · operation
+```
+
+Relationships:
+
+```text
+catalog.card ─ set ─ series            card ─< card_finish >─ finish
+catalog.card >─< subject  (card_subject)       card >─< trait (card_trait)
+collection.item  → card_finish (card, finish)  quantity
+wishlist.want    → card | subject | trait | card_set      mode need|upgrade|collect
+wishlist.list    → collection (optional "compare against")
+```
+
+## 3. `catalog`: every card that exists
+
+### 3.1 Lookups
+
+```sql
+create schema catalog;
+
+create table catalog.game      (id text primary key, name text not null);                -- 'pokemon', 'lorcana'
+create table catalog.provider  (id text primary key, game_id text not null references catalog.game, name text not null,
+                                attribution text not null);                              -- 'tcgdex', 'lorcanajson'
+create table catalog.language  (code text primary key check (code ~ '^[a-z]{2}(-[A-Za-z]{2,4})?$'), name text not null);
+
+-- Finishes are per game. "Any finish" is NOT a row; wants use finish_id = null.
+create table catalog.finish (
+  id smallint generated always as identity primary key,
+  game_id text not null references catalog.game,
+  code text not null,                    -- pokemon: normal, reverse, holo, first_edition, w_promo; lorcana: normal, foil
+  label text not null,
+  unique (game_id, code));
+
+create table catalog.rarity (
+  id smallint generated always as identity primary key,
+  game_id text not null references catalog.game,
+  code text not null,                    -- 'common', 'double_rare', 'enchanted'
+  rank smallint not null,                -- ordering inside the game
+  tier text not null check (tier in ('common','uncommon','rare','premium','secret','promo','unknown')),
+  reviewed boolean not null default true,   -- false for values created by an import until an administrator confirms the tier
+  label text not null,
+  unique (game_id, code));
+-- Maps the provider's raw string (any language) to a rarity. Unmapped values are created as unreviewed 'unknown' rarities.
+create table catalog.rarity_alias (
+  provider_id text not null references catalog.provider, raw_value text not null,
+  rarity_id smallint not null references catalog.rarity, primary key (provider_id, raw_value));
+```
+
+`tier` replaces the hard-coded `bulk` / `standard` rarity lists currently in `model.js` and `app.js`.
+
+### 3.2 Sets and cards
+
+```sql
+create table catalog.series (
+  id uuid primary key default gen_random_uuid(),
+  game_id text not null references catalog.game, provider_id text not null references catalog.provider,
+  external_id text not null, name text not null,
+  unique (provider_id, external_id));
+
+-- Language-specific set edition. A Japanese set and an English set are separate rows.
+create table catalog.card_set (
+  id uuid primary key default gen_random_uuid(),
+  game_id text not null references catalog.game,
+  provider_id text not null references catalog.provider,
+  language text not null references catalog.language,
+  external_id text not null,             -- tcgdex 'sv03.5' / lorcanajson set code '1'
+  series_id uuid references catalog.series,
+  code text not null, name text not null,
+  release_date date, printed_total integer, source_total integer not null check (source_total >= 0),
+  source_listed boolean not null default true,
+  attributes jsonb not null default '{}',
+  imported_at timestamptz not null default now(),
+  unique (provider_id, language, external_id),
+  unique (id, language));
+
+create table catalog.card_family (id uuid primary key default gen_random_uuid());   -- same card across languages; filled only when verified
+
+create table catalog.card (
+  id uuid primary key default gen_random_uuid(),
+  game_id text not null references catalog.game,
+  provider_id text not null references catalog.provider,
+  language text not null references catalog.language,
+  set_id uuid not null,
+  external_id text not null,             -- 'base1-4' / '1'
+  collector_number text not null,
+  name text not null,
+  search_text text not null,             -- Unicode-normalized, folded; see 3.6
+  rarity_id smallint references catalog.rarity,
+  illustrator text,
+  image_url text check (image_url is null or image_url ~ '^https://'),
+  image_revision text,
+  family_id uuid references catalog.card_family,
+  source_listed boolean not null default true,
+  attributes jsonb not null default '{}',   -- display-only: lorcana cost/lore/strength/willpower/inkwell/version, pokemon hp/retreat…
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  foreign key (set_id, language) references catalog.card_set (id, language),
+  unique (provider_id, language, external_id),
+  unique (id, game_id));
+create index card_set_number on catalog.card (set_id, collector_number);
+create index card_search on catalog.card using gin (search_text gin_trgm_ops);   -- added with the search RPCs (needs pg_trgm); not in migration 012
+create index card_by_family on catalog.card (family_id) where family_id is not null;
+
+-- Which finishes exist for a printing. Never deleted: listed = false when upstream drops it.
+create table catalog.card_finish (
+  card_id uuid not null references catalog.card, finish_id smallint not null references catalog.finish,
+  listed boolean not null default true, primary key (card_id, finish_id));
+```
+
+### 3.3 Subjects (what you collect)
+
+Pokémon species and Lorcana characters share one mechanism.
+
+```sql
+create table catalog.subject (
+  id uuid primary key default gen_random_uuid(),
+  game_id text not null references catalog.game,
+  kind text not null check (kind in ('species','character')),
+  code text not null,                    -- species: dex number as text; character: normalized English base name
+  sort_key integer,                      -- dex number
+  name text not null,                    -- canonical English
+  unique (game_id, kind, code));
+create table catalog.subject_label (
+  subject_id uuid not null references catalog.subject, language text not null references catalog.language,
+  name text not null, primary key (subject_id, language));
+create table catalog.card_subject (
+  card_id uuid not null references catalog.card, subject_id uuid not null references catalog.subject,
+  primary key (card_id, subject_id));
+create index card_subject_by_subject on catalog.card_subject (subject_id, card_id);
+```
+
+- The hard-coded `dex between 1 and 1025` limit disappears.
+- A Lorcana character is the English `name` ("Mickey Mouse") of a Character card. The upstream data holds 714 characters across 2,710 character cards, with `version` ("True Friend") kept in `card.attributes`.
+- A non-English Lorcana character is attached through `card_family` or an explicit reviewed mapping, never by name matching.
+
+### 3.4 Traits (classification you filter and hunt by)
+
+```sql
+create table catalog.trait_type (
+  id smallint generated always as identity primary key,
+  game_id text not null references catalog.game, code text not null, label text not null,
+  unique (game_id, code));
+create table catalog.trait (
+  id integer generated always as identity primary key,
+  trait_type_id smallint not null references catalog.trait_type, code text not null, label text not null,
+  unique (trait_type_id, code));
+create table catalog.trait_label (
+  trait_id integer not null references catalog.trait, language text not null references catalog.language,
+  label text not null, primary key (trait_id, language));
+create table catalog.card_trait (
+  card_id uuid not null references catalog.card, trait_id integer not null references catalog.trait,
+  primary key (card_id, trait_id));
+create index card_trait_by_trait on catalog.card_trait (trait_id, card_id);
+```
+
+Seeded trait types and where the values come from:
+
+| Game | Trait type | Values | Source field |
+|---|---|---|---|
+| Pokémon | `card_kind` | pokemon, trainer, energy | TCGdex `category` |
+| Pokémon | `pokemon_type` | Fire, Water, … (multi) | TCGdex `types` (also on Energy cards) |
+| Pokémon | `stage` | basic, stage1, stage2, … | TCGdex `stage` |
+| Pokémon | `rule_box` | ex, V, VMAX, VSTAR, GX, … | TCGdex `suffix` |
+| Pokémon | `trainer_kind` | item, supporter, stadium, tool | TCGdex `trainerType` (to verify) |
+| Pokémon | `energy_class` | basic, special | TCGdex `energyType` |
+| Lorcana | `card_kind` | character, action, item, location | LorcanaJSON `type` |
+| Lorcana | `subtype` | song, hero, princess, storyborn, … | `subtypes` (Song is a subtype of Action) |
+| Lorcana | `ink` | amber, amethyst, emerald, ruby, sapphire, steel (multi) | `color`, split on `-`; 188 cards are dual-ink |
+| Lorcana | `franchise` | "The Little Mermaid", … (64) | `story` |
+
+Numeric stats (cost, lore, strength, willpower, hp) stay in `card.attributes`. A numeric filter can get a column later.
+
+**Plain basic card** (for example, your Pokédex binder: no ex, V or full art) = no `rule_box` trait **and** `rarity.tier` in (common, uncommon, rare). Verify against real data: Illustration Rare and similar art rarities must map to `premium` in the rarity seed. A separate `art_style` trait is added only if rarity proves insufficient.
+
+### 3.5 References, aliases, imports
+
+```sql
+-- External coordinates: Dreamborn set/number, DexTCG id, Cardmarket id, … (replaces the JSON 'dreamborn' field)
+create table catalog.card_external_ref (
+  card_id uuid not null references catalog.card, system text not null, ref text not null,
+  primary key (system, ref));                        -- dreamborn: '1/1' (set number / card number)
+create index card_external_ref_card on catalog.card_external_ref (card_id);
+
+-- Old TCGdex text IDs and old 'lorcana:lorcanajson:en:N' IDs, kept for offline queues, backups, receipts.
+create table catalog.card_alias (alias text primary key, card_id uuid not null references catalog.card);
+
+create table catalog.import_run (
+  id bigint generated always as identity primary key,
+  game_id text not null references catalog.game, provider_id text not null references catalog.provider,
+  language text references catalog.language, scope text not null,       -- 'set:sv03.5' / 'all'
+  status text not null check (status in ('running','succeeded','failed')),
+  sets_added int not null default 0, cards_added int not null default 0, cards_updated int not null default 0,
+  cards_retired int not null default 0, warnings jsonb not null default '[]',
+  requested_by uuid references auth.users on delete set null,
+  started_at timestamptz not null default now(), finished_at timestamptz);
+
+-- Clients cache the catalogue per (game, language) and refresh when this changes.
+create table catalog.dataset_revision (
+  game_id text not null references catalog.game, language text not null references catalog.language,
+  revision bigint not null default 0, updated_at timestamptz not null default now(),
+  primary key (game_id, language));
+```
+
+### 3.6 Search
+
+- `search_text` is `NFKC` normalized, lowercased and accent-folded at import time. It is **not** stripped to `[a-z0-9]` as the current `catalogue_fold` does, because Japanese and Chinese names must stay searchable.
+- Search uses `pg_trgm`. The existing exact-number matching (leading zeros, `001/165`) moves into the search RPC unchanged.
+- Subject search goes through `subject_label` for the active language.
+
+### 3.7 Admin: updating the catalogue
+
+- **Role:** `accounts.app_role` with role `catalog_admin` replaces `private.catalogue_admins`.
+- **RPC:** `catalog_import_set(game, provider, language, set, cards, expected_ids)` generalizes today's `catalogue_import_set`. It is one transaction per set with an advisory lock, a manifest-count check, and an upsert that never deletes. Cards missing from upstream get `source_listed = false`. An unknown rarity name is created as an unreviewed `unknown` rarity (and reported in `import_run.warnings`) so an import never fails on new vocabulary; open trait vocabularies (subtype, franchise…) are created on first sight. Unknown games, languages, finishes, trait **types**, subject kinds and conflicting aliases/references reject the whole set. It bumps `dataset_revision` and writes an `import_run` row.
+- **UI:** the existing admin import screen gains a game and language picker.
+  - **Pokémon:** TCGdex is fetched per set, as today.
+  - **Lorcana:** the admin selects a LorcanaJSON `allCards.json`, or the app fetches it if reachable. The client normalizes it and posts one set at a time, because the raw 9.6 MB file is too large for one request.
+  - **Release of a new set:** one import run, with no deploy.
+- A later Edge Function can fetch and normalize server-side. It is not needed for v1.
+
+## 4. `collection`: what we own (all games)
+
+```sql
+create schema collection;
+
+create table collection.collection (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(name) between 1 and 80),
+  owner_id uuid not null references auth.users,
+  revision bigint not null default 0,      -- bumped by bulk imports
+  created_at timestamptz not null default now());
+
+create table collection.member (
+  collection_id uuid not null references collection.collection on delete cascade,
+  user_id uuid not null references auth.users on delete cascade,
+  permission text not null check (permission in ('owner','editor','viewer')),
+  created_at timestamptz not null default now(), primary key (collection_id, user_id));
+
+create table collection.invite (
+  id uuid primary key default gen_random_uuid(),
+  collection_id uuid not null references collection.collection on delete cascade,
+  email text not null check (char_length(email) between 3 and 254 and email = lower(email)),
+  permission text not null default 'editor' check (permission in ('editor','viewer')),
+  invited_by uuid not null references auth.users on delete cascade,
+  created_at timestamptz not null default now(), expires_at timestamptz not null default now() + interval '30 days',
+  accepted_at timestamptz, accepted_by uuid references auth.users on delete set null);
+
+create table collection.item (
+  collection_id uuid not null references collection.collection on delete cascade,
+  card_id uuid not null, finish_id smallint not null,
+  quantity integer not null default 0 check (quantity between 0 and 9999),   -- total owned, including binder copies
+  version bigint not null default 1, updated_at timestamptz not null default now(),
+  primary key (collection_id, card_id, finish_id),
+  foreign key (card_id, finish_id) references catalog.card_finish);
+create index item_owned on collection.item (card_id, finish_id) where quantity > 0;
+
+create table collection.operation (            -- idempotency receipts, same shape as wishlist.operation
+  operation_id uuid primary key, collection_id uuid not null references collection.collection on delete cascade,
+  user_id uuid not null references auth.users on delete cascade,
+  kind text not null, request jsonb not null, result jsonb not null, created_at timestamptz not null default now());
+```
+
+- Rows with quantity 0 stay as sync tombstones. Queries use the partial index.
+- **Writes** are two RPC kinds:
+  - **Adjust:** a per-row idempotent delta, like Pokémon quantity operations today.
+  - **Bulk set:** CSV or backup import, with `expected_revision`, atomic and with a receipt.
+- This replaces the Lorcana whole-list JSON snapshot. The whole-snapshot concurrency rule becomes `collection.revision` for bulk operations only.
+
+## 5. `wishlist`: lists, sharing and wants
+
+```sql
+create schema wishlist;
+
+create table wishlist.list (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(name) between 1 and 80),
+  marker text not null default 'LST' check (marker ~ '^[A-Z]{1,3}$'),
+  owner_id uuid not null references auth.users,
+  collection_id uuid references collection.collection on delete set null,   -- "compare against this collection"
+  created_at timestamptz not null default now());
+
+create table wishlist.member (list_id uuid references wishlist.list on delete cascade, user_id uuid references auth.users on delete cascade,
+  permission text not null check (permission in ('owner','editor','viewer')), created_at timestamptz not null default now(),
+  primary key (list_id, user_id));
+create table wishlist.invite (                -- same shape as collection.invite, keyed by list_id
+  id uuid primary key default gen_random_uuid(),
+  list_id uuid not null references wishlist.list on delete cascade,
+  email text not null check (char_length(email) between 3 and 254 and email = lower(email)),
+  permission text not null default 'editor' check (permission in ('editor','viewer')),
+  invited_by uuid not null references auth.users on delete cascade,
+  created_at timestamptz not null default now(), expires_at timestamptz not null default now() + interval '30 days',
+  accepted_at timestamptz, accepted_by uuid references auth.users on delete set null);
+```
+
+### 5.1 One want table
+
+```sql
+create table wishlist.want (
+  id uuid primary key default gen_random_uuid(),
+  list_id uuid not null references wishlist.list on delete cascade,
+  mode text check (mode in ('need','upgrade','collect')),                -- null = cleared (sync tombstone)
+  target_kind text not null check (target_kind in ('card','subject','trait','set')),
+  card_id uuid references catalog.card,
+  subject_id uuid references catalog.subject,
+  trait_id integer references catalog.trait,
+  set_id uuid references catalog.card_set,
+  finish_id smallint references catalog.finish,                          -- null = any finish
+  quantity integer not null default 0,
+  version bigint not null default 1, quantity_version bigint not null default 1,
+  updated_at timestamptz not null default now(),
+  foreign key (card_id, finish_id) references catalog.card_finish,       -- skipped when finish_id is null
+  check (num_nonnulls(card_id, subject_id, trait_id, set_id) = 1),
+  check ((target_kind = 'card') = (card_id is not null) and (target_kind = 'subject') = (subject_id is not null)
+     and (target_kind = 'trait') = (trait_id is not null) and (target_kind = 'set') = (set_id is not null)),
+  check (mode is null or (target_kind = 'card' and mode in ('need','upgrade'))
+     or (target_kind = 'subject') or (target_kind in ('trait','set') and mode = 'collect')),
+  check ((mode is null and quantity = 0) or (mode in ('need','upgrade') and quantity between 1 and 999) or (mode = 'collect' and quantity = 0)));
+-- One want per target and finish, regardless of mode (as today: one priority per target).
+create unique index want_card    on wishlist.want (list_id, card_id,    coalesce(finish_id, 0)) where card_id is not null;
+create unique index want_subject on wishlist.want (list_id, subject_id, coalesce(finish_id, 0)) where subject_id is not null;
+create unique index want_trait   on wishlist.want (list_id, trait_id,   coalesce(finish_id, 0)) where trait_id is not null;
+create unique index want_set     on wishlist.want (list_id, set_id,     coalesce(finish_id, 0)) where set_id is not null;
+```
+
+Allowed combinations:
+
+| Target | need | upgrade | collect |
+|---|---|---|---|
+| card | ✓ | ✓ | |
+| subject (Pokémon species / Lorcana character) | ✓ | ✓ | ✓ |
+| trait (e.g. all ruby Songs) | | | ✓ |
+| set | | | ✓ |
+
+### 5.2 Meaning, evaluated at read time
+
+Ownership is always read from the linked collection. A want is never mutated automatically.
+
+| Mode | Hunt shows it when | Quantity |
+|---|---|---|
+| **need** | the collection holds **no** matching card (matching = the card, or any card of the subject, optionally limited to a finish) | copies still to find, normally 1 |
+| **upgrade** | always, until its quantity is found, even if we own matching cards | copies still to find |
+| **collect** | for every card in scope that we own none of (for the chosen finish, or any finish); owned cards are hidden | none |
+
+- A Need whose collection already holds a match is "satisfied" and drops out of Hunt. To keep wanting another copy, the user converts it to Upgrade, which is one action.
+- **Collect requires a linked collection.** The UI disables Collect on a list without one. Lists without a collection still support Need and Upgrade exactly as today (nothing is satisfied automatically, because there is no ownership data).
+- Finding a card (accepting a social find or adding a copy) reduces the quantity of a matching Need or Upgrade, as today, and records an idempotent operation.
+
+### 5.3 Finds and receipts
+
+```sql
+create table wishlist.find (                -- today's public.hunt_finds
+  id uuid primary key, list_id uuid not null references wishlist.list on delete cascade,
+  sender_id uuid references auth.users on delete set null, finder_name text not null,   -- display-name snapshot
+  want_id uuid references wishlist.want on delete set null,
+  card_id uuid not null references catalog.card, subject_id uuid references catalog.subject,
+  finish_id smallint references catalog.finish,
+  note text not null default '' check (char_length(note) <= 1000),
+  status text not null default 'pending' check (status in ('pending','accepted','declined')),
+  feedback text not null default '' check (char_length(feedback) <= 1000),
+  reviewed_by uuid references auth.users on delete set null, reviewer_name text, reviewed_at timestamptz,
+  sender_seen_at timestamptz, remaining_after integer, created_at timestamptz not null default now());
+
+create table wishlist.operation (            -- replaces the 4 species/exact receipt tables
+  operation_id uuid primary key, list_id uuid not null references wishlist.list on delete cascade,
+  user_id uuid not null references auth.users on delete cascade,
+  kind text not null, request jsonb not null, result jsonb not null, created_at timestamptz not null default now());
+```
+
+`image_url`, `card_name`, `set_id` and `collector_number` are no longer copied into finds. They come from `catalog.card`.
+
+## 6. `accounts`
+
+```sql
+create schema accounts;
+create table accounts.profile (
+  user_id uuid primary key references auth.users on delete cascade,
+  display_name text not null check (char_length(display_name) between 1 and 60),
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create table accounts.app_role (
+  user_id uuid not null references auth.users on delete cascade, role text not null check (role in ('catalog_admin')),
+  granted_by uuid references auth.users on delete set null, granted_at timestamptz not null default now(),
+  primary key (user_id, role));
+-- test_pair and test_sample_list move here with the list tables in phase 3/5 (they stay in private for now); test_sample_list.list_id then references wishlist.list.
+```
+
+- Invitations remain per resource. `accounts.claim_invites()` claims both list and collection invites in one call.
+- Helpers (all `security definer`, `search_path = ''`): `accounts.is_admin(role)`, `wishlist.permission(list_id)`, `collection.permission(collection_id)`.
+- Lock order stays `list → collection`. Any RPC touching both locks the list first.
+
+## 7. Access and API surface
+
+- Every table: `enable row level security` plus `force row level security`. `catalog` grants `select` to `authenticated` through `using (true)` policies; `wishlist`, `collection` and `accounts` grant nothing, and are reachable only through `security definer` RPCs that check membership.
+- Public RPCs are renamed by domain. Implemented: `catalog_info`, `catalog_search`, `catalog_cards_by_ids`, `catalog_resolve_aliases`, `catalog_subjects`, `catalog_traits`, `catalog_import_set`, `catalog_update_rarity`, `accounts_my_profile`, `accounts_set_display_name`, `accounts_claim_invites`, `collection_list_mine`, `collection_create`, `collection_rename`, `collection_get`, `collection_adjust_item`, `collection_set_items`, `wishlist_list_mine`, `wishlist_create`, `wishlist_rename`, `wishlist_set_collection`, `wishlist_invite`, `wishlist_get_sharing`, `wishlist_set_member_permission`, `wishlist_remove_member`, `wishlist_cancel_invite`, `wishlist_get`, `wishlist_set_want`, `wishlist_adjust_want`, `wishlist_import_card_wants`, `wishlist_hunt`, `wishlist_submit_find`, `wishlist_find_inbox`, `wishlist_review_find`, `wishlist_read_find_feedback`, plus the operator RPCs `wishlist_sync_from_legacy` and `wishlist_reconciliation`. Still to come: collection sharing RPCs and the legacy-named wrappers.
+- During migration the **existing RPC names remain as wrappers** over the new tables, so the app keeps working until the client moves.
+- Grants follow the existing rule: `revoke all … from public, anon, authenticated`, then grant `execute` only on the intended RPCs.
+
+## 8. Migration plan
+
+One maintenance cutover is acceptable for a family-sized app, which avoids dual writes. Phases 1–3 are additive and can be built and tested before cutover.
+
+| # | Step | Detail |
+|---|---|---|
+| 0 | Preparation | Back up the database. Verify TCGdex fields (`trainerType`, art rarities) and finalize the rarity/trait seeds. |
+| 1 | Create schemas and `catalog` (**done locally**) | Seed games, providers, languages, finishes, rarities, trait types. Backfill Pokémon from `catalogue_*` with new UUIDs and fill `card_alias` (old text ID → new UUID). Import Lorcana from LorcanaJSON through the new admin importer. Reconcile counts: sets, cards, species links per set. |
+| 2 | `accounts` (**done locally**; test tables move in phase 3/5) | Backfill `profile` from `auth.users` (display name from email/Google name). Move `catalogue_admins` → `app_role`. The test tables stay in `private` until the list tables they reference are replaced. |
+| 3 | `wishlist` + `collection` (**done locally**, migrations 015–020) | Tables, guards and helpers; an idempotent mirror of the legacy data (same list UUIDs, members, invites, wants, finds, receipts, Lorcana inventories as collections) with a reconciliation report; and the collection, list, sharing, want, Hunt and find RPCs. Red → `need`, orange → `upgrade`; `variant = 'standard'` → `finish_id = null`; other variants map by code. Rows that cannot be represented are reported, not dropped. |
+| 4 | Receipts (**done in the mirror**) | Old operation tables are copied into `wishlist.operation` / `collection.operation` as `legacy:*` kinds, so the wrappers can keep retried offline operations idempotent. |
+| 5 | RPC facade | Install domain-named RPCs and legacy-named wrappers. Legacy wrappers accept old text card IDs through `card_alias` for at least two releases. |
+| 6 | Cutover | Freeze writes briefly, run the reconciliation queries, switch the client to the new RPCs, reload old tabs. |
+| 7 | Cleanup | After the retention window: drop the legacy tables (`catalogue_*`, `shopping_lists`, `species_wants`, `exact_card_wants`, `hunt_finds`, `private.lorcana_*`, old receipts) and legacy wrappers. |
+
+Reconciliation queries (must return zero rows): wants without a mapped target; lists without matching members; owned Lorcana quantity totals before and after; cards without a finish; unmapped rarities and variants.
+
+Rollback: phases 1–5 do not alter existing tables, so they can be abandoned. Rollback after cutover means restoring the phase 0 backup. The cutover window is therefore short and scripted.
+
+## 9. Client impact
+
+- **IDs:** cards are referenced by UUID. `cardTargetKey` becomes `cardId` + `finishId`, because `language` is implied by the card. A want's language is no longer a separate field.
+- **Backups:** JSON backups v3 store the natural key `{provider, language, externalId}` plus `finish`, never the internal UUID, so backups restore across environments. Old v1/v2 backups and Dreamborn/DexTCG imports resolve through `card_alias` and `card_external_ref`.
+- **Catalogue cache:** keyed by `(game, language, dataset_revision)`. The bundled `data/lorcana-en.json` and the Pokémon bundle are removed after cutover; `scripts/update-lorcana.mjs` becomes a developer-only fixture generator or is deleted.
+- **Rarity filters:** `bulk` and `standard` become tier filters on `catalog.rarity`.
+- **Lorcana inventory UI** is rewritten on `collection_get` / `collection_adjust_item` / `collection_apply_items`, and gains the Pokémon sync engine's offline queue as an option later.
+- **Hunt:** Lorcana Hunt becomes possible, because both games share `wishlist_hunt`.
+
+## 10. Tests
+
+Extend the isolated SQL suites (`scripts/test-database.mjs`, `scripts/test-lorcana-database.mjs`) with:
+
+- Owner/editor/viewer/anonymous boundaries for all three membership domains.
+- Import atomicity: manifest mismatch, rerun idempotence, no deletes, retired cards stay addressable.
+- Constraint tests for `want` target/mode combinations and finish validity.
+- Hunt semantics: Need satisfied by ownership, Upgrade unaffected, Collect shows only missing cards, finish-specific Collect.
+- Idempotent retries for adjust and bulk operations, including legacy receipts.
+- Migration reconciliation on a copy of real data.
+- Native-script search and cross-language ID collisions.
+
+## 11. Open decisions
+
+1. **Need with quantity above 1.** Decided: keep legacy Need wants as Need with that quantity (satisfied by the first owned copy).
+2. **Plain-basic definition** (section 3.4): deferred. The filter will be defined separately in a later version; rarity tiers and `rule_box` traits provide the inputs. Pokémon `rule_box`, `pokemon_type`, `stage`, `trainer_kind` and `energy_class` traits are filled for every set published or re-published through the admin importer since the read-API step; sets that were only mirrored from the legacy tables carry just the card kind until they are re-imported (use Import / refresh selected).
+3. **Dreamborn promos.** `card_external_ref` can store verified promo mappings as they are confirmed; unverified ones stay skipped.
+4. **Edge Function import**: decided: start client-side (done), revisit later.
+
+## 12. Implementation status
+
+### Phase 1: catalogue (migration 012)
+
+Built in `supabase/migrations/202612210012_catalog.sql`, `catalog-lorcana.js`, `catalog-admin.js`, `scripts/test-catalog-database.mjs` and `test/catalog-lorcana.test.js`:
+
+- **Schema, seeds and privileges** as in section 3, plus `catalog.slug`, `catalog.fold_text` and `catalog.is_admin` (currently backed by `private.catalogue_admins`; `accounts.app_role` replaces it in phase 2). Seeded: 2 games, 2 providers, 11 languages, 7 finishes, 44 Pokémon and 9 Lorcana rarities with provisional tiers, trait types and closed trait vocabularies (card kind, ink, Pokémon type, energy class, trainer kind).
+- **RPCs:** `catalog_import_set`, `catalog_info`, `catalog_update_rarity`, and the temporary `catalog_sync_pokemon_set`. All are administrator-gated except `catalog_info`, and only `catalog_info` is meaningful to ordinary users.
+- **Pokémon mirror:** `catalog.sync_pokemon_from_legacy` copies the legacy tables idempotently (sets, printings, aliases, finishes from variant flags, species subjects and links, card-kind trait). The Pokémon admin importer calls it after each set. Tested at 26,400 cards: about 7 seconds for the migration backfill, 136 ms for a single set.
+- **Lorcana importer:** administrators choose a LorcanaJSON file; `buildLorcanaCatalogueImport` produces one batch per set. The real 3,556-printing file imports in about 6 seconds into 17 sets, 714 character subjects, 64 franchises, 50 subtypes (including Song), ink traits (dual ink gives two), 3,231 Dreamborn references and 3,556 legacy-ID aliases; re-import is idempotent.
+- **Verification:** 70 unit tests and 30 PostgreSQL checks, including privileges, mirror idempotence, atomic rollback of eleven invalid-import cases, retirement, image-revision tracking and concurrent imports. The SQL harness now initialises a UTF-8 cluster, matching Supabase.
+
+Deviations from the proposal, and cleanup obligations:
+
+- Unknown rarities no longer stop an import; they are created unreviewed and surfaced for an administrator (`rarity.reviewed`).
+- The trigram search index and `pg_trgm` are deferred to the phase that adds search RPCs. `search_text` is already populated.
+- Rarity tiers are provisional and editable. Super Rare maps to `rare`; Legendary and Epic to `premium`; Enchanted and Iconic to `secret`; Special to `promo`.
+- Lorcana characters and traits exist for English only, as the importer rejects other languages for now.
+- `catalog.legacy_pokemon_finish` is a view over `public.catalogue_cards`. Drop it, `catalog.sync_pokemon_from_legacy` and `catalog_sync_pokemon_set` before dropping the legacy tables in phase 7.
+- Nothing reads `catalog.*` from the client yet except the administrator screen. Lorcana still uses the bundled file and the Pokémon screens the legacy tables until cut-over.
+
+### Phase 2: accounts (migration 013)
+
+- `accounts.profile` (display name, backfilled for every Auth user, created automatically at sign-up by a trigger that can never block sign-up; `accounts_my_profile` also creates a missing profile on demand) and `accounts.app_role` (currently only `catalog_admin`).
+- Roles moved from `private.catalogue_admins` into `app_role`. `private.catalogue_admins` is now a compatibility view with insert/delete triggers, so the legacy functions, migration 010 and the operator instruction `insert into private.catalogue_admins` keep working; `catalog.is_admin()` reads `accounts.has_role('catalog_admin')`.
+- RPCs `accounts_my_profile` and `accounts_set_display_name` (1–60 characters, no control characters). Both tables have no client grants; the schema is not exposed.
+- Deviation: `private.test_pairs` and `private.test_sample_lists` stay where they are. They are referenced by name from migration 010's functions and point at `public.shopping_lists`, so they move together with the list tables. The profile name is not yet used by social finds, which still store `finder_name`; that changes with `wishlist.find`.
+- Drop `private.catalogue_admins` (the view) and its trigger together with the other legacy objects in phase 7.
+
+### Catalogue read API (migration 014, `catalog-api.js`, `catalog-pokemon.js`)
+
+- RPCs `catalog_search` (game, language, name or species number, sets, collector number, subject, traits, rarity tiers, retired printings, paging), `catalog_cards_by_ids` (order preserving, up to 500), `catalog_resolve_aliases` (old text IDs to card IDs, up to 1,000), `catalog_subjects`, `catalog_traits`, and a richer `catalog_info` (release date, printed total, series, symbol/logo, revisions). Every card is returned in one canonical shape: IDs, set, rarity with tier, listed finishes, traits, subjects and attributes, with localised names and labels falling back to English.
+- Search folds case, accents and punctuation, treats `%` and `_` literally, and matches names plus subject names or Pokédex numbers. No trigram index was needed: about 27,000 cards search in well under 100 ms of database time. Add one if more languages make the table much larger.
+- The Pokémon admin importer now also publishes each set through `catalog_import_set` with the richer record. Verified with real TCGdex data (Scarlet & Violet, 151 and Base Set, 567 cards): types, stage, rule box (ex), trainer kind (item, supporter, stadium, tool), energy class and the five finishes are filled and every rarity was already seeded. A failure of this second publish is reported but never undoes the legacy publish; `catalog_sync_pokemon_set` can repair it.
+- `catalog-api.js` validates arguments, chunks large lookups and keeps order; nothing in the player-facing screens calls it yet.
+
+### Phase 3: wishlist and collection (migrations 015–020)
+
+Built in `202612210015_wishlist_collection_schema.sql` (tables, guards, helpers), `…016_wishlist_backfill.sql` (legacy mirror and reconciliation), `…017_collection_api.sql`, `…018_wishlist_lists_api.sql`, `…019_wishlist_wants_api.sql` and `…020_wishlist_finds_api.sql`, with tests in `scripts/test-wishlist-database.mjs`, `test-collection-database.mjs`, `test-wishlist-lists-database.mjs`, `test-wishlist-wants-database.mjs` and `test-wishlist-finds-database.mjs`. Nothing in the app calls any of it yet; the legacy tables stay authoritative.
+
+- **Tables** as in sections 4 and 5, private to their schemas (RLS enabled, no grants). Permissions stay `owner` and `viewer`: the legacy model already made editors equal co-owners, so there is no `editor`. The last-owner rule, the test-identity guards (sample lists only; never collections) and the `[TEST]` list marker are re-implemented as triggers on the new tables.
+- **Mirror:** `wishlist.sync_from_legacy()` (operator, or the administrator RPC `wishlist_sync_from_legacy`) copies lists with their UUIDs, members, invites, species wants (as subject wants), exact wants (as card wants), finds and the four receipt tables, and turns each Lorcana inventory into a collection linked to its list (members copied, items per card and finish). It is repeatable: unchanged rows keep their IDs, legacy removals propagate, and a legacy Lorcana revision change recopies that inventory. `collect` wants and trait/set targets have no legacy equivalent and are never removed by it. It refuses to run once `wishlist.migration_state` holds a `cutover` key. At 6,150 species wants, 5,190 card wants and 6 finds the whole backfill takes about 2.4 seconds.
+- **Nothing is silently dropped.** A legacy row whose card is not in the catalogue for its language, whose finish is unknown, or that would duplicate another after mapping is recorded in `wishlist.migration_exception` with its quantity. A wanted finish the catalogue does not list becomes an unlisted finish. `wishlist.reconcile()` (administrator RPC `wishlist_reconciliation`) states that every legacy count and quantity total equals migrated plus excepted. Lorcana inventory entries stay exceptions until the Lorcana catalogue is published, then a new sync copies them.
+- **Collection RPCs:** owner/viewer reads and writes; `collection_adjust_item` is additive and idempotent per operation; `collection_set_items` sets or replaces whole snapshots against the loaded revision (a concurrent edit fails with a serialization error), which covers CSV imports and the legacy whole-inventory save. Collection sharing RPCs (invite, members) are not built yet; members come from the mirror, and `accounts_claim_invites` already accepts collection invitations.
+- **Wishlist RPCs:** lists, sharing and invitations behave like the legacy functions, with display names from `accounts.profile`. `wishlist_set_want` (expected version) and `wishlist_adjust_want` (additive delta, mode to restore a cleared want) keep the legacy version rules, so offline queues can be ported; `collect` needs a linked collection and has no quantity. `wishlist_import_card_wants` is the repeatable DexTCG-style merge.
+- **Hunt:** `wishlist_hunt` evaluates each list against its linked collection. Need hides a target once the collection holds a matching card (any card of the subject for subject wants); upgrade always shows; collect shows every card in scope the collection lacks, per finish when one is chosen. Subject, trait and set expansions skip retired printings, and subject and trait expansions are limited to one language (default `en`) until a language preference exists. A page of 200 cards for a 1,025-species list takes about 0.2–0.4 seconds of database time at 26,000 cards.
+- **Finds** apply to need and upgrade wants. Accepting lowers the want once (first owner decision wins) and clears it at zero. Accepting a find does not yet add the card to the collection, and finds for collect wants are rejected; both need a product decision.
+- **Not ported:** the test-account functions (`reset_test_samples`, `test_account_status`, `list_my_lists_v3`, `provision_test_pair`) and their tables still target the legacy lists and move at cut-over. Sample lists mirrored here are for reference only.
+- **Verification:** 58 PostgreSQL checks cover the mirror (identity, versions, edits, exceptions, Lorcana copy, cut-over stop), privileges, idempotent receipts, concurrency (revision races, demotion races, concurrent reviews) and every Hunt rule. A concurrency test also caught a deadlock between a `FOR KEY SHARE` writer and a `FOR UPDATE` revision check; the revision is now read under the advisory lock only.
+
+## 13. Future extension: binders (not in the first migration)
+
+The model deliberately leaves room, without changes to the tables above:
+
+- **Collection side:** `collection.binder (id, collection_id, name)` and `collection.binder_allocation (binder_id, card_id, finish_id, quantity)`. `item.quantity` stays the total owned. **Available = owned − allocated to binders**, and "available" is what Need and Collect compare against.
+- **Wishlist side:** a binder to build is a Collect want with optional constraints, in `wishlist.want_constraint (want_id, kind, trait_id, rarity_min, rarity_max, exclude)`. Example: "one common-to-rare card per Pokémon, no rule box". Missing slots appear in Hunt. A slot that is owned but only in another binder can surface as an Upgrade suggestion.
+- Binder slots (`binder_slot`) can later record which card fills which subject.

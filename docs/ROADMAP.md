@@ -4,6 +4,15 @@
 
 Pokédex Hunt focuses on wishlists, finding cards, and helping others find theirs. Pokémon remains wishlist-focused. Lorcana adds English owned-card inventory with separate regular and foil quantities, plus Dreamborn.ink collection import/export. Full-set/master-set completion tracking is not yet agreed. See the [Lorcana guide](LORCANA.md).
 
+## Unreleased — multi-game data model (phases 1–3 and catalogue read API)
+
+- Migration 012 adds the `catalog` schema from [DATA_MODEL.md](DATA_MODEL.md): games, providers, languages, language-specific sets and printings, finishes, rarities with tiers, subjects (Pokémon species, Lorcana characters), traits (card kind, ink, subtype, franchise…), external references and old-ID aliases. It is additive; existing Pokémon and Lorcana tables and features are unchanged.
+- Migration 013 adds the `accounts` schema: display profiles (created automatically at sign-up) and application roles. Catalogue administrators move into it, with `private.catalogue_admins` kept as a compatibility view.
+- Migration 014 adds the catalogue read API (search, cards by ID, alias resolution, subjects, traits) used by the next client phases. The Pokémon admin importer now fills traits (type, stage, rule box, trainer kind, energy class) and finishes too.
+- Migrations 015–020 add the `wishlist` and `collection` schemas: a repeatable, reconciled copy of your lists, sharing, wants, finds, receipts and Lorcana inventories, plus the new RPCs for collections, lists, sharing, wants with the **need / upgrade / collect** modes, Hunt against a linked collection, and finds. They are not used by the app yet and never change the legacy tables.
+- A new **Card database administration** panel lets a catalogue administrator publish a LorcanaJSON file set by set, review new rarity names, and publish new Lorcana sets without a deployment. Verified locally against the real upstream file (3,556 printings, 17 sets, 714 characters, 193 songs, every existing inventory ID resolvable) and real TCGdex sets.
+- 74 unit tests, static checks and 58 isolated PostgreSQL checks pass. The Lorcana and Pokémon screens still read their bundled/legacy data; switching clients to the database is a later phase. No live migration, deployment or interactive browser test has been performed. The app version is unchanged until release.
+
 ## Implemented locally: 0.12.1 — member loading after offline restore
 
 - Cached owner memberships no longer trigger online-only sharing requests during startup or resume.

@@ -2,6 +2,7 @@ import {catalogueRpc} from './supabase-sync.js?v=0.12.1';
 import {get,pool,speciesNames} from './database.js?v=0.12.1';
 import {isPocketSet,normalizeCard,setCode} from './model.js?v=0.12.1';
 import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.12.1';
+import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.12.1';
 
 const indexCache=createCatalogueIndexCache(()=>catalogueRpc('catalogue_info').catch(error=>{throw Error('Shared catalogue unavailable. Check that migrations are installed. '+error.message)}));
 export const clearCatalogueIndex=()=>indexCache.clear();
@@ -42,8 +43,9 @@ async function retryGet(path,stopped=()=>false){
 export async function importCatalogueSets(sets,report,stopped=()=>false){
  if(!(await sharedCatalogueIndex(true)).admin)throw Error('Catalogue administrator required.');
  report('Refreshing Pokémon names…');
- await catalogueRpc('catalogue_seed_pokemon',{p_species:await speciesNames()});
- let completed=0;const failures=[];
+ const names=await speciesNames();
+ await catalogueRpc('catalogue_seed_pokemon',{p_species:names});
+ let completed=0;const failures=[],warnings=[];
  for(const brief of sets){
   if(stopped())break;
   try{
@@ -52,13 +54,14 @@ export async function importCatalogueSets(sets,report,stopped=()=>false){
    if(raw.id!==brief.id||isPocketSet(raw)||!Array.isArray(raw.cards)||!raw.cards.length)throw Error('Missing or invalid physical set manifest.');
    const ids=raw.cards.map(card=>card.id);
    if(new Set(ids).size!==ids.length)throw Error('Set manifest contains duplicate card IDs.');
-   const cards=new Array(ids.length);let fetched=0,firstFailure=null;
+   const cards=new Array(ids.length),raws=new Array(ids.length);let fetched=0,firstFailure=null;
    // Drain workers before leaving a failed set, avoiding orphaned requests.
    await pool(ids,4,async(id,i)=>{
     if(stopped()||firstFailure)return;
     try{
      const card=await retryGet('/cards/'+encodeURIComponent(id),stopped);
      if(card.id!==id||card.set?.id!==raw.id)throw Error('Card ID or set does not match the manifest.');
+     raws[i]=card;
      cards[i]={...normalizeCard(card),category:card.category||'Unknown',variants:card.variants||{},illustrator:card.illustrator||null,source:'tcgdex',language:'en'};
      fetched++;report(`${raw.name}: ${fetched}/${ids.length} cards downloaded…`);
     }catch(error){firstFailure=error}
@@ -69,10 +72,13 @@ export async function importCatalogueSets(sets,report,stopped=()=>false){
    const set={id:raw.id,name:raw.name,code:setCode(raw),language:'en',date:raw.releaseDate||null,serieId:raw.serie?.id||null,serieName:raw.serie?.name||null,official:raw.cardCount?.official||null,total:raw.cardCount?.total||ids.length,symbol:asset(raw.symbol),logo:asset(raw.logo)};
    report(`${raw.name}: publishing ${cards.length} cards…`);
    await catalogueRpc('catalogue_import_set',{p_set:set,p_cards:cards,p_expected_ids:ids});
+   // The multi-game catalogue also receives the richer record (types, stage, rule box…). The legacy publish above stays authoritative and is never rolled back by this.
+   try{await catalogueRpc('catalog_import_set',{p_game:POKEMON_GAME,p_provider:POKEMON_PROVIDER,p_language:'en',p_set:pokemonCatalogSet(raw,setCode(raw),ids),p_cards:raws.map(card=>pokemonCatalogRecord(card,names)),p_expected_ids:ids})}
+   catch(error){warnings.push(`${raw.name}: saved, but the multi-game catalogue copy failed (${error.message}). Import it again after applying migration 012.`)}
    completed++;clearCatalogueIndex();
   }catch(error){failures.push({id:brief.id,name:brief.name,message:error.message});report(`${brief.name} failed: ${error.message}`)}
  }
- return {completed,failures,stopped:stopped()};
+ return {completed,failures,warnings,stopped:stopped()};
 }
 
 export function setupCatalogueAdmin({onImported=()=>{}}={}){
@@ -93,7 +99,7 @@ export function setupCatalogueAdmin({onImported=()=>{}}={}){
    const result=await importCatalogueSets(selected,status,()=>stop);
    let refreshError='';
    try{await check()}catch(error){refreshError=' Could not refresh the set list: '+error.message}
-   const summary=`${result.stopped?'Stopped. ':''}${result.completed} sets published. ${result.failures.length} failed.${result.failures.length?' '+result.failures.map(f=>`${f.name}: ${f.message}`).join(' | '):''} Published sets are saved; Import missing sets resumes the remaining work.`;
+   const summary=`${result.stopped?'Stopped. ':''}${result.completed} sets published. ${result.failures.length} failed.${result.failures.length?' '+result.failures.map(f=>`${f.name}: ${f.message}`).join(' | '):''}${result.warnings.length?' '+result.warnings.join(' | '):''} Published sets are saved; Import missing sets resumes the remaining work.`;
    status(summary+refreshError);
    try{await onImported()}catch(error){status(summary+' Could not refresh this device: '+error.message)}
   }catch(error){status('Import could not finish: '+error.message)}finally{running=false;buttons()}

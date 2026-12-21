@@ -17,6 +17,16 @@ select u.id, u.email
 from private.catalogue_admins a join auth.users u on u.id = a.user_id;
 ```
 
+From migration 013 onwards roles live in `accounts.app_role`. Use this instead (the old statement without `on conflict` also still works, because `private.catalogue_admins` became a compatibility view, but `on conflict` cannot be used on a view):
+
+```sql
+insert into accounts.app_role (user_id, role, granted_by)
+select id, 'catalog_admin', id from auth.users where lower(email) = lower('you@example.com')
+on conflict (user_id, role) do nothing;
+
+select u.id, u.email, r.role from accounts.app_role r join auth.users u on u.id = r.user_id;
+```
+
 3. Reload the updated app, sign in, and open **Profile → Shared catalogue administration**.
 4. Choose **Check for sets**. For a small first import, select one familiar set and choose **Import / refresh selected**. Then choose **Import missing sets** to import the rest.
 5. Keep the page open and the device awake. The initial import fetches every English physical card from TCGdex with four concurrent requests, so it can take a long time. No API secret is needed. Stop or close the page when necessary; checking for sets and importing missing sets skips sets already published.
@@ -26,9 +36,11 @@ The user previously confirmed the shared catalogue works; this guide remains the
 To remove catalogue administration:
 
 ```sql
-delete from private.catalogue_admins
-where user_id in (select id from auth.users where lower(email) = lower('you@example.com'));
+delete from accounts.app_role
+where role = 'catalog_admin' and user_id in (select id from auth.users where lower(email) = lower('you@example.com'));
 ```
+
+(Before migration 013 the equivalent is `delete from private.catalogue_admins where user_id in (…)`, which also still works afterwards.)
 
 List owners are **not** automatically catalogue administrators. Only a project operator with SQL access can assign this separate role. The app always uses the existing publishable key and signed-in session. No service-role key belongs in `config.js`.
 

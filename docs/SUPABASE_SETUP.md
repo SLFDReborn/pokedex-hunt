@@ -52,8 +52,20 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 9. `supabase/migrations/202612190009_audit_reliability.sql`
 10. `supabase/migrations/202612190010_test_accounts.sql`
 11. `supabase/migrations/202612210011_lorcana_inventory.sql`
+12. `supabase/migrations/202612210012_catalog.sql`
+13. `supabase/migrations/202612210013_accounts.sql`
+14. `supabase/migrations/202612210014_catalog_read.sql`
+15. `supabase/migrations/202612210015_wishlist_collection_schema.sql`
+16. `supabase/migrations/202612210016_wishlist_backfill.sql`
+17. `supabase/migrations/202612210017_collection_api.sql`
+18. `supabase/migrations/202612210018_wishlist_lists_api.sql`
+19. `supabase/migrations/202612210019_wishlist_wants_api.sql`
+20. `supabase/migrations/202612210020_wishlist_finds_api.sql`
+21. `supabase/migrations/202612210021_reconcile_receipts.sql`
 
-Apply through 011 before using the current app. Do not stop a fresh deployment at 001: it represents the former public legacy list; 002 removes anonymous access. Migrations are ordered history, not reset scripts, and several are not safe to rerun. Check installed migrations before applying missing files; do not replay the chain on an existing project. Version 0.12.0 requires 011, tested locally but not applied to the live project by this work. Future fixes should use new migrations rather than editing installed history.
+Apply through 021 only when you want the new data model present; the released 0.12.x app itself needs only 011, and migrations 012–020 are additive (013 replaces the physical table `private.catalogue_admins` with a view over the new role table, preserving every row and the old insert/delete instructions). Migration 016 copies the current lists, wants, finds and Lorcana inventories into the new `wishlist` and `collection` schemas. After applying it, run `select * from wishlist.reconcile();` in the SQL Editor: every row must show `ok = true`. Legacy idempotency receipts of deleted lists or users, and repeated operation IDs, cannot be migrated; migration 021 reports them in the `exceptions` column of the `receipts` row instead of failing it. Rows that cannot be represented are listed in `select * from wishlist.migration_exception;`; Lorcana inventory entries appear there until the Lorcana catalogue has been published from **Card database administration**, after which `select wishlist.sync_from_legacy();` copies them. The mirror is repeatable until the cut-over and never changes the legacy tables, so existing screens keep working. Do not edit data through the new `wishlist_*` and `collection_*` RPCs on your real lists before the cut-over: the next mirror run overwrites it with the legacy state. Do not stop a fresh deployment at 001: it represents the former public legacy list; 002 removes anonymous access. Migrations are ordered history, not reset scripts, and several are not safe to rerun. Check installed migrations before applying missing files; do not replay the chain on an existing project. Migration 012 creates the `catalog` schema, seeds games, languages, finishes, rarities and traits, and copies the existing English Pokémon catalogue into it (about 7 seconds for 26,000 cards in a local test). Its Pokémon copy is repeatable through the administrator RPC `catalog_sync_pokemon_set`. Migration 013 also installs a trigger on `auth.users` that creates a display profile for each new account; it swallows its own errors, so it can never block sign-up. Future fixes should use new migrations rather than editing installed history.
+
+Migration 012 relies on a UTF-8 database, which Supabase provides. After applying it, a catalogue administrator (the same `private.catalogue_admins` role as for Pokémon sets) sees **Card database administration** in Profile: choose an English LorcanaJSON `allCards.json` to publish Lorcana sets. See the [Lorcana guide](LORCANA.md#updating-the-card-database-administrators) and the [data model](DATA_MODEL.md).
 
 After migration 006, follow [shared catalogue setup](SHARED_CATALOGUE.md) to designate a catalogue administrator and import English sets. This role is separate from list ownership. Until sets are imported, online catalogue search cannot discover their cards; existing lists and saved metadata are preserved.
 

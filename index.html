@@ -42,6 +42,15 @@
 <div class="button-row"><button id="importCatalogueSet" class="secondary" type="button">Import / refresh selected</button><button id="stopCatalogueImport" class="secondary" type="button" hidden>Stop import</button></div>
 <p id="catalogueAdminStatus" class="muted" role="status" aria-live="polite"></p>
 <p class="muted">Keep this page open while importing. Each complete set is saved separately; Import missing sets resumes after an interruption. Existing sets can be refreshed to pick up corrections.</p>
+</article><article id="catalogAdminPanel" class="panel catalogue-admin" hidden>
+<h2>Card database administration</h2>
+<p class="muted">Publish a card catalogue to the shared multi-game database, for example when a new Lorcana set is released. Choose an English LorcanaJSON <code>allCards.json</code> file; sets are compared with the database before anything is saved. Only catalogue administrators can publish.</p>
+<div class="button-row"><label class="filebutton secondary" for="catalogAdminFile">Choose LorcanaJSON file</label><input id="catalogAdminFile" type="file" accept=".json,application/json" hidden></div>
+<ul id="catalogAdminSets" class="admin-set-list"></ul>
+<div class="button-row"><button id="catalogAdminPublishChanged" class="primary" type="button">Publish new or changed sets</button><button id="catalogAdminPublishAll" class="secondary" type="button">Publish all sets</button><button id="catalogAdminStop" class="secondary" type="button" hidden>Stop</button></div>
+<div id="catalogAdminRarities"></div>
+<p id="catalogAdminStatus" class="muted" role="status" aria-live="polite"></p>
+<p class="muted">Keep this page open while publishing. Each set is saved atomically and can safely be published again; nothing is ever deleted, and cards missing from a file are only marked as retired.</p>
 </article><article class="panel" data-pokemon-only><h2>Pokémon wishlist backups</h2><p id="backupCollectionName" class="muted"></p><p class="muted">v2 exports include quantities and exact cards; existing v1 files remain importable. Merges keep red and the larger quantity.</p><button id="export" class="primary">Export selected collection</button><label for="importMode">Import behavior</label><select id="importMode"><option value="merge">Merge (red wins)</option><option value="replace">Replace wants</option></select><p id="sharedReplaceHelp" class="muted">When sync is active, replace affects the selected private list and requires typing REPLACE.</p><label class="filebutton secondary" for="importFile">Import into selected collection</label><input id="importFile" type="file" accept=".json,application/json" hidden></article></div></section>
 </main><footer>Personal, unofficial collector tool · Data: <a href="./THIRD_PARTY_NOTICES.md">TCGdex, PokéAPI &amp; LorcanaJSON</a> · Private family-list sync</footer><div id="printArea" aria-hidden="true"></div>
 <dialog id="foundDialog"><form method="dialog"><h2>Found a card?</h2><p id="foundText"></p><div id="foundChoices"></div><button class="secondary" value="cancel">Cancel</button></form></dialog>
