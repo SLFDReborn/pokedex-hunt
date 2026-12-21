@@ -2,6 +2,7 @@
 // application config is accepted. Supabase Auth is represented by minimal test
 // users/roles and auth.uid(); this does not test OAuth or the PostgREST gateway.
 import {testAccounts} from './test-accounts-database.mjs';
+import {testLorcana} from './test-lorcana-database.mjs';
 import EmbeddedPostgres from 'embedded-postgres';
 import {Client} from 'pg';
 import assert from 'node:assert/strict';
@@ -75,7 +76,7 @@ try {
   assert.equal(oldResults.filter(result => result.status === 'rejected' && result.reason.code === '23505').length, 1);
   console.log('CONFIRMED baseline 008 concurrent duplicate request raises 23505.');
   for (const name of migrations.filter(name => name >= '202612190009')) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
-  await check('ordered migration chain 001–010 and legacy operation retry', async () => {
+  await check('ordered migration chain 001–011 and legacy operation retry', async () => {
     const [row] = await actor(alice, "select * from public.adjust_species_want_quantity($1,26,1,'red',$2)", [listId, oldId]);
     assert.equal(row.quantity, 1);
   });
@@ -181,6 +182,7 @@ try {
     const retained = (await admin.query("select data from public.catalogue_cards where id='audit-1'")).rows[0].data;
     assert.equal(retained.sourceListed, false);
   });
+  await testLorcana({admin,actor,check,alice,bob,claire,outsider,listId});
   await testAccounts({admin,actor,check,alice,bob,outsider,listId});
   console.log(`${passed} PostgreSQL integration checks passed. Temporary data: ${directory}`);
 } finally {

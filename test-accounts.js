@@ -1,4 +1,4 @@
-import {authenticatedRpc as rpc,signInWithTestAccount} from './supabase-sync.js?v=0.11.0';
+import {authenticatedRpc as rpc,signInWithTestAccount} from './supabase-sync.js?v=0.12.0';
 
 export function setupTestAccounts({configured,getUser,refresh,notify}) {
  const $=id=>document.getElementById(id);

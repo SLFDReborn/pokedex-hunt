@@ -1,16 +1,17 @@
-import {imageDisplayUrl} from './image-policy.js?v=0.11.0';
-import {refreshSavedCards,mergeCatalogueMetadata} from './catalogue-cache.js?v=0.11.0';
-import {exactIdentity,exactKey,decodeCollectionBackup,mergeCollection} from './collection.js?v=0.11.0';
-import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.11.0';
-import {demo} from './demo.js?v=0.11.0';
-import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.11.0';
-import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue,clearSavedImages} from './images.js?v=0.11.0';
-import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.11.0';
-import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.11.0';
-import {sharedCatalogueIndex,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex} from './shared-catalogue.js?v=0.11.0';
-import {setupSocialFinds} from './social-finds.js?v=0.11.0';
-import {setupDexImport} from './dextcg-import.js?v=0.11.0';
-import {setupTestAccounts} from './test-accounts.js?v=0.11.0';
+import {setupLorcana} from './lorcana.js?v=0.12.0';
+import {imageDisplayUrl} from './image-policy.js?v=0.12.0';
+import {refreshSavedCards,mergeCatalogueMetadata} from './catalogue-cache.js?v=0.12.0';
+import {exactIdentity,exactKey,decodeCollectionBackup,mergeCollection} from './collection.js?v=0.12.0';
+import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.12.0';
+import {demo} from './demo.js?v=0.12.0';
+import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.12.0';
+import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue,clearSavedImages} from './images.js?v=0.12.0';
+import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.12.0';
+import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.12.0';
+import {sharedCatalogueIndex,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex} from './shared-catalogue.js?v=0.12.0';
+import {setupSocialFinds} from './social-finds.js?v=0.12.0';
+import {setupDexImport} from './dextcg-import.js?v=0.12.0';
+import {setupTestAccounts} from './test-accounts.js?v=0.12.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const trustedUrl=s=>{try{const u=new URL(s);return u.protocol==='https:'?u.href:'./icon.svg'}catch{return './icon.svg'}};
@@ -38,6 +39,20 @@ function switchWantsContext(context){
  let extras=collection?{quantities:collection.quantities,cards:collection.cards}:readExtras(nextExtrasKey);if(!extras&&localStorage.getItem(legacyClaimKey)===contextId){extras=readExtras(key+':extras');if(extras)localStorage.setItem(nextExtrasKey,JSON.stringify(extras))}activeWantsKey=nextKey;activeExtrasKey=nextExtrasKey;wants=next||{};wantQuantities=extras?.quantities||{};exactWants=extras?.cards||{};normalizeExtras();limit=60;render();
 }
 let db=physicalCatalogue(demo),chosen=new Set(),limit=60,busy=false,noticeTimer,sync=null,syncStarting=false,sharingRows=[],sharingLoading=false,shoppingOverview={lists:[],byList:{}},syncState={mode:configured?'connecting':'local-only',message:configured?'Preparing private-list sign-in…':'Local-only mode. Add the public Supabase configuration to enable family sync.'};
+const lorcana=setupLorcana({rpc:authenticatedRpc,notify,getContext:()=>{
+ if(!configured)return {key:'local',name:'Local collection',cloud:false,canEdit:true};
+ const state=syncState;
+ if(!state.user||!state.list||!['ready','syncing','offline'].includes(state.mode))return null;
+ return {key:state.user.id+':'+state.list.listId,listId:state.list.listId,name:state.list.name,cloud:true,canEdit:state.list.permission==='owner'&&navigator.onLine};
+}});
+$('gameSelect').onchange=()=>{
+ const isLorcana=$('gameSelect').value==='lorcana';document.body.dataset.game=isLorcana?'lorcana':'pokemon';
+ $('lorcanaSection').hidden=!isLorcana;
+ document.querySelector('.hero h2').textContent=isLorcana?'Your stories, one card at a time.':'Every Pokémon deserves a spot.';
+ document.querySelector('.hero > div > p:last-child').textContent=isLorcana?'Keep track of your English Lorcana cards, regular and foil.':'Find the English cards you still need, one set at a time.';
+ if(isLorcana&&document.body.dataset.tab==='shop')openTab('catalog');
+ lorcana.setActive(isLorcana);
+};
 const socialFinds=setupSocialFinds({notify,onAccepted:async()=>{await sync?.refresh();render()}});
 const testAccounts=setupTestAccounts({configured,getUser:()=>syncState.user,notify,refresh:async()=>{socialFinds.setUser(null);await sync?.retry();socialFinds.setUser(syncState.user)}});
 const dexImporter=setupDexImport({configured,notify,
@@ -82,6 +97,7 @@ function saveExact(next){
 }
 let catalogTab='wants';const scrollPositions={};
 function openTab(tab){
+ if(tab==='shop'&&$('gameSelect').value==='lorcana')tab='catalog';
  if(tab==='wants'||tab==='exact'){catalogTab=tab;tab='catalog'}
  scrollPositions[document.body.dataset.tab||'catalog']=window.scrollY;
  document.body.dataset.tab=tab;
@@ -221,6 +237,7 @@ function renderCards(){scheduleSharedHunt();updateShopSummary();const rows=resul
 
 }
 function renderSync(){
+ lorcana.contextChanged();
  dexImporter.contextChanged();
  const state=syncState||{},connected=!!state.list,signedIn=!!state.user,decision=state.mode==='needs-import',owner=state.list?.permission==='owner';
  $('syncPanel').dataset.state=state.mode||'local-only';

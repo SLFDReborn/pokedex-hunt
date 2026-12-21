@@ -1,6 +1,6 @@
 {
   "name": "pokedex-hunt",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,8 @@
     "check": "node scripts/check-static.mjs",
     "test": "node scripts/test-unit.mjs",
     "test:db": "node scripts/test-database.mjs",
-    "test:audit": "node scripts/audit-sync.mjs"
+    "test:audit": "node scripts/audit-sync.mjs",
+    "update:lorcana": "node scripts/update-lorcana.mjs"
   },
   "devDependencies": {
     "embedded-postgres": "17.12.0-beta.19",

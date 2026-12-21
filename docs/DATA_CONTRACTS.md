@@ -1,6 +1,14 @@
 # Data contracts and next-feature boundaries
 
-These decisions guide roadmap steps 2–4. Release 0.10.0 established reusable modules and metadata fields. Release 0.11.0 implements the restricted test identity; additional providers and multilingual catalogue support remain planned.
+These decisions guide roadmap steps 2–4. Release 0.10.0 established reusable modules and metadata fields. Release 0.11.0 implements the restricted test identity. Release 0.12.0 adds separate English Lorcana inventory; additional Pokémon providers and multilingual catalogue support remain planned.
+
+## Lorcana inventory
+
+Lorcana uses `lorcana:lorcanajson:en:<external ID>` identities in a separate catalogue and inventory. No Lorcana IDs are inserted into Pokémon catalogue, wants or social-find tables. Set codes are scoped to this provider/language catalogue. Dreamborn coordinates are a separate mapping and are not internal identities. Unverified promos remain in inventory and full backups but are reported as skipped in CSV exchange.
+
+Owned quantities are integers from 0 to 9999 for `normal` and `foil`; these are independent of Pokémon `standard` (Any finish) wants. Imports set represented counts, including zero, and retain unrepresented finishes. Duplicate CSV rows are skipped for explicit resolution. JSON inventory v1 is a separate backup format from Pokémon wishlist v1/v2.
+
+Migration 011 stores a whole-list snapshot and revision privately. Owner writes lock the list using the existing lock order, compare the expected revision and record operation receipts. Stale writes fail atomically. Retries with the same operation/payload return current inventory without undoing later edits. All reads and retries require current membership/ownership. Browser snapshots are account/list scoped with a seven-day expiry; configured edits require a connection. Local-only edits use Web Locks and revision comparison. Lorcana does not use or alter the Pokémon offline operation queue.
 
 ## Collection and synchronization
 

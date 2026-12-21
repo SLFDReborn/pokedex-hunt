@@ -2,7 +2,16 @@
 
 ## Product scope
 
-Pokédex Hunt focuses on wishlists, finding cards, and helping others find theirs. Full collection inventory and full-set/master-set completion tracking are outside the intended scope. The previous master-set checklist item has been removed.
+Pokédex Hunt focuses on wishlists, finding cards, and helping others find theirs. Pokémon remains wishlist-focused. Lorcana adds English owned-card inventory with separate regular and foil quantities, plus Dreamborn.ink collection import/export. Full-set/master-set completion tracking is not yet agreed. See the [Lorcana guide](LORCANA.md).
+
+## Implemented locally: 0.12.0 — English Lorcana owned inventory
+
+- Game selector and collection browsing with independent regular/foil owned counts under existing lists.
+- Dreamborn CSV preview and export, repeatable count updates, skipped-row reports and complete JSON inventory backups.
+- Bundled English LorcanaJSON catalogue; provider IDs remain separate from Pokémon IDs and Dreamborn coordinates.
+- Migration 011 adds private inventory with member reads, owner writes, atomic revisions and retry receipts. Offline snapshots are read-only for configured installations.
+- The supplied 55-row, 120-copy starter-deck file round-trips successfully. Unit/static and 23 isolated database checks pass. Browser visual acceptance, Dreamborn-side preview and live deployment remain outstanding. Promo/special-printing mappings are not enabled without verification.
+- See the [Lorcana guide](LORCANA.md) for behavior, limitations and rollout.
 
 ## Implemented locally: 0.11.0 — test account and sample wishlists
 

@@ -1,6 +1,8 @@
 # Supabase setup for private family lists
 
-The current 0.11.0 app uses Google through Supabase Auth, optional restricted test-account password sign-in, and migrations 001–010. Database shopping lists are private: only members can read their wants. Owners can create multiple lists, manage equal co-owners or viewers, rename lists, change markers, remove access, and cancel pending invitations. Viewers can report finds for owner review. Dedicated test identities are restricted to their registered sample lists.
+The current 0.12.0 app uses Google through Supabase Auth, optional restricted test-account password sign-in, and migrations 001–011. Database shopping lists are private: only members can read their wants and Lorcana inventory. Owners can create multiple lists, manage equal co-owners or viewers, rename lists, change markers, remove access, and cancel pending invitations. Viewers can report Pokémon finds for owner review and read Lorcana inventory. Dedicated test identities are restricted to their registered sample lists.
+
+For Lorcana, apply [migration 011](../supabase/migrations/202612210011_lorcana_inventory.sql) after 010, then publish the 0.12.0 static app including `data/lorcana-en.json`. No catalogue seeding or additional credentials are needed. Inventory remains empty until an owner explicitly imports or records copies. The migration has only been tested in an isolated local database, not applied to your hosted project. See the [Lorcana guide](LORCANA.md).
 
 This guide describes repository setup, not an inventory of your deployed migrations. The shared catalogue was previously reported working by the user; later migration installation must be checked in your project. See the [architecture](ARCHITECTURE.md) and [audit](ARCHITECTURE_AUDIT.md) for implementation details and historical findings; the [remediation record](AUDIT_REMEDIATION.md) describes the fixes.
 
@@ -49,8 +51,9 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 8. `supabase/migrations/202612160008_dextcg_import.sql`
 9. `supabase/migrations/202612190009_audit_reliability.sql`
 10. `supabase/migrations/202612190010_test_accounts.sql`
+11. `supabase/migrations/202612210011_lorcana_inventory.sql`
 
-Apply through 010 before using the current app. Do not stop a fresh deployment at 001: it represents the former public legacy list; 002 removes anonymous access. Migrations are ordered history, not reset scripts, and several are not safe to rerun. Check installed migrations before applying missing files; do not replay all ten on an existing project. Version 0.11.0 requires 010, tested locally but not applied to the live project by this work. Future fixes should use new migrations rather than editing installed history.
+Apply through 011 before using the current app. Do not stop a fresh deployment at 001: it represents the former public legacy list; 002 removes anonymous access. Migrations are ordered history, not reset scripts, and several are not safe to rerun. Check installed migrations before applying missing files; do not replay the chain on an existing project. Version 0.12.0 requires 011, tested locally but not applied to the live project by this work. Future fixes should use new migrations rather than editing installed history.
 
 After migration 006, follow [shared catalogue setup](SHARED_CATALOGUE.md) to designate a catalogue administrator and import English sets. This role is separate from list ownership. Until sets are imported, online catalogue search cannot discover their cards; existing lists and saved metadata are preserved.
 

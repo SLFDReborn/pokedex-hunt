@@ -225,3 +225,15 @@ main{padding-top:18px}
 
 .sample-summary{white-space:pre-line;overflow-wrap:anywhere}
 #testSignInForm{display:grid;gap:12px}
+.game-picker{display:flex;align-items:center;gap:12px;margin:12px 0}
+.game-picker select{max-width:230px}
+body[data-game="lorcana"] [data-pokemon-only]{display:none}
+.lorcana-card{border-top-color:var(--accent)}
+body[data-game="lorcana"] #catalog>.catalog-tabs,body[data-game="lorcana"] #wants,body[data-game="lorcana"] #exact,body[data-game="lorcana"] .hero .stats,body[data-game="lorcana"] .bottom-nav [data-tab="shop"]{display:none}
+body[data-game="lorcana"] .bottom-nav{grid-template-columns:repeat(2,1fr)}
+.lorcana-card .lorcana-quantity{display:flex;gap:8px;align-items:end;width:100%;margin-top:10px}
+.lorcana-quantity label{flex:1;min-width:0;font-size:.85rem}
+.lorcana-quantity input{display:block;width:100%;margin-top:4px}
+.lorcana-quantity button{flex-shrink:0}
+#lorcanaImportDialog{width:min(1000px,95vw)}
+.csv-import-scroll{overflow:auto;max-height:55vh;margin:16px 0}

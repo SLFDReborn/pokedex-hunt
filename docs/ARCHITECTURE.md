@@ -1,6 +1,6 @@
-# Architecture — 0.11.0
+# Architecture — 0.12.0
 
-Current repository reference, updated 2026-12-19. The [historical audit](ARCHITECTURE_AUDIT.md) describes the earlier baseline; [remediation](AUDIT_REMEDIATION.md) records changes, evidence and rollout limits. Live deployment state has not been inspected or changed.
+Current repository reference, updated 2026-12-21. The [historical audit](ARCHITECTURE_AUDIT.md) describes the earlier baseline; [remediation](AUDIT_REMEDIATION.md) records changes, evidence and rollout limits. Live deployment state has not been inspected or changed.
 
 ## Runtime and modules
 
@@ -10,6 +10,8 @@ The app is static HTML/CSS and browser ES modules, with no build step or runtime
 | --- | --- |
 | app.js / index.html / style.css | DOM controllers, list/Hunt/Profile views, collection context, search, backup/download actions. |
 | collection.js | Shared target identity, validation, JSON decoding and merge rules. |
+| lorcana.js / lorcana-core.js / lorcana-storage.js | Lorcana collection UI, English provider normalization, Dreamborn CSV exchange, owned inventory contracts and scoped snapshots. |
+| data/lorcana-en.json / scripts/update-lorcana.mjs | Same-origin English Lorcana catalogue snapshot and operator refresh utility, retaining retired identities. |
 | model.js | Catalogue normalization, species parsing/filtering, matching and display model. |
 | sync-core.js | Compatibility exports for the split sync modules. |
 | sync-state.js | Raw remote conversion, tombstones, pending projections and recovery records. |
@@ -23,11 +25,13 @@ The app is static HTML/CSS and browser ES modules, with no build step or runtime
 | images.js / image-policy.js | Scan resolution/cache management and source/language/revision identity. |
 | dextcg-import.js / dextcg-core.js | Import popup and pure CSV parsing/matching/planning. |
 | social-finds.js | Viewer submissions, owner review, inbox and feedback UI. |
-| sw.js | Offline shell v25, cached pinned SDK graph and image request lookup. |
+| sw.js | Offline shell v26 including Lorcana metadata, cached pinned SDK graph and image request lookup. |
 
 The main DOM controller remains substantial. Domain extraction makes identity, imports, storage and cache policies independently testable. Step 2 now has a restricted test identity and sample lifecycle; steps 3–4 remain planned. Their contracts are in [data contracts](DATA_CONTRACTS.md).
 
 ## Identity and quantities
+
+Lorcana owned inventory is separate from the Pokémon contracts below. Migration 011 provides private revisioned snapshots and operation receipts, with member reads and owner-only writes. It reuses list membership without changing Pokémon wants. See [Lorcana contracts](DATA_CONTRACTS.md#lorcana-inventory) and the [feature guide](LORCANA.md). Shared inventory edits require a connection; recent scoped snapshots and bundled metadata support offline reading. Lorcana images are linked and are not included in the shell or the Pokémon wanted-image downloader.
 
 Species wants use list UUID plus National Pokédex number. Exact wants use list UUID, stable card ID, language and variant. Existing English TCGdex IDs remain unchanged; language defaults to en and standard means Any finish. One target has one red Need or orange Upgrade priority and 0–999 outstanding copies. A card matching both species and exact targets presents distinct actions.
 
@@ -64,6 +68,7 @@ Viewers can report a wanted copy without changing wants. Owner acceptance atomic
 | list_invites | Confirmed-email matching and owner/claim RPCs; no direct browser access. |
 | species_wants, exact_card_wants | Member SELECT under RLS; owner-only priority/quantity/import RPCs. Exact IDs have no catalogue foreign key that could invalidate legacy references. |
 | private operation ledgers | Stable UUID retry results; no browser grants or automatic retention deletion. |
+| private.lorcana_inventory, private.lorcana_inventory_operations | Whole-list owned snapshots and retry receipts; member reads and revision-checked owner writes through authenticated RPCs only. |
 | catalogue series/sets/cards/species/link tables | Any authenticated account can read; separate private catalogue-admin membership permits publication. |
 | private.catalogue_imports | Successful import history/revision, no direct browser access. |
 | hunt_finds | No direct browser grants; scoped RPCs check sender/viewer or reviewer/owner access. |
@@ -71,7 +76,7 @@ Viewers can report a wanted copy without changing wants. Owner acceptance atomic
 
 Migration 009 acquires parent/membership locks and shared operation/list advisory locks before want mutation. Public RPC signatures remain compatible, wrapping private 008 implementations with browser access revoked. CSV and social acceptance join the same list-write locking. A trigger protects the final owner even during Auth-user deletion; deleting the parent list can still cascade. Legacy create_shopping_list delegates to current family-list creation rules.
 
-SQL accepts authenticated users with the required membership, not specifically Google identities. The UI exposes Google and a dedicated email/password test login. Password authentication is validated against the private tester registry on an ephemeral client before its session reaches the app. Switching uses explicit sign-out/sign-in; normal SDK session propagation across tabs remains. Invitations require confirmed email. Browser configuration contains only public URL/publishable key. Apply migrations 001–010 in order; never leave a deployment at the historical public schema 001. See [setup](SUPABASE_SETUP.md).
+SQL accepts authenticated users with the required membership, not specifically Google identities. The UI exposes Google and a dedicated email/password test login. Password authentication is validated against the private tester registry on an ephemeral client before its session reaches the app. Switching uses explicit sign-out/sign-in; normal SDK session propagation across tabs remains. Invitations require confirmed email. Browser configuration contains only public URL/publishable key. Apply migrations 001–011 in order; never leave a deployment at the historical public schema 001. See [setup](SUPABASE_SETUP.md).
 
 Migration 010 creates no accounts automatically. An operator pairs a fresh Auth user with an existing authorized tester. Sample creation/reset requires an active pair and the current run UUID; it selects an existing English Pokémon card and replaces only registered sample lists with new UUIDs. Ordinary owner/viewer memberships drive both directions of Hunt finds. Old queues/receipts cannot target the fresh lists. `list_my_lists_v3` includes a server-controlled sample flag; legacy local wants are never claimed by samples. See [test account lifecycle and acceptance](TEST_ACCOUNT.md).
 
