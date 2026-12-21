@@ -185,6 +185,8 @@ main{padding-top:18px}
 .admin-set-list{list-style:none;margin:8px 0;padding:0;width:100%;max-height:260px;overflow:auto;font-size:.88rem}
 .admin-set-list li{padding:6px 0;border-bottom:1px solid var(--line)}
 .rarity-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}.rarity-row span{flex:1;min-width:160px}.rarity-row select{width:auto!important;margin:0!important}
+.lorcana-picker{margin:10px 0 14px}.lorcana-picker select{width:100%;max-width:420px}.lorcana-picker .button-row{margin:8px 0 0}
+.lorcana-members{list-style:none;margin:6px 0 14px;padding:0;display:grid;gap:8px}.lorcana-member{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.lorcana-member span{flex:1;min-width:180px}.lorcana-member select{width:auto}
 #catalogueAdminStatus{overflow-wrap:anywhere;margin-top:12px}
 .hunt-nav-icon{position:relative;display:inline-flex;align-items:center;justify-content:center}
 .bottom-nav .notification-badge{position:absolute;top:-7px;right:-15px;min-width:19px;height:19px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;border-radius:20px;background:var(--red);color:white;font-size:11px;font-weight:800;line-height:1;border:2px solid white}

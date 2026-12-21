@@ -223,6 +223,22 @@ export async function testCatalog({admin, actor, check, alice, bob}) {
   const first = sets.find(set => set.externalId === '1');
   assert.deepEqual([first.releaseDate, first.printedTotal, first.seriesName, first.cardCount], ['2023-09-01', 204, null, 2]);
  });
+
+ await check('catalogue snapshots return everything a browser needs to cache and browse a game', async () => {
+  const snapshot = (await actor(bob, "select public.catalog_snapshot('lorcana') data"))[0].data;
+  const revision = (await one("select revision::int from catalog.dataset_revision where game_id='lorcana' and language='en'")).revision;
+  assert.deepEqual([snapshot.game, snapshot.language, snapshot.revision, snapshot.cards.length], ['lorcana', 'en', revision, 2]);
+  const mickeyCard = snapshot.cards.find(card => card.externalId === '1');
+  assert.deepEqual({...mickeyCard, id: typeof mickeyCard.id}, {id: 'string', externalId: '1', name: 'Mickey Mouse - True Friend', setCode: '1', setName: 'The First Chapter', setExternalId: '1',
+   number: '1', identifier: null, image: 'https://example.test/a.jpg', rarity: 'Common', rarityTier: 'common', ink: ['Amber', 'Steel'], finishes: ['normal', 'foil'], dreamborn: '1/1', sourceListed: true});
+  const setId = (await one("select id from catalog.card_set where provider_id='lorcanajson' and external_id='1'")).id;
+  assert.equal((await actor(bob, "select public.catalog_snapshot('lorcana','en',$1) data", [[setId]]))[0].data.cards.length, 2);
+  assert.equal((await actor(bob, "select public.catalog_snapshot('lorcana','en',$1) data", [[randomUUID()]]))[0].data.cards.length, 0);
+  assert.equal((await actor(bob, "select public.catalog_snapshot('lorcana','fr') data"))[0].data.cards.length, 0);
+  await assert.rejects(actor(bob, "select public.catalog_snapshot('nope')"), /Unknown game/);
+  await assert.rejects(actor(bob, "select public.catalog_snapshot('lorcana','xx')"), /Unknown language/);
+  await assert.rejects(actor(null, "select public.catalog_snapshot('lorcana')", [], 'anon'), {code: '42501'});
+ });
 }
 
 const randomId = () => randomUUID();

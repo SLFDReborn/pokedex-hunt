@@ -1,6 +1,8 @@
 export const MAX_OWNED = 9999;
 export const inventoryKey = (id, variant) => `${id}|${variant}`;
-export const validCardId = id => typeof id === 'string' && /^lorcana:lorcanajson:en:[1-9]\d{0,8}$/.test(id);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Local-only mode keeps the legacy provider IDs; database-backed collections use card UUIDs.
+export const validCardId = id => typeof id === 'string' && (/^lorcana:lorcanajson:en:[1-9]\d{0,8}$/.test(id) || UUID.test(id));
 export const validOwned = n => Number.isInteger(n) && n >= 0 && n <= MAX_OWNED;
 export function validateEntries(entries) {
   if (!Array.isArray(entries) || entries.length > 10000) throw Error('Inventory must contain at most 10,000 finishes.');
@@ -81,7 +83,8 @@ export function previewDreamborn(source, catalogue, existing=[]) {
     if(v.language&&!['en','english'].includes(v.language.toLowerCase()))return {...row,reason:'Only English cards are supported.'};
     if(!/^\d{1,5}$/.test(v.count)||!validOwned(row.quantity))return {...row,reason:`Count must be a whole number from 0 to ${MAX_OWNED}.`};
     if(!['normal','foil'].includes(row.variant))return {...row,reason:'Unsupported finish; expected normal or foil.'};
-    if(!/^[1-9]\d*$/.test(row.set)||!/^\d+$/.test(row.number))return {...row,reason:'Promo or special-printing mapping is not verified. Nothing imported.'};
+    if(!/^\d+$/.test(row.set)||Number(row.set)<1||!/^\d+$/.test(row.number))return {...row,reason:'Promo or special-printing mapping is not verified. Nothing imported.'};
+    row.set=String(Number(row.set));
     row.number=String(Number(row.number));
     const matches=index.get(coordinate(row.set,row.number))||[];
     if(matches.length!==1)return {...row,reason:matches.length?'Ambiguous printing.':'Card not found in the English catalogue.'};

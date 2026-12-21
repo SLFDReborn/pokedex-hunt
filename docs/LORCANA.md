@@ -1,12 +1,14 @@
-# Lorcana collection support
+﻿# Lorcana collection support
 
-Implemented locally in 0.12.0. Not deployed; hosted migration and interactive acceptance remain outstanding.
+Implemented locally in 0.12.0 and moved onto the database collections in the unreleased 0.13.0 work. Not deployed.
 
 ## Use the collection
 
-Choose **Disney Lorcana** in Card game, then select or create a list in Manage lists. Each list has a separate Lorcana inventory alongside its existing Pokémon wants. Owners edit counts; viewers can browse and export. Choose All cards to start adding copies, or filter by owned/missing, set, name, number or ink color. Regular and foil quantities are independent. Distinct printings remain distinct, including reprints and special rarities.
+Choose **Disney Lorcana** in Card game. Signed-in people work in **collections**: pick one in the Collection menu, create a new one with **New collection**, and use **Shareâ€¦** to rename it and control who can see it. A collection is independent of your PokÃ©mon wishlists. Owners edit counts; viewers can browse and export. Choose All cards to start adding copies, or filter by owned/missing, set, name, number or ink color. Regular and foil quantities are independent. Distinct printings remain distinct, including reprints and special rarities.
 
-Lorcana is English-only owned inventory in this release. Hunt and Pokémon wishlist priorities do not automatically add or remove owned Lorcana copies. The navigation hides Hunt while Lorcana is selected. Switch back to Pokémon for its existing workflows.
+**Sharing:** owners invite people by email as Owner or Viewer. Someone who already has an account is added immediately; otherwise the invitation is accepted automatically when they sign in with that email. Owners can change access levels and remove people, and a collection always keeps at least one owner. Collections you were invited to appear in the same menu; view-only ones are marked. If you used the previous list-based inventory, a collection named after its list was created for you with the same members.
+
+Lorcana is English-only owned inventory in this release. Hunt and PokÃ©mon wishlist priorities do not automatically add or remove owned Lorcana copies. The navigation hides Hunt while Lorcana is selected. Switch back to PokÃ©mon for its existing workflows.
 
 ## Dreamborn CSV exchange
 
@@ -22,17 +24,19 @@ Set Number,Card Number,Variant,Count
 
 **Export for Dreamborn** creates this CSV layout. Review the destination's import preview and quantity behavior before confirming there: this app does not control whether Dreamborn adds to or replaces existing quantities. No automatic account sync, login or account modification is performed.
 
-Promo and other special-product mappings have not been verified by the supplied file. They can be tracked in inventory, but CSV imports skip unsupported coordinates with a reason. Exports download a skipped-entry report and ask before exporting only mapped cards. They never substitute a retail printing. **Export full backup** retains every entry, including unmapped or unavailable catalogue records, in a separate `pokedex-hunt-lorcana` v1 JSON file. Restore that file through the same preview/import button. Pokémon backups remain separate.
+Promo and other special-product mappings have not been verified by the supplied file. They can be tracked in inventory, but CSV imports skip unsupported coordinates with a reason. Exports download a skipped-entry report and ask before exporting only mapped cards. They never substitute a retail printing. **Export full backup** retains every entry, including unmapped or unavailable catalogue records, in a separate `pokedex-hunt-lorcana` v1 JSON file. Restore that file through the same preview/import button. PokÃ©mon backups remain separate.
 
 ## Catalogue and storage
 
-The bundle contains 3,556 English printing records normalized from [LorcanaJSON](https://lorcanajson.org/), generated upstream on 2026-11-08 (format 2.4.1). Metadata is served from this app's origin and cached with the shell, so browser CORS access to the upstream host is not required. Images are linked to provider-supplied HTTPS URLs; they are not bundled or covered by the Pokémon offline-image download button. Attribution is in [third-party notices](../THIRD_PARTY_NOTICES.md).
+**Signed-in apps read the catalogue from the database** (`catalog_snapshot`, migration 022). The snapshot is cached in the browser keyed by its revision, so a reload only downloads the cards again when an administrator has published something new; offline or on a flaky connection the cached copy is used. Images are linked to provider-supplied HTTPS URLs; they are not bundled or covered by the PokÃ©mon offline-image download button. Attribution is in [third-party notices](../THIRD_PARTY_NOTICES.md).
 
-To refresh metadata, run `npm run update:lorcana`, review the diff, rerun tests and deploy the updated data with a new shell/version. For an already-downloaded upstream file, use `node scripts/update-lorcana.mjs path/to/allCards.json`. Retired records are retained so owned identities do not disappear. No credentials are required by the updater.
+**Local-only apps** (no Supabase configured) still use the bundled `data/lorcana-en.json` (3,556 English printings from [LorcanaJSON](https://lorcanajson.org/), generated 2026-11-08, format 2.4.1) so the screen works without an account. The bundle is only refreshed with `npm run update:lorcana` (or `node scripts/update-lorcana.mjs path/to/allCards.json`); it no longer needs to be touched for cloud users, who get new sets through the admin panel below.
 
-Configured apps save to the selected shared list through migration 011. Writes are atomic and compare the loaded inventory revision; a concurrent edit causes a refresh/review message instead of silently overwriting counts. Successful operation retries cannot reapply an old snapshot. Unknown save outcomes require refreshing before further edits. These edits are not queued offline. A successful read saves an account/list-scoped snapshot for up to seven days; signed-out views hide it, and server access is checked when reconnecting. Browser storage failures do not imply cloud save failure.
+Owned counts are saved to the selected collection (`collection_set_items`, migrations 017/022). Writes are atomic and compare the loaded revision; a concurrent edit causes a refresh/review message instead of silently overwriting counts. Successful operation retries cannot reapply an old snapshot. Unknown save outcomes require refreshing before further edits. These edits are not queued offline. A successful read saves an account/collection-scoped snapshot for up to seven days; signed-out views hide it, and server access is checked when reconnecting. Browser storage failures do not imply cloud save failure.
 
-Unconfigured local-only apps save to this browser using Web Locks and revision checks. Export full backups regularly. Local inventory is not automatically transferred when configuring Supabase; explicitly export and import the JSON backup into the intended shared list.
+Backups and Dreamborn exports keep the provider IDs (`lorcana:lorcanajson:en:N`); on import they are mapped to the database's card IDs, so backups made by earlier versions still restore.
+
+Local-only apps save to this browser using Web Locks and revision checks. Export full backups regularly. Local inventory is not automatically transferred when configuring Supabase; explicitly export and import the JSON backup into the intended collection.
 
 ## Updating the card database (administrators)
 
@@ -43,15 +47,15 @@ After migration 012, catalogue administrators see **Card database administration
 3. Choose **Publish new or changed sets** (or **Publish all sets** to refresh text and images). Each set is one atomic save and is safe to publish again; an interruption leaves finished sets saved.
 4. Give any **new rarity name** a tier (common, uncommon, rare, premium, secret, promo). Tiers drive future filters such as bulk or standard cards; imports never fail on an unknown rarity.
 
-Publishing never deletes: printings missing from a file are marked retired, so owned copies and wants keep their identity. Old text IDs such as `lorcana:lorcanajson:en:1` remain resolvable. The Lorcana screens still read the bundled catalogue until the client is switched to the database in a later release, so a new set appears in the database first. See the [data model](DATA_MODEL.md).
+Publishing never deletes: printings missing from a file are marked retired, so owned copies and wants keep their identity. Old text IDs such as `lorcana:lorcanajson:en:1` remain resolvable. Signed-in Lorcana screens read the database, so a published set appears for everyone the next time they open the app (their cached catalogue is replaced because the revision changed). See the [data model](DATA_MODEL.md).
 
 ## Rollout and validation
 
-1. Apply [migration 011](../supabase/migrations/202612210011_lorcana_inventory.sql) after migrations 001–010. It adds private inventory and receipts plus two authenticated RPCs; it does not modify existing Pokémon wants or provision accounts.
-2. Deploy all 0.12.0 assets, including `data/lorcana-en.json`, and reload/close older tabs.
-3. Open Lorcana under a test list. Preview the supplied CSV, confirm 55 matched rows/120 copies, import, repeat and verify unchanged totals. Export the CSV and inspect Dreamborn's preview before confirming any real collection import there.
-4. Verify owner editing, viewer read-only access, list/account switching, reload, regular/foil quantities and phone layout. Verify that switching to Pokémon retains its normal behavior.
+1. Apply [migration 022](../supabase/migrations/202612210022_collection_sharing_snapshot.sql) after 012â€“021 (collection sharing functions and the catalogue snapshot). Publish the Lorcana sets first (Profile â†’ Card database administration) if you have not.
+2. Deploy all assets and hard-reload (the service worker cache is `dex-hunt-shell-v29`); close older tabs.
+3. Sign in, open Lorcana, create a collection, add cards, reload and check the counts persist. Preview the supplied CSV, confirm 55 matched rows/120 copies, import, repeat and verify unchanged totals. Export the CSV and inspect Dreamborn's preview before confirming any real collection import there.
+4. Share the collection with a second account as Viewer: it should appear in their menu as view-only with editing disabled. Invite an email without an account and check it is claimed at sign-in. Verify offline reload, regular/foil quantities and phone layout. Switching to PokÃ©mon must behave as before.
 
-Local validation includes unit tests for the supplied-file round trip, parsing, invalid/ambiguous inputs, zero/duplicate handling, unknown IDs, retired records, scoped snapshots, stale reads and account-switch cancellation. The isolated SQL suite passes 23 checks including owner/viewer/anonymous boundaries, concurrency, retry safety, revoked access, invalid-data rollback and Pokémon data preservation. Static checks pass.
+Local validation: unit tests cover the supplied-file round trip, parsing, invalid/ambiguous inputs, zero/duplicate handling, unknown IDs, retired records, scoped snapshots, stale reads, account switching, the collection picker, the revision-keyed catalogue cache and backup ID mapping. The isolated SQL suite (60 checks across the catalogue, accounts, collections, wishlists and sharing) passes. Static checks pass, and a local-only browser smoke test loaded the 17 bundled sets without page errors; the sharing dialog was rendered and checked visually.
 
-The browser automation host was unavailable during this implementation. Visual/browser acceptance, hosted PostgREST acceptance, a Dreamborn-side import preview and live deployment have not been performed. No user collection was imported into a live account.
+Not yet performed: signed-in acceptance against the hosted Supabase project (the sign-in flow is Google-only), a Dreamborn-side import preview, and live deployment.

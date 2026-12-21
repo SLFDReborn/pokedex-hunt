@@ -109,4 +109,54 @@ export async function testCollectionApi({admin, actor, check, alice, bob, claire
   // The final-owner rule applies to collection membership too.
   await assert.rejects(admin.query('delete from collection.member where collection_id=$1 and user_id=any($2)', [id, [alice, claire]]), {code: '23514'});
  });
+
+ await check('collection sharing invites, claims, permissions and removal follow the list rules', async () => {
+  const sharing = (user, id) => call(user, 'select public.collection_get_sharing($1) d', [id]);
+  const invite = (user, id, email, permission = 'owner') => call(user, 'select public.collection_invite($1,$2,$3) d', [id, email, permission]);
+  const permissionOf = async (collection, user) => (await one('select permission from collection.member where collection_id=$1 and user_id=$2', [collection, user]))?.permission ?? null;
+  const addUser = async (email, confirmed = true) => { const uid = randomUUID(); await admin.query('insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,$2,$3,$4)', [uid, email, confirmed ? new Date() : null, {full_name: email.split('@')[0]}]); return uid; };
+  const {id} = await create(alice, 'Shared');
+  assert.deepEqual(await invite(alice, id, ' BOB@example.test ', 'viewer'), {status: 'member', email: 'bob@example.test'});
+  assert.equal(await permissionOf(id, bob), 'viewer');
+  assert((await call(bob, 'select public.collection_list_mine() d')).some(c => c.id === id && c.permission === 'viewer'));
+  await assert.rejects(sharing(bob, id), {code: '42501'});
+  await assert.rejects(invite(bob, id, 'x@example.test', 'viewer'), {code: '42501'});
+  await assert.rejects(invite(alice, id, 'alice@example.test'), /already has access/);
+  await assert.rejects(invite(alice, id, 'nope'), /valid email/);
+  await assert.rejects(invite(alice, id, 'x@example.test', 'admin'), /Invalid collection permission/);
+  assert.deepEqual(await invite(alice, id, 'collector@example.test', 'viewer'), {status: 'invited', email: 'collector@example.test'});
+  await invite(alice, id, 'collector@example.test', 'owner');
+  const entries = await sharing(alice, id);
+  assert.deepEqual(entries.map(e => [e.type, e.displayName, e.permission]), [['member', 'alice', 'owner'], ['member', 'bob', 'viewer'], ['invite', 'collector@example.test', 'owner']]);
+  await call(alice, 'select public.collection_cancel_invite($1,$2)', [id, entries.find(e => e.type === 'invite').id]);
+  assert.equal((await sharing(alice, id)).filter(e => e.type === 'invite').length, 0);
+  await invite(alice, id, 'collector@example.test', 'viewer');
+
+  const unconfirmed = await addUser('collector@example.test', false);
+  assert.equal(await call(unconfirmed, 'select public.collection_claim_invites() d'), 0);
+  await admin.query('delete from auth.users where id=$1', [unconfirmed]);
+  const collector = await addUser('collector@example.test');
+  assert.equal(await call(collector, 'select public.collection_claim_invites() d'), 1);
+  assert.equal(await call(collector, 'select public.collection_claim_invites() d'), 0);
+  assert.equal(await permissionOf(id, collector), 'viewer');
+  await assert.rejects(adjust(collector, id, mickey, 'normal', 1), {code: '42501'});
+  await assert.rejects(actor(null, 'select public.collection_claim_invites()', [], 'anon'), {code: '42501'});
+
+  await assert.rejects(call(alice, "select public.collection_set_member_permission($1,$2,'viewer')", [id, alice]), /at least one owner/);
+  await assert.rejects(call(alice, 'select public.collection_remove_member($1,$2)', [id, alice]), /final owner/);
+  await assert.rejects(call(alice, "select public.collection_set_member_permission($1,$2,'owner')", [id, randomUUID()]), {code: 'P0002'});
+  await call(alice, "select public.collection_set_member_permission($1,$2,'owner')", [id, collector]);
+  assert.equal((await adjust(collector, id, mickey, 'normal', 2)).quantity, 2);
+  const race = await Promise.allSettled([
+   call(alice, "select public.collection_set_member_permission($1,$2,'viewer')", [id, collector]),
+   call(collector, "select public.collection_set_member_permission($1,$2,'viewer')", [id, alice])]);
+  assert.equal(race.filter(r => r.status === 'fulfilled').length, 1);
+  assert.equal((await one("select count(*)::int n from collection.member where collection_id=$1 and permission='owner'", [id])).n, 1);
+  const owner = (await one("select user_id from collection.member where collection_id=$1 and permission='owner'", [id])).user_id;
+  await call(owner, 'select public.collection_remove_member($1,$2)', [id, bob]);
+  assert.equal(await permissionOf(id, bob), null);
+  await call(owner, 'select public.collection_remove_member($1,$2)', [id, bob]); // removing an absent member is a no-op
+  await assert.rejects(get(bob, id), {code: '42501'});
+  await admin.query('delete from auth.users where id=$1', [collector]);
+ });
 }

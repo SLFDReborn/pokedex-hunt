@@ -22,6 +22,12 @@ test('BOM, reordered columns, quoted fields and CRLF work; malformed CSV fails e
  for(const value of [head+'9,41,normal,"2', 'Set Number,Card Number,Variant,Variant\n', 'Set Number,Card Number,Count\n'])assert.throws(()=>parseDreambornCsv(value));
  assert(previewDreamborn(head+'9,41,normal,2,extra',catalogue).rows[0].reason);
 });
+test('zero-padded set numbers as written by Dreamborn exports resolve; set 0 stays unverified',()=>{
+ const padded=previewDreamborn('Set Number,Card Number,Variant,Count,Name\n009,041,normal,2,"Any"\n',catalogue);
+ assert.equal(padded.entries.length,1);assert.equal(padded.rows[0].set,'9');
+ assert.deepEqual(padded.entries,previewDreamborn(head+'9,41,normal,2',catalogue).entries);
+ assert.equal(previewDreamborn(head+'000,41,normal,2',catalogue).entries.length,0);
+});
 test('unknown, promo, ambiguous, unsupported finish and invalid quantity rows never mutate inventory',()=>{
  for(const row of ['P3,57,foil,1','12,57/P3,foil,1','999,1,normal,1','9,41,rainbow,1','9,41,normal,-1','9,41,normal,1.5','9,41,normal,10000','9,41,normal,','9,41,normal,Infinity']){
   const result=previewDreamborn(head+row,catalogue);assert.equal(result.entries.length,0,row);assert(result.rows[0].reason);
