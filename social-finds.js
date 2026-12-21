@@ -1,4 +1,4 @@
-import {authenticatedRpc as rpc} from './supabase-sync.js?v=0.12.0';
+import {authenticatedRpc as rpc} from './supabase-sync.js?v=0.12.1';
 
 // Notifications stay in memory and are discarded on account changes. All
 // membership checks, decisions and quantity changes are enforced by the RPCs.

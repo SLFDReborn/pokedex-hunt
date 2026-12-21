@@ -1,7 +1,7 @@
-import {catalogueRpc} from './supabase-sync.js?v=0.12.0';
-import {get,pool,speciesNames} from './database.js?v=0.12.0';
-import {isPocketSet,normalizeCard,setCode} from './model.js?v=0.12.0';
-import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.12.0';
+import {catalogueRpc} from './supabase-sync.js?v=0.12.1';
+import {get,pool,speciesNames} from './database.js?v=0.12.1';
+import {isPocketSet,normalizeCard,setCode} from './model.js?v=0.12.1';
+import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.12.1';
 
 const indexCache=createCatalogueIndexCache(()=>catalogueRpc('catalogue_info').catch(error=>{throw Error('Shared catalogue unavailable. Check that migrations are installed. '+error.message)}));
 export const clearCatalogueIndex=()=>indexCache.clear();

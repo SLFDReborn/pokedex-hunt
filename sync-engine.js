@@ -1,6 +1,6 @@
-import {SyncStore} from './sync-storage.js?v=0.12.0';
-import {cardTargetKey, exactIdentity, cleanCard, validDex, validPriority, mergeCollection} from './collection.js?v=0.12.0';
-import {emptyRemote, rowsToRemote, rowsToExactRemote, applyPendingCollection, diffWants, mergePreview, saveRecoveryBackup} from './sync-state.js?v=0.12.0';
+import {SyncStore} from './sync-storage.js?v=0.12.1';
+import {cardTargetKey, exactIdentity, cleanCard, validDex, validPriority, mergeCollection} from './collection.js?v=0.12.1';
+import {emptyRemote, rowsToRemote, rowsToExactRemote, applyPendingCollection, diffWants, mergePreview, saveRecoveryBackup} from './sync-state.js?v=0.12.1';
 
 const OFFLINE_ACCESS_MS = 7 * 24 * 60 * 60 * 1000;
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -50,7 +50,11 @@ export class SyncEngine {
   }
   get saved() { return this.store.read(); }
   setOverview(overview) { this.overview = overview; this.onOverview(clone(overview)); }
-  emit(extra = {}) { this.snapshot = {...this.snapshot, online: this.online(), ...extra}; this.onState({...this.snapshot}); }
+  emit(extra = {}) {
+    this.snapshot = {...this.snapshot, online: this.online(), ...extra};
+    this.snapshot.canManageList = this.canManageList();
+    this.onState({...this.snapshot});
+  }
   fail(error, prefix = 'Changes could not be saved.') {
     this.emit({mode: 'error', message: `${prefix} ${error.message}`, error}); return false;
   }
@@ -356,7 +360,11 @@ export class SyncEngine {
     const membership = await this.adapter.createList(name, marker);
     this.store.select(this.session.user.id, membership.listId); await this.retry(); return membership;
   }
-  requireOwner() { if (this.membership?.permission !== 'owner' || this.cached || !this.online()) throw Error('Connect as a list owner to manage this list.'); }
+  canManageList() {
+    return !!this.session?.user && this.membership?.permission === 'owner' && !this.cached && this.online()
+      && ['ready', 'syncing', 'needs-import', 'error'].includes(this.snapshot.mode);
+  }
+  requireOwner() { if (!this.canManageList()) throw Error('Connect as a list owner to manage this list.'); }
   async renameList(name, marker) { this.requireOwner(); await this.adapter.renameList(this.membership.listId, name, marker); await this.retry(); }
   async inviteMember(email, permission = 'owner') { this.requireOwner(); return this.adapter.inviteMember(this.membership.listId, email, permission); }
   async listSharing() { this.requireOwner(); return this.adapter.listSharing(this.membership.listId); }

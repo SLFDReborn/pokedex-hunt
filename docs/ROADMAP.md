@@ -4,6 +4,13 @@
 
 Pokédex Hunt focuses on wishlists, finding cards, and helping others find theirs. Pokémon remains wishlist-focused. Lorcana adds English owned-card inventory with separate regular and foil quantities, plus Dreamborn.ink collection import/export. Full-set/master-set completion tracking is not yet agreed. See the [Lorcana guide](LORCANA.md).
 
+## Implemented locally: 0.12.1 — member loading after offline restore
+
+- Cached owner memberships no longer trigger online-only sharing requests during startup or resume.
+- Member loading waits for verified online access and retries on recovery even when the account/list stays unchanged. Stale responses are ignored after account/access changes; real request failures remain visible.
+- Sharing controls remain unavailable until access is verified. Existing wishlist offline editing and server membership checks are retained.
+- All 64 unit tests and static checks pass, including five new sharing regressions. No schema change, live deployment or interactive phone/browser test was performed.
+
 ## Implemented locally: 0.12.0 — English Lorcana owned inventory
 
 - Game selector and collection browsing with independent regular/foil owned counts under existing lists.

@@ -1,5 +1,5 @@
-import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,validOwned} from './lorcana-core.js?v=0.12.0';
-import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,validSnapshot,inventoryStorageKey} from './lorcana-storage.js?v=0.12.0';
+import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,validOwned} from './lorcana-core.js?v=0.12.1';
+import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,validSnapshot,inventoryStorageKey} from './lorcana-storage.js?v=0.12.1';
 
 export function setupLorcana({getContext,rpc,notify}) {
   const $=id=>document.getElementById(id);
@@ -15,7 +15,7 @@ export function setupLorcana({getContext,rpc,notify}) {
   function closePreview(){preview=null;if($('lorcanaImportDialog').open)$('lorcanaImportDialog').close();$('lorcanaImportRows').replaceChildren();$('lorcanaFile').value='';}
   async function loadCatalogue(){
     if(catalogue)return catalogue;
-    if(!cataloguePromise)cataloguePromise=fetch('./data/lorcana-en.json?v=0.12.0').then(async response=>{
+    if(!cataloguePromise)cataloguePromise=fetch('./data/lorcana-en.json?v=0.12.1').then(async response=>{
       if(!response.ok)throw Error('English Lorcana catalogue could not load.');
       const data=await response.json();if(data.language!=='en'||!Array.isArray(data.cards))throw Error('Invalid Lorcana catalogue.');
       catalogue=data;
