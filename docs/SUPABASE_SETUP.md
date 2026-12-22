@@ -70,6 +70,9 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 26. `supabase/migrations/202612210026_wishlist_games.sql`
 27. `supabase/migrations/202612210027_catalog_images.sql`
 28. `supabase/migrations/202612210028_lorcana_hunt.sql`
+29. `supabase/migrations/202612210029_collection_search.sql`
+
+Migration 029 adds the Pokémon Collection tab: `collection_search` browses one game's catalogue against a collection (owned, not owned or all cards, with set, name or Pokédex number, card number, card type and rarity filters, the copies owned per finish and a summary), and `collection_get` now names the game of every item so each screen only works with its own game's cards. It replaces one function and adds one, so it is quick and safe; apply it after 028 and deploy 0.13.8 with it. Deploy the app and the migration together: the 0.13.8 Lorcana screen sends only the changed finishes instead of replacing the whole collection, which is what keeps Pokémon copies in the same collection safe.
 
 Migration 028 adds Lorcana Hunt: `wishlist.want_owned`, a rebuilt `wishlist.hunt_matches` (which now says how many copies are `remaining`), `wishlist_found` (owner "Got it", once per operation id), and accepted finds that add the card to the linked collection. `wishlist_find_inbox` gains an optional game argument (the Pokémon inbox keeps only Pokémon finds). It only replaces functions and the hunt view, so it is quick and safe; apply it after 027 and deploy 0.13.7 with it.
 

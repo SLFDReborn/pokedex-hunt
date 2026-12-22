@@ -88,7 +88,7 @@ test('viewers cannot edit, the remembered collection wins and an empty account i
  assert.deepEqual(remembered.names('collection_get').map(c=>c[1].p_collection_id),[COL_B]);
 });
 
-test('edits save the whole inventory against the loaded revision and backups use provider IDs',async t=>{
+test('edits send only what changed against the loaded revision and backups use provider IDs',async t=>{
  const h=harness(t,{account:{userId:'a'},handlers:{
   collection_get:()=>({id:COL_A,revision:4,items:[{cardId:ID1,finish:'normal',quantity:1}]}),
   collection_set_items:args=>({revision:args.p_expected_revision+1,changed:1})}});
@@ -96,8 +96,8 @@ test('edits save the whole inventory against the loaded revision and backups use
  const form={dataset:{lorcanaCard:ID2,variant:'normal'},querySelector:()=>({value:'3'})};
  await h.node('lorcanaGrid').submit({target:{closest:()=>form},preventDefault(){}});await flush();
  const [,args]=h.names('collection_set_items')[0];
- assert.deepEqual([args.p_collection_id,args.p_expected_revision,args.p_replace],[COL_A,4,true]);
- assert.deepEqual(args.p_items.map(i=>[i.cardId,i.finish,i.quantity]).sort(),[[ID1,'normal',1],[ID2,'normal',3]].sort());
+ assert.deepEqual([args.p_collection_id,args.p_expected_revision,args.p_replace],[COL_A,4,false]);
+ assert.deepEqual(args.p_items.map(i=>[i.cardId,i.finish,i.quantity]),[[ID2,'normal',3]]);
  assert.match(h.node('lorcanaSummary').textContent,/4 owned copies/);assert.equal(h.node('lorcanaStatus').textContent,'Owned quantities saved.');
 
  h.node('lorcanaBackup').onclick();
@@ -111,7 +111,22 @@ test('edits save the whole inventory against the loaded revision and backups use
  assert.match(h.node('lorcanaImportSummary').textContent,/1 matched rows, 1 skipped/);assert.match(h.node('lorcanaImportRows').innerHTML,/Not in the catalogue yet/);
  await h.node('lorcanaImportApply').onclick();await flush();
  const last=h.names('collection_set_items').at(-1)[1];
- assert.deepEqual(last.p_items.map(i=>[i.cardId,i.quantity]).sort(),[[ID1,1],[ID2,5]].sort());
+ assert.deepEqual(last.p_items.map(i=>[i.cardId,i.quantity]),[[ID2,5]]);
+});
+
+test('importing can add the file’s counts to what is owned instead of setting them',async t=>{
+ const h=harness(t,{account:{userId:'a'},handlers:{
+  collection_get:()=>({id:COL_A,revision:4,items:[{cardId:ID1,game:'lorcana',finish:'normal',quantity:2},{cardId:'99999999-9999-4999-8999-999999999999',game:'pokemon',finish:'reverse',quantity:7}]}),
+  collection_set_items:args=>({revision:args.p_expected_revision+1,changed:args.p_items.length})}});
+ h.controller.setActive(true);await flush();
+ assert.match(h.node('lorcanaSummary').textContent,/2 owned copies/);
+ h.node('lorcanaFile').files=[{name:'backup.json',size:200,text:async()=>JSON.stringify({format:'pokedex-hunt-lorcana',version:1,language:'en',entries:[{cardId:'lorcana:lorcanajson:en:1',variant:'normal',quantity:3}]})}];
+ await h.node('lorcanaFile').onchange();
+ h.node('lorcanaImportMode').value='add';h.node('lorcanaImportMode').onchange();
+ assert.match(h.node('lorcanaImportSummary').textContent,/added to the copies already owned/);assert.match(h.node('lorcanaImportRows').innerHTML,/<td>2<\/td><td>3<\/td><td>5<\/td>/);
+ await h.node('lorcanaImportApply').onclick();await flush();
+ const args=h.names('collection_set_items').at(-1)[1];
+ assert.deepEqual([args.p_replace,args.p_items.map(i=>[i.cardId,i.finish,i.quantity])],[false,[[ID1,'normal',5]]]);
 });
 
 test('a failed save asks for a refresh instead of guessing the outcome',async t=>{

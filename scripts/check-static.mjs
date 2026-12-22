@@ -22,9 +22,11 @@ assert.equal(new Set(ids).size, ids.length, 'Duplicate HTML IDs');
 const sw = await readFile(join(root, 'sw.js'), 'utf8');
 const assets = JSON.parse(sw.match(/const files=(\[[^;]+\]);/)[1]);
 const version = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version;
+// collection-sharing.js looks elements up by `${prefix}Name`; every screen that uses it must provide every id.
+const prefixed = {'collection-sharing.js': ['lorcana', 'pcol']};
 for (const file of modules) {
   const source = await readFile(join(root, file), 'utf8');
-  for (const [, id] of source.matchAll(/\$\(['"]([^'"]+)['"]\)/g)) assert(ids.includes(id), `${file}: missing DOM ID ${id}`);
+  for (const [, id] of source.matchAll(/\$\(['"]([^'"]+)['"]\)/g)) for (const full of (prefixed[file] || ['']).map(prefix => prefix + id)) assert(ids.includes(full), `${file}: missing DOM ID ${full}`);
   for (const [, dependency] of source.matchAll(/(?:from\s*|import\s*\()['"](\.\/[^'"]+)['"]/g)) {
     await access(join(root, dependency.split('?')[0]));
     assert(assets.includes(dependency), `${file}: uncached module ${dependency}`);

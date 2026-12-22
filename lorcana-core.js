@@ -97,6 +97,8 @@ export function previewDreamborn(source, catalogue, existing=[]) {
   for(const group of groups.values())if(group.length>1)for(const row of group)row.reason='Duplicate card/finish rows; combine them explicitly and preview again.';
   return {rows,entries:rows.filter(r=>!r.reason).map(r=>({cardId:r.cardId,variant:r.variant,quantity:r.quantity}))};
 }
+// "set" makes the owned count equal to the file's count (re-importing changes nothing); "add" adds the file's count to what is owned.
+export const importedQuantity = (mode, before, count) => mode === 'add' ? Math.min(MAX_OWNED, (before || 0) + count) : count;
 const csvCell = value => {
   const text=String(value??'');
   return '"'+(/^[=+\-@\t\r]/.test(text)?"'":'')+text.replace(/"/g,'""')+'"';

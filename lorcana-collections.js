@@ -1,6 +1,6 @@
 // Collection list cache and inventory adapters for the Lorcana screen. Inventory snapshots keep the shape
 // {revision, entries:[{cardId, variant, quantity}]} so offline snapshots, previews and exports work unchanged.
-import {validSnapshot} from './lorcana-storage.js?v=0.13.7';
+import {validSnapshot} from './lorcana-storage.js?v=0.13.8';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WEEK = 7 * 86400000;
@@ -30,14 +30,17 @@ export function readCollections(storage, userId, now = Date.now()) {
 export const chooseCollection = (collections, preferredId) =>
   collections.find(c => c.id === preferredId) || collections.find(c => c.permission === 'owner') || collections[0] || null;
 
-export async function fetchCollectionSnapshot(rpc, collectionId) {
+export async function fetchCollectionSnapshot(rpc, collectionId, game = 'lorcana') {
   const value = await rpc('collection_get', {p_collection_id: collectionId});
   if (!Array.isArray(value?.items)) throw Error('Invalid collection from the database.');
-  return validSnapshot({revision: Number(value.revision), entries: value.items.map(item => ({cardId: item.cardId, variant: item.finish, quantity: item.quantity}))});
+  // A collection holds cards of every game; each screen works with its own game's cards only (older servers send no game).
+  return validSnapshot({revision: Number(value.revision), entries: value.items.filter(item => !item.game || item.game === game)
+    .map(item => ({cardId: item.cardId, variant: item.finish, quantity: item.quantity}))});
 }
-// The screen always saves the whole inventory it loaded plus the edit, so the server replaces the collection contents.
-export async function saveCollectionSnapshot(rpc, collectionId, revision, entries, operationId = crypto.randomUUID()) {
+// Only the changed finishes are sent (no replace), so other games' cards and unrelated edits are never overwritten.
+// `next` is the whole inventory the screen shows afterwards; `changed` is what the person edited or imported.
+export async function saveCollectionSnapshot(rpc, collectionId, revision, next, changed = next, operationId = crypto.randomUUID()) {
   const result = await rpc('collection_set_items', {p_collection_id: collectionId, p_expected_revision: revision, p_operation_id: operationId,
-    p_items: entries.map(entry => ({cardId: entry.cardId, finish: entry.variant, quantity: entry.quantity})), p_replace: true});
-  return validSnapshot({revision: Number(result?.revision), entries});
+    p_items: changed.map(entry => ({cardId: entry.cardId, finish: entry.variant, quantity: entry.quantity})), p_replace: false});
+  return validSnapshot({revision: Number(result?.revision), entries: next});
 }

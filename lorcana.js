@@ -1,14 +1,15 @@
-import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,validOwned} from './lorcana-core.js?v=0.13.7';
-import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,inventoryStorageKey} from './lorcana-storage.js?v=0.13.7';
-import {loadLorcanaCatalogue,browserSnapshotStore} from './lorcana-catalogue.js?v=0.13.7';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,fetchCollectionSnapshot,saveCollectionSnapshot} from './lorcana-collections.js?v=0.13.7';
+import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,validOwned,importedQuantity} from './lorcana-core.js?v=0.13.8';
+import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,inventoryStorageKey} from './lorcana-storage.js?v=0.13.8';
+import {loadLorcanaCatalogue,browserSnapshotStore} from './lorcana-catalogue.js?v=0.13.8';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,fetchCollectionSnapshot,saveCollectionSnapshot} from './lorcana-collections.js?v=0.13.8';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.8';
 
 // getAccount() returns {local:true} without Supabase, {userId} when signed in, or null. Signed-in people work in collections
 // stored in the database; the local-only mode keeps one inventory in this browser and the bundled catalogue.
 export function setupLorcana({getAccount,rpc,notify,store=null}) {
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let account=null,collections=[],selectedId=null,context=null,snapshot=null,catalogue=null,catalogueMode='',cataloguePromise=null,cacheStore=store,generation=0,loading=false,saving=false,active=false,limit=60,preview=null,sharingToken=0;
+  let account=null,collections=[],selectedId=null,context=null,snapshot=null,catalogue=null,catalogueMode='',cataloguePromise=null,cacheStore=store,generation=0,loading=false,saving=false,active=false,limit=60,preview=null;
   const accountKey=value=>value?.local?'local':value?.userId||'';
   const current=token=>generation===token;
   const cloud=()=>!!account&&!account.local;
@@ -40,7 +41,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null}) {
       cataloguePromise=(async()=>{
         let data;
         if(mode==='local'){
-          const response=await fetch('./data/lorcana-en.json?v=0.13.7');
+          const response=await fetch('./data/lorcana-en.json?v=0.13.8');
           if(!response.ok)throw Error('English Lorcana catalogue could not load.');
           data=await response.json();if(data.language!=='en'||!Array.isArray(data.cards))throw Error('Invalid Lorcana catalogue.');
         }else{
@@ -54,15 +55,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null}) {
     return cataloguePromise;
   }
   function renderPicker(){
-    const signedIn=cloud();
-    $('lorcanaPicker').hidden=!signedIn;
-    const busy=loading||saving;
-    $('lorcanaCollection').innerHTML=collections.map(c=>`<option value="${esc(c.id)}"${c.id===selectedId?' selected':''}>${esc(c.name)}${c.permission==='owner'?'':' (view only)'}</option>`).join('')||'<option value="">No collections yet</option>';
-    $('lorcanaCollection').disabled=!collections.length||busy;
-    $('lorcanaNewCollection').disabled=!signedIn||!online()||busy;
-    const c=selected();
-    $('lorcanaShare').disabled=!c||c.permission!=='owner'||!online()||busy;
-    $('lorcanaAccess').textContent=!signedIn?'':!c?'Create a collection to start tracking cards. You can share it with family later.':c.permission==='owner'?'You own this collection. Owners can edit it and manage who can see it.':'View only: the owners of this collection edit it.';
+    renderCollectionPicker('lorcana',{collections,selectedId,signedIn:cloud(),busy:loading||saving,online:online()});
   }
   function render(){
     $('lorcanaRefresh').disabled=loading||saving||!account;
@@ -149,7 +142,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null}) {
       let value;
       if(ctx.cloud){
         if(!online())throw Error('Connect before saving inventory.');
-        value=await saveCollectionSnapshot(rpc,ctx.collectionId,revision,next);
+        value=await saveCollectionSnapshot(rpc,ctx.collectionId,revision,next,entries);
       }else{
         if(!navigator.locks)throw Error('This browser needs Web Locks support to edit local inventory safely.');
         value=await navigator.locks.request(inventoryStorageKey(ctx),()=>{
@@ -169,69 +162,12 @@ export function setupLorcana({getAccount,rpc,notify,store=null}) {
 
   // ---- collection management: create, rename and share
   const rememberCollections=()=>{try{storeCollections(localStorage,account.userId,collections);}catch{}};
-  $('lorcanaNewCollection').onclick=()=>{$('lorcanaCreateName').value='';$('lorcanaCreateStatus').textContent='';$('lorcanaCreateDialog').showModal();};
-  $('lorcanaCreateCancel').onclick=()=>$('lorcanaCreateDialog').close();
-  $('lorcanaCreateForm').onsubmit=async event=>{
-    event.preventDefault();const name=$('lorcanaCreateName').value.trim(),acct=account;if(!name||!cloud())return;
-    $('lorcanaCreateStatus').textContent='Creating…';
-    try{
-      const created=await rpc('collection_create',{p_name:name});
-      if(accountKey(acct)!==accountKey(account))return;
-      collections=[...collections,{id:created.id,name:created.name,permission:'owner',revision:0}];rememberCollections();
-      $('lorcanaCreateDialog').close();await selectCollection(created.id);
-    }catch(error){$('lorcanaCreateStatus').textContent=error.message;}
-  };
-  $('lorcanaCollection').onchange=()=>{const id=$('lorcanaCollection').value;if(id&&id!==selectedId)selectCollection(id);};
-  const shareStatus=message=>{$('lorcanaShareStatus').textContent=message;};
-  function renderMembers(rows){
-    $('lorcanaMembers').replaceChildren(...rows.map(row=>{
-      const item=document.createElement('li'),label=document.createElement('span');item.className='lorcana-member';
-      const self=row.type==='member'&&row.id===account.userId;
-      label.textContent=row.type==='member'?`${row.displayName}${row.email&&row.displayName!==row.email?' · '+row.email:''}${self?' (you)':''}`:`${row.email} · invited, waiting for sign-in`;
-      item.append(label);
-      const select=document.createElement('select');select.setAttribute('aria-label',`Access for ${row.displayName||row.email}`);
-      for(const [value,text] of [['owner','Owner'],['viewer','Viewer']]){const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option);}
-      select.value=row.permission;
-      select.onchange=()=>manage(row.type==='member'?'collection_set_member_permission':'collection_invite',row.type==='member'?{p_collection_id:selectedId,p_user_id:row.id,p_permission:select.value}:{p_collection_id:selectedId,p_email:row.email,p_permission:select.value},'Access updated.');
-      const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent=row.type==='member'?'Remove':'Cancel invite';
-      remove.onclick=()=>manage(row.type==='member'?'collection_remove_member':'collection_cancel_invite',row.type==='member'?{p_collection_id:selectedId,p_user_id:row.id}:{p_collection_id:selectedId,p_invite_id:row.id},row.type==='member'?'Member removed.':'Invitation cancelled.');
-      remove.hidden=self;
-      item.append(select,remove);return item;
-    }));
-  }
-  async function loadSharing(){
-    const id=selectedId,token=++sharingToken;
-    try{const rows=await rpc('collection_get_sharing',{p_collection_id:id});if(token!==sharingToken||id!==selectedId)return;renderMembers(rows);}
-    catch(error){if(token===sharingToken)shareStatus(error.message);}
-  }
-  async function manage(name,args,done){
-    const id=selectedId;shareStatus('Saving…');
-    try{await rpc(name,args);if(id!==selectedId)return;shareStatus(done);}catch(error){shareStatus(error.message);}
-    await loadSharing();
-    // Someone who demoted themselves loses edit rights; refresh the collection list and the screen.
-    try{if(online()&&cloud()){collections=await rpc('collection_list_mine',{});rememberCollections();if(!selected())selectedId=null;context=deriveContext();render();renderPicker();}}catch{}
-  }
-  $('lorcanaShare').onclick=()=>{
-    const c=selected();if(!c||c.permission!=='owner')return;
-    $('lorcanaShareName').value=c.name;shareStatus('');$('lorcanaMembers').replaceChildren();$('lorcanaShareDialog').showModal();loadSharing();
-  };
-  $('lorcanaShareClose').onclick=()=>{sharingToken++;$('lorcanaShareDialog').close();};
-  $('lorcanaRenameForm').onsubmit=async event=>{
-    event.preventDefault();const c=selected(),name=$('lorcanaShareName').value.trim();if(!c||!name)return;
-    shareStatus('Saving…');
-    try{await rpc('collection_rename',{p_collection_id:c.id,p_name:name});c.name=name;rememberCollections();context=deriveContext();renderPicker();render();shareStatus('Name saved.');}
-    catch(error){shareStatus(error.message);}
-  };
-  $('lorcanaInviteForm').onsubmit=async event=>{
-    event.preventDefault();const email=$('lorcanaInviteEmail').value.trim(),id=selectedId;if(!email||!id)return;
-    shareStatus('Saving…');
-    try{
-      const result=await rpc('collection_invite',{p_collection_id:id,p_email:email,p_permission:$('lorcanaInvitePermission').value});
-      $('lorcanaInviteEmail').value='';
-      shareStatus(result.status==='member'?`${result.email} now has access.`:`${result.email} will get access when they sign in with that email.`);
-    }catch(error){shareStatus(error.message);}
-    await loadSharing();
-  };
+  setupCollectionSharing('lorcana',{rpc,host:{
+    userId:()=>account?.userId||null,selectedId:()=>selectedId,selected,select:selectCollection,
+    created:async created=>{collections=[...collections,{id:created.id,name:created.name,permission:'owner',revision:0}];rememberCollections();await selectCollection(created.id);},
+    renamed:name=>{const c=selected();if(!c)return;c.name=name;rememberCollections();context=deriveContext();renderPicker();render();},
+    accessChanged:async()=>{if(online()&&cloud()){collections=await rpc('collection_list_mine',{});rememberCollections();if(!selected())selectedId=null;context=deriveContext();render();renderPicker();}}
+  }});
 
   // ---- inventory editing, import and export
   $('lorcanaGrid').addEventListener('submit',async event=>{
@@ -266,15 +202,23 @@ export function setupLorcana({getAccount,rpc,notify,store=null}) {
       if(file.size>3000000)throw Error('Choose a file smaller than 3 MB.');
       const text=await file.text();if(!current(token)||!canEdit()||snapshot.revision!==revision)throw Error('Collection changed; preview the file again.');
       const result=file.name.toLowerCase().endsWith('.json')?previewBackup(text):previewDreamborn(text,catalogue,snapshot.entries);
-      preview={...result,revision,contextKey:ctx.key};
-      const skipped=result.rows.filter(r=>r.reason).length;
-      $('lorcanaImportSummary').textContent=`${ctx.name}: ${result.entries.length} matched rows, ${skipped} skipped. Matched quantities will be set to the file’s counts; other cards and finishes stay unchanged. Re-importing this file will not add extra copies.`;
-      $('lorcanaImportRows').innerHTML=result.rows.map(row=>`<tr><td>${row.line}</td><td>${esc(row.name||`${row.set} / ${row.number}`)}</td><td>${esc(row.variant)}</td><td>${row.reason?'—':row.before}</td><td>${esc(row.quantity)}</td><td>${esc(row.reason||'Ready')}</td></tr>`).join('');
-      $('lorcanaImportApply').textContent=`Import ${result.entries.length} matched rows`;
+      preview={...result,revision,contextKey:ctx.key,ready:result.rows.filter(r=>!r.reason),name:ctx.name};
+      $('lorcanaImportMode').value='set';renderPreview();
       render();$('lorcanaImportDialog').showModal();
     }catch(error){notify(error.message,true);}
   };
-  $('lorcanaImportApply').onclick=async()=>{if(preview&&preview.contextKey===context?.key&&canEdit())await save(preview.entries,preview.revision);};
+  const importMode=()=>$('lorcanaImportMode').value==='add'?'add':'set';
+  const importEntries=()=>preview.entries.map((entry,i)=>({...entry,quantity:importedQuantity(importMode(),preview.ready[i].before,entry.quantity)}));
+  function renderPreview(){
+    if(!preview)return;
+    const mode=importMode(),skipped=preview.rows.length-preview.ready.length;
+    $('lorcanaImportSummary').textContent=`${preview.name}: ${preview.entries.length} matched rows, ${skipped} skipped. ${mode==='add'?'The file’s counts will be added to the copies already owned, so importing the same file twice adds them twice.':'Matched quantities will be set to the file’s counts; other cards and finishes stay unchanged. Re-importing this file will not add extra copies.'}`;
+    const after=new Map(preview.entries.map((entry,i)=>[preview.ready[i],importedQuantity(mode,preview.ready[i].before,entry.quantity)]));
+    $('lorcanaImportRows').innerHTML=preview.rows.map(row=>`<tr><td>${row.line}</td><td>${esc(row.name||`${row.set} / ${row.number}`)}</td><td>${esc(row.variant)}</td><td>${row.reason?'—':row.before}</td><td>${esc(row.quantity)}</td><td>${row.reason?'—':after.get(row)}</td><td>${esc(row.reason||'Ready')}</td></tr>`).join('');
+    $('lorcanaImportApply').textContent=`Import ${preview.entries.length} matched rows`;
+  }
+  $('lorcanaImportMode').onchange=renderPreview;
+  $('lorcanaImportApply').onclick=async()=>{if(preview&&preview.contextKey===context?.key&&canEdit())await save(importEntries(),preview.revision);};
   $('lorcanaImportCancel').onclick=closePreview;
   $('lorcanaImportReport').onclick=()=>{if(preview)download(exportImportReport(preview.rows),'lorcana-import-report.csv','text/csv;charset=utf-8');};
   $('lorcanaExport').onclick=()=>{

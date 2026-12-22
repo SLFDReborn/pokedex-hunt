@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {setupPokemonCollection} from '../pokemon-collection.js';
+
+const flush=async()=>{for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));};
+const U1='11111111-1111-4111-8111-111111111111',U2='22222222-2222-4222-8222-222222222222';
+const COL_A='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',COL_V='cccccccc-cccc-4ccc-8ccc-cccccccccccc',SET_UUID='99999999-9999-4999-8999-999999999999';
+const payload=(id,external,name,finishes,owned)=>({id,externalId:external,name,collectorNumber:'7',setId:SET_UUID,setExternalId:'sv1',setCode:'SVI',setName:'Scarlet & Violet',rarity:{label:'Rare',tier:'rare'},imageUrl:null,finishes,owned});
+const search={revision:3,permission:'owner',total:2,summary:{copies:6,cards:2},cards:[payload(U1,'sv1-7','Pikachu',['normal','reverse'],{normal:2,reverse:1}),payload(U2,'sv1-8','Raichu',['holo'],{holo:3})]};
+const index={sets:[{id:'sv1',uuid:SET_UUID,name:'Scarlet & Violet',code:'SVI',date:'2023-03-31'}],rarityTiers:[{code:'rare',label:'Rare'}],cardKinds:[{id:5,code:'energy',label:'Energy'}]};
+const collections=[{id:COL_A,name:'Family',permission:'owner',revision:1},{id:COL_V,name:'Shared',permission:'viewer',revision:1}];
+
+function harness(t,{account={userId:'a'},handlers={},catalogue={}}={}){
+ const nodes=new Map(),calls=[],values=new Map(),downloads=[];
+ const node=id=>{
+  if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',innerHTML:'',hidden:false,disabled:false,open:false,files:[],children:[],
+   addEventListener(name,fn){this[name]=fn;},replaceChildren(...items){this.innerHTML='';this.children=items;},append(...items){this.children.push(...items);},
+   showModal(){this.open=true;},close(){this.open=false;},setAttribute(){}});
+  return nodes.get(id);
+ };
+ const originals=new Map();
+ const setGlobal=(key,value)=>{originals.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});};
+ t.after(()=>{for(const [key,descriptor] of originals){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}});
+ setGlobal('document',{getElementById:node,createElement:()=>({click(){}})});
+ setGlobal('window',{addEventListener(){}});
+ setGlobal('navigator',{onLine:true});
+ setGlobal('localStorage',{getItem:key=>values.has(key)?values.get(key):null,setItem:(key,value)=>values.set(key,String(value)),removeItem:key=>values.delete(key)});
+ setGlobal('URL',Object.assign(function(){},{createObjectURL:blob=>{downloads.push(blob);return 'blob:test';},revokeObjectURL(){}}));
+ const state={account};
+ const defaults={collection_claim_invites:()=>0,collection_list_mine:()=>collections,collection_search:()=>search,
+  collection_adjust_item:args=>({cardId:args.p_card_id,finish:args.p_finish,quantity:99,version:1}),
+  collection_get:()=>({id:COL_A,revision:3,items:[{cardId:U1,game:'pokemon',finish:'normal',quantity:2},{cardId:U2,game:'lorcana',finish:'foil',quantity:5}]}),
+  collection_set_items:args=>({revision:args.p_expected_revision+1,changed:args.p_items.length})};
+ const rpc=(name,args)=>{calls.push([name,args]);const handler=handlers[name]||defaults[name];if(!handler)return Promise.reject(Error('unexpected '+name));try{return Promise.resolve(handler(args));}catch(error){return Promise.reject(error);}};
+ const pika={uuid:U1,id:'sv1-7',name:'Pikachu',localId:'7',setId:'sv1',variants:{normal:true,reverse:true}};
+ const cat={index:async()=>index,searchCards:async()=>({total:1,cards:[pika]}),cardsByExternalIds:async ids=>ids.includes('sv1-7')?[pika]:[],...catalogue};
+ const controller=setupPokemonCollection({getAccount:()=>state.account,notify:()=>{},rpc,catalogue:cat});
+ const names=n=>calls.filter(c=>c[0]===n);
+ return {node,calls,names,state,controller,values,downloads};
+}
+const delta=(amount,{card=U1,finish='normal'}={})=>({target:{closest:s=>s==='[data-delta]'?{dataset:{delta:String(amount)},closest:inner=>inner==='[data-finish]'?{dataset:{finish}}:inner==='[data-card]'?{dataset:{card}}:null}:null}});
+const typed=(value,{card=U1,finish='normal'}={})=>({target:{closest:s=>s==='input'?{value,closest:inner=>inner==='[data-finish]'?{dataset:{finish}}:inner==='[data-card]'?{dataset:{card}}:null}:null}});
+const csvFile=text=>({name:'owned.csv',size:text.length,arrayBuffer:async()=>new TextEncoder().encode(text).buffer});
+const CSV='Locale;Set;Id;Number;Name;Quantity;Folder Quantity;Variant\r\nInternational;Scarlet & Violet;sv1-7;7;Pikachu;3;4;Standard\r\nInternational;Scarlet & Violet;sv1-7;7;Pikachu;1;4;Reverse Holo\r\n';
+
+test('the collection loads page by page from the database with its filters, summary and per-finish copies',async t=>{
+ const h=harness(t);h.controller.setActive(true);await flush();
+ assert.equal(h.node('pcolPicker').hidden,false);assert.match(h.node('pcolCollection').innerHTML,/value="aaaa[^"]*" selected/);assert.match(h.node('pcolCollection').innerHTML,/Shared \(view only\)/);
+ const first=h.names('collection_search')[0][1];
+ assert.deepEqual([first.p_collection_id,first.p_game,first.p_ownership,first.p_set_ids,first.p_limit,first.p_offset],[COL_A,'pokemon','owned',null,24,0]);
+ assert.equal(h.node('pcolSummary').textContent,'6 owned copies · 2 cards');assert.match(h.node('pcolResults').textContent,/2 cards owned/);
+ const grid=h.node('pcolGrid').innerHTML;
+ assert.match(grid,/Pikachu/);assert.match(grid,/Reverse holo/);assert.match(grid,/value="2"/);assert.equal((grid.match(/data-finish="/g)||[]).length,3);
+ assert.match(h.node('pcolSet').innerHTML,/Scarlet &amp; Violet · SVI/);assert.match(h.node('pcolKind').innerHTML,/Energy/);
+ h.node('pcolSet').value='sv1';h.node('pcolKind').value='energy';h.node('pcolRarity').value='rare';h.node('pcolFilter').value='all';h.node('pcolSet').change();await flush();
+ const filtered=h.names('collection_search').at(-1)[1];
+ assert.deepEqual([filtered.p_set_ids,filtered.p_trait_ids,filtered.p_rarity_tiers,filtered.p_ownership],[[SET_UUID],[5],['rare'],'all']);
+ assert.match(h.node('pcolResults').textContent,/in the catalogue/);
+ h.node('pcolMore').onclick();await flush();assert.equal(h.names('collection_search').at(-1)[1].p_offset,2);
+});
+
+test('plus, minus and typed counts are additive adjustments that update the tile and the summary; viewers cannot edit',async t=>{
+ const h=harness(t,{handlers:{collection_adjust_item:args=>({cardId:args.p_card_id,finish:args.p_finish,quantity:args.p_finish==='normal'?3:4,version:1})}});
+ h.controller.setActive(true);await flush();
+ h.node('pcolGrid').click(delta(1));await flush();
+ const [,args]=h.names('collection_adjust_item')[0];
+ assert.deepEqual([args.p_collection_id,args.p_card_id,args.p_finish,args.p_quantity_delta],[COL_A,U1,'normal',1]);assert.match(args.p_operation_id,/^[0-9a-f-]{36}$/);
+ assert.equal(h.node('pcolSummary').textContent,'7 owned copies · 2 cards');assert.equal(h.node('pcolStatus').textContent,'Saved.');
+ h.node('pcolGrid').change(typed('4',{finish:'reverse'}));await flush();
+ assert.equal(h.names('collection_adjust_item')[1][1].p_quantity_delta,3);
+ h.node('pcolGrid').change(typed('-2'));await flush();assert.equal(h.names('collection_adjust_item').length,2);assert.match(h.node('pcolStatus').textContent,/whole number/);
+ // A viewer's tiles are disabled and nothing is sent.
+ const viewer=harness(t,{handlers:{collection_list_mine:()=>[collections[1]],collection_search:()=>({...search,permission:'viewer'})}});
+ viewer.controller.setActive(true);await flush();
+ assert.match(viewer.node('pcolGrid').innerHTML,/disabled/);assert.equal(viewer.node('pcolImport').disabled,true);assert.match(viewer.node('pcolStatus').textContent,/View only/);
+ viewer.node('pcolGrid').click(delta(1));await flush();assert.equal(viewer.names('collection_adjust_item').length,0);
+ // A failed save keeps the old count and says so.
+ const failing=harness(t,{handlers:{collection_adjust_item:()=>{throw Error('Boom');}}});
+ failing.controller.setActive(true);await flush();failing.node('pcolGrid').click(delta(1));await flush();
+ assert.match(failing.node('pcolStatus').textContent,/Could not save. Boom/);assert.equal(failing.node('pcolSummary').textContent,'6 owned copies · 2 cards');
+});
+
+test('a DexTCG export is previewed with before and after counts and imported against the loaded revision',async t=>{
+ const h=harness(t);h.controller.setActive(true);await flush();
+ h.node('pcolImport').onclick();assert.equal(h.node('pcolImportDialog').open,true);
+ h.node('pcolImportFiles').files=[csvFile(CSV)];await h.node('pcolImportPreview').onclick();await flush();
+ assert.match(h.node('pcolImportSummary').textContent,/2 card finishes to update/);assert.match(h.node('pcolImportSummary').textContent,/replace the owned quantity/);
+ assert.match(h.node('pcolImportRows').innerHTML,/reverse holo/);assert.equal(h.node('pcolImportApply').disabled,false);
+ // Only Pokémon copies count as "owned now": the Lorcana item in the same collection is ignored.
+ h.node('pcolImportMode').value='add';h.node('pcolImportMode').onchange();
+ assert.match(h.node('pcolImportSummary').textContent,/importing the same file twice adds them twice/);
+ await h.node('pcolImportApply').onclick();await flush();
+ const [,args]=h.names('collection_set_items')[0];
+ assert.deepEqual([args.p_collection_id,args.p_expected_revision,args.p_replace],[COL_A,3,false]);
+ assert.deepEqual(args.p_items,[{cardId:U1,finish:'normal',quantity:5},{cardId:U1,finish:'reverse',quantity:1}]);
+ assert.match(h.node('pcolImportStatus').textContent,/Imported 2 card finishes into Family/);
+ assert.equal(h.names('collection_search').length,2);
+ h.node('pcolImportReport').onclick();assert.match(await h.downloads.at(-1).text(),/Pikachu/);
+});
+
+test('import conflicts, unknown backups and finish handling are reported instead of guessed',async t=>{
+ const conflict=harness(t,{handlers:{collection_set_items:()=>{throw Object.assign(Error('changed'),{code:'40001'});}}});
+ conflict.controller.setActive(true);await flush();conflict.node('pcolImport').onclick();
+ conflict.node('pcolImportFiles').files=[csvFile(CSV)];await conflict.node('pcolImportPreview').onclick();await flush();
+ await conflict.node('pcolImportApply').onclick();await flush();
+ assert.match(conflict.node('pcolImportStatus').textContent,/Preview the files again/);
+ // Finish handling: a label the catalogue does not know is skipped, unless finishes are ignored.
+ const odd=harness(t);odd.controller.setActive(true);await flush();odd.node('pcolImport').onclick();
+ odd.node('pcolImportFiles').files=[csvFile(CSV.replace('Reverse Holo','Cosmos Holo'))];await odd.node('pcolImportPreview').onclick();await flush();
+ assert.match(odd.node('pcolImportSummary').textContent,/1 skipped/);assert.match(odd.node('pcolImportRows').innerHTML,/not recognised/);
+ odd.node('pcolImportFinish').value='ignore';odd.node('pcolImportFinish').onchange();
+ assert.match(odd.node('pcolImportSummary').textContent,/0 skipped/);
+ const backup={name:'backup.json',size:100,text:async()=>JSON.stringify({format:'pokedex-hunt-pokemon-collection',version:1,language:'en',entries:[{cardId:'sv1-7',finish:'normal',quantity:2},{cardId:'zz9-1',finish:'normal',quantity:1}]})};
+ odd.node('pcolImportFiles').files=[backup];await odd.node('pcolImportPreview').onclick();await flush();
+ assert.match(odd.node('pcolImportRows').innerHTML,/Not in the catalogue yet/);
+ assert.equal(odd.names('collection_set_items').length,0);
+});
+
+test('exports read every owned card from the database, and signed-out or local visitors are pointed to sign in',async t=>{
+ const h=harness(t);h.controller.setActive(true);await flush();
+ h.node('pcolBackup').onclick();await flush();
+ const backup=JSON.parse(await h.downloads.at(-1).text());
+ assert.deepEqual(backup.entries.map(e=>[e.cardId,e.finish,e.quantity]),[['sv1-7','normal',2],['sv1-7','reverse',1],['sv1-8','holo',3]]);
+ assert.equal(h.names('collection_search').at(-1)[1].p_limit,500);
+ h.node('pcolExport').onclick();await flush();assert.match(await h.downloads.at(-1).text(),/Set code,Set,Number/);
+ const out=harness(t,{account:null});out.controller.setActive(true);await flush();
+ assert.equal(out.calls.length,0);assert.match(out.node('pcolStatus').textContent,/Sign in/);assert.match(out.node('pcolGrid').innerHTML,/Sign in to open/);
+ const local=harness(t,{account:{local:true}});local.controller.setActive(true);await flush();
+ assert.equal(local.calls.length,0);assert.match(local.node('pcolStatus').textContent,/need an account/);
+ // Coming back to the tab keeps what was loaded; Refresh reloads.
+ const before=h.calls.length;h.controller.setActive(false);h.controller.setActive(true);await flush();
+ assert.equal(h.calls.length,before);h.node('pcolRefresh').onclick();await flush();assert.equal(h.names('collection_list_mine').length,2);
+});

@@ -1,5 +1,7 @@
 # DexTCG CSV import (0.10.0)
 
+> **Two imports.** This page describes the wishlist import (Manage lists), which reads *missing* copies. Since 0.13.8 the **Collection** tab also imports the copies you *own*; see [Importing owned copies](#importing-owned-copies-collection-tab-since-0138) at the end.
+
 ## Enable and use
 
 Apply `supabase/migrations/202612160008_dextcg_import.sql` once after the previous migrations, then reload the app. This adds an owner-only merge function; it requires no new tables or keys. For the current 0.10.0 client, also apply migration 009 after 008; its shared write locking covers CSV imports. Codex has not applied either migration to your live project.
@@ -44,6 +46,18 @@ Configured apps need a connection for matching and saving. Pending edits to the 
 
 Changing account/list or losing editing access invalidates the preview. The popup prevents closing during matching/saving; previews make no want changes. A local-only installation can match against its saved catalogue and merge locally, with unmatched records in the same overview.
 
+## Importing owned copies (Collection tab, since 0.13.8)
+
+In **Collection** (Pokémon), choose a collection you own and click **Import DexTCG CSV / backup**. Select one or several DexTCG exports (or a Pokédex Hunt backup, see below), choose the options and click **Preview import**. Nothing changes until you click **Import**.
+
+- **Copies owned are the Quantity column.** Folder Quantity (what a folder wants) is ignored here; rows with Quantity 0 are skipped. The wishlist import above is the opposite: it reads Folder Quantity minus Quantity as missing copies.
+- **How the counts are applied.** *Set to the file’s counts* (the default) gives each card in the file exactly that many copies, so repeating the import changes nothing. *Add to the copies I already own* adds the file’s counts; importing the same file twice adds them twice. Cards that are not in the file are never touched. The preview shows the count each card will have afterwards, and rows that would not change anything are marked as already owned.
+- **Finishes.** DexTCG’s *Standard* is the card’s regular printing (Normal, or Holo for holo-only cards), *Reverse Holo* is Reverse holo, *Holo* is Holo, *1st Edition* and *W Promo* map to their finishes. A label that is not recognised, or a finish the card does not come in, is skipped with the reason. **Ignore finishes** counts every copy as the card’s regular finish instead; different variants of one card then add up.
+- **Repeated rows.** The same card and finish in several files (a collection export and its folders repeat the owned count) keeps the largest count, never the sum.
+- **Matching** follows the wishlist rules: English rows only, the set by name (the source ID as a hint), the card by collector number and name together; ambiguous or unknown cards are skipped, never guessed. Placeholders and unsupported rows are skipped. Limits: 30 files, 5 MB per file, 10,000 rows. Matching and saving need a connection.
+- **Saving** sends only the changed card finishes in one request against the collection revision you previewed. If someone else changed the collection in the meantime, the import stops and asks you to preview again. **Download report** lists every row with its result.
+- **Backups.** **Export full backup** downloads a `pokedex-hunt-pokemon-collection` JSON file that uses TCGdex card IDs; importing it through the same dialog restores those counts (the same options apply). **Export spreadsheet** downloads one row per card finish.
+
 ## Manual checks
 
 1. Preview an export: Japanese rows should have explicit skip reasons. With Ignore variants checked, finish rows should combine into Any finish using the largest quantity; uncheck it and verify separate finish targets.
@@ -51,5 +65,6 @@ Changing account/list or losing editing access invalidates the preview. The popu
 3. Import into an owned list, then import the same files again: quantities should stay unchanged. Add overlapping files and verify duplicate rows keep the larger value.
 4. Verify Need/Upgrade for new entries, preserved existing priorities, and the correct variant choices in Hunt/Found and social notifications.
 5. Try a viewed list, switch lists before import, and retry after an interrupted response.
+6. Collection import: preview a DexTCG export, import with *Set*, import again (no change), then with *Add* (counts double). Check a Reverse Holo row lands on the Reverse holo finish and the Pokémon Collection tab shows the copies.
 
 Automated tests now cover CSV parsing, unsupported locales, ambiguity, variant/language identity, maximum quantities and priority rules. Isolated PostgreSQL checks cover import authorization and races with direct quantity writes. See the [remediation record](AUDIT_REMEDIATION.md); real exports, interactive app behavior and deployed Supabase acceptance remain with the user.

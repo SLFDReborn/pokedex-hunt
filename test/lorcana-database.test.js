@@ -52,10 +52,14 @@ test('collection reads and saves keep the inventory snapshot shape',async()=>{
  const calls=[];
  const rpc=async(name,args)=>{calls.push([name,args]);return name==='collection_get'?{id:COL,revision:'4',items:[{cardId:ID1,finish:'foil',quantity:2,version:1}]}:{revision:5,changed:1};};
  assert.deepEqual(await fetchCollectionSnapshot(rpc,COL),{revision:4,entries:[{cardId:ID1,variant:'foil',quantity:2}]});
- const saved=await saveCollectionSnapshot(rpc,COL,4,[{cardId:ID1,variant:'foil',quantity:2},{cardId:ID2,variant:'normal',quantity:1}],'op-1');
- assert.deepEqual(saved,{revision:5,entries:[{cardId:ID1,variant:'foil',quantity:2},{cardId:ID2,variant:'normal',quantity:1}]});
- assert.deepEqual(calls[1],['collection_set_items',{p_collection_id:COL,p_expected_revision:4,p_operation_id:'op-1',p_replace:true,
-  p_items:[{cardId:ID1,finish:'foil',quantity:2},{cardId:ID2,finish:'normal',quantity:1}]}]);
+ const next=[{cardId:ID1,variant:'foil',quantity:2},{cardId:ID2,variant:'normal',quantity:1}];
+ const saved=await saveCollectionSnapshot(rpc,COL,4,next,[next[1]],'op-1');
+ assert.deepEqual(saved,{revision:5,entries:next});
+ assert.deepEqual(calls[1],['collection_set_items',{p_collection_id:COL,p_expected_revision:4,p_operation_id:'op-1',p_replace:false,
+  p_items:[{cardId:ID2,finish:'normal',quantity:1}]}]);
+ // Other games' cards in the same collection are not part of the Lorcana inventory and are never sent back.
+ const mixed=async()=>({revision:7,items:[{cardId:ID1,game:'lorcana',finish:'foil',quantity:2},{cardId:ID2,game:'pokemon',finish:'reverse',quantity:9}]});
+ assert.deepEqual(await fetchCollectionSnapshot(mixed,COL),{revision:7,entries:[{cardId:ID1,variant:'foil',quantity:2}]});
  await assert.rejects(fetchCollectionSnapshot(async()=>({items:'x'}),COL),/Invalid collection/);
  await assert.rejects(fetchCollectionSnapshot(async()=>({revision:-1,items:[]}),COL),/Invalid inventory revision/);
  await assert.rejects(saveCollectionSnapshot(async()=>({revision:'x'}),COL,0,[]),/Invalid inventory revision/);

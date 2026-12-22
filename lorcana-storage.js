@@ -1,4 +1,4 @@
-import {validateEntries} from './lorcana-core.js?v=0.13.7';
+import {validateEntries} from './lorcana-core.js?v=0.13.8';
 export const inventoryStorageKey = context => `dex-hunt-lorcana-v1:${context.key}`;
 export function validSnapshot(value) {
   if(!Number.isSafeInteger(value?.revision)||value.revision<0)throw Error('Invalid inventory revision.');

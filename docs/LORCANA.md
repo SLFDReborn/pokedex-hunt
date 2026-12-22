@@ -39,7 +39,7 @@ Lorcana is English-only owned inventory in this release. Pokémon wishlist prior
 
 ## Dreamborn CSV exchange
 
-Use **Import Dreamborn CSV / backup** to select a file and review matched cards, finishes, old/new counts and skipped rows. Confirming imports only the matched rows. Counts are set to the file values, including zero; unrepresented cards/finishes remain unchanged. Importing the same file again does not add copies. Duplicate card/finish rows are skipped rather than summed. A report can be downloaded before importing. Imports do not run automatically when a file is attached in chat.
+Use **Import Dreamborn CSV / backup** to select a file and review matched cards, finishes, old/new counts and skipped rows. Choose how the counts are applied: **Set to the file’s counts** (the default: matched cards get exactly the file’s value, including zero, and importing the same file again changes nothing) or **Add to the copies I already own** (the file’s counts are added; importing the same file twice adds them twice). The preview shows the count each card will have after the import. Unrepresented cards/finishes remain unchanged. Duplicate card/finish rows are skipped rather than summed. A report can be downloaded before importing. Imports do not run automatically when a file is attached in chat. Only the changed finishes are saved, so the Pokémon cards in the same collection are never touched.
 
 The supplied `Wilds-Unknown-Starter-Decks-Dreamborn.csv` has this header:
 

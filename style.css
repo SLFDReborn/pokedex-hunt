@@ -254,5 +254,9 @@ body[data-game="lorcana"] #catalog>.catalog-tabs,body[data-game="lorcana"] #want
 .lorcana-quantity label{flex:1;min-width:0;font-size:.85rem}
 .lorcana-quantity input{display:block;width:100%;margin-top:4px}
 .lorcana-quantity button{flex-shrink:0}
-#lorcanaImportDialog{width:min(1000px,95vw)}
+#lorcanaImportDialog,#pcolImportDialog{width:min(1000px,95vw)}
+.pcol-card{border-top-color:var(--accent)}
+.pcol-finish{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px 6px;width:100%;align-items:center}.pcol-finish span{grid-column:1/-1;font-size:.82rem;font-weight:700}.pcol-finish input{width:100%;min-width:0;text-align:center;padding:8px 4px}.pcol-finish button{margin:0;width:44px;min-width:44px;padding:8px 0}
+#pcolSection .controls>*{flex:1 1 140px;min-width:0}#pcolSection .controls #pcolSearch{flex-basis:100%}
+#pcolImportDialog .stack{margin:10px 0}
 .csv-import-scroll{overflow:auto;max-height:55vh;margin:16px 0}

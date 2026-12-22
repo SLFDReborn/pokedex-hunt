@@ -1,0 +1,106 @@
+// Pure helpers for the Pokémon Collection tab: cards with their owned copies, finish handling, the import plan for DexTCG exports and
+// backups, and the CSV/JSON exports. No DOM and no network, so everything here is unit tested directly.
+import {normalizeImage} from './model.js?v=0.13.8';
+import {importedQuantity, MAX_OWNED} from './lorcana-core.js?v=0.13.8';
+
+export const FINISH_ORDER = ['normal', 'reverse', 'holo', 'first_edition', 'w_promo'];
+export const FINISH_LABEL = {normal: 'Regular', reverse: 'Reverse holo', holo: 'Holo', first_edition: '1st edition', w_promo: 'W promo'};
+const FLAG_FINISH = {normal: 'normal', reverse: 'reverse', holo: 'holo', firstEdition: 'first_edition', wPromo: 'w_promo'};
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const fold = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const orderFinishes = codes => [...codes].sort((a, b) => (FINISH_ORDER.indexOf(a) + 1 || 99) - (FINISH_ORDER.indexOf(b) + 1 || 99));
+export const finishLabel = code => FINISH_LABEL[code] || String(code).replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+
+// Finish codes of a card: from a collection_search payload, or from the variant flags the Pokémon screens already use.
+export const cardFinishes = card => Array.isArray(card?.finishes) ? orderFinishes(card.finishes)
+  : orderFinishes(Object.entries(FLAG_FINISH).filter(([flag]) => card?.variants?.[flag]).map(([, code]) => code));
+
+// A collection_search card: the catalogue payload plus the copies owned per finish.
+export function collectionCard(raw) {
+  if (!UUID.test(raw?.id) || !raw.externalId || !raw.name) throw Error('Invalid Pokémon card from the database.');
+  const owned = {};
+  for (const [finish, quantity] of Object.entries(raw.owned || {})) if (Number.isInteger(quantity) && quantity > 0) owned[finish] = quantity;
+  return {uuid: raw.id, id: String(raw.externalId), name: raw.name, number: String(raw.collectorNumber ?? ''), setUuid: raw.setId, setId: String(raw.setExternalId ?? ''),
+    setCode: String(raw.setCode ?? ''), setName: String(raw.setName ?? ''), rarity: raw.rarity?.label || '', image: normalizeImage(raw.imageUrl), sourceListed: raw.sourceListed !== false,
+    finishes: cardFinishes({finishes: raw.finishes || []}), owned};
+}
+export const ownedCopies = card => Object.values(card.owned).reduce((total, quantity) => total + quantity, 0);
+
+// DexTCG finish labels → catalogue finish codes. "standard" is the card's regular printing: normal, else holo for holo-only cards.
+export function finishFromLabel(label, card, finishMode = 'match') {
+  const finishes = cardFinishes(card), key = fold(label);
+  const regular = finishes.includes('normal') ? 'normal' : finishes.includes('holo') ? 'holo' : finishes[0] || null;
+  if (finishMode === 'ignore' || !key || ['standard', 'normal', 'regular', 'nonholo'].includes(key))
+    return regular ? {finish: regular} : {reason: 'This card has no finish in the catalogue.'};
+  const wanted = key.startsWith('1stedition') ? 'first_edition' : key.startsWith('reverse') ? 'reverse' : /^(holo|rareholo|foil)/.test(key) ? 'holo' : /^w(promo|stamp)/.test(key) ? 'w_promo' : null;
+  if (!wanted) return {reason: `Finish “${label}” is not recognised. Choose “Ignore finishes” to count it as the card’s regular finish.`};
+  return finishes.includes(wanted) ? {finish: wanted} : {reason: `This card is not listed in the ${finishLabel(wanted).toLowerCase()} finish.`};
+}
+
+export const dexCandidates = rows => rows.map(row => ({file: row.file, line: row.line, name: row.name, number: row.number, set: row.set, variant: row.variant, quantity: row.quantity,
+  card: row.status === 'matched' ? row.catalogueCard : null, reason: row.status === 'skipped' ? row.reason : ''}));
+
+// Candidates need {name, number, set, quantity, card|null, reason} plus either `variant` (a DexTCG label) or `finish` (a catalogue code).
+// existing: Map "cardUuid|finish" → copies owned now. mode "set" makes owned = the file's count; "add" adds to what is owned.
+export function planOwned(candidates, {existing = new Map(), mode = 'set', finishMode = 'match'} = {}) {
+  const rows = candidates.map(candidate => ({...candidate, status: candidate.reason ? 'skipped' : 'pending'}));
+  for (const row of rows.filter(row => row.status === 'pending')) {
+    if (!row.card) { row.status = 'skipped'; row.reason = 'Card not found in the catalogue.'; continue; }
+    const resolved = row.finish ? (cardFinishes(row.card).includes(row.finish) ? {finish: row.finish} : {reason: `This card is not listed in the ${finishLabel(row.finish).toLowerCase()} finish.`})
+      : finishFromLabel(row.variant, row.card, finishMode);
+    if (resolved.reason) { row.status = 'skipped'; row.reason = resolved.reason; } else row.finish = resolved.finish;
+  }
+  // The same card and finish in several files (a collection and its folders) repeats the owned count: keep the largest, never the sum.
+  const best = new Map();
+  for (const row of rows.filter(row => row.status === 'pending')) {
+    const key = `${row.card.uuid}|${row.finish}|${fold(row.variant || row.finish)}`, prior = best.get(key);
+    if (!prior) { best.set(key, row); continue; }
+    const [keep, drop] = row.quantity > prior.quantity ? [row, prior] : [prior, row];
+    drop.status = 'duplicate'; drop.reason = 'Same card and finish listed more than once; the larger count is kept.'; best.set(key, keep);
+  }
+  // Different labels that map to one finish (ignoring finishes) are different physical copies and add up.
+  const totals = new Map();
+  for (const row of best.values()) {
+    const key = `${row.card.uuid}|${row.finish}`, total = totals.get(key) || {cardId: row.card.uuid, finish: row.finish, count: 0, rows: []};
+    total.count = Math.min(MAX_OWNED, total.count + row.quantity); total.rows.push(row); totals.set(key, total);
+  }
+  const entries = [];
+  for (const [key, total] of totals) {
+    const before = existing.get(key) || 0, after = importedQuantity(mode, before, total.count);
+    for (const row of total.rows) { row.before = before; row.after = after; row.status = after === before ? 'unchanged' : 'ready'; row.reason = after === before ? 'Already owned in this quantity.' : ''; }
+    if (after !== before) entries.push({cardId: total.cardId, finish: total.finish, quantity: after});
+  }
+  const count = status => rows.filter(row => row.status === status).length;
+  return {rows, entries, counts: {ready: count('ready'), unchanged: count('unchanged'), duplicate: count('duplicate'), skipped: count('skipped')}};
+}
+
+export const BACKUP_FORMAT = 'pokedex-hunt-pokemon-collection';
+// Backups use TCGdex card IDs, never database IDs, so they restore into any environment.
+export const encodeBackup = cards => ({format: BACKUP_FORMAT, version: 1, language: 'en', entries: cards.flatMap(card =>
+  Object.entries(card.owned).sort((a, b) => FINISH_ORDER.indexOf(a[0]) - FINISH_ORDER.indexOf(b[0])).map(([finish, quantity]) => ({cardId: card.id, finish, quantity})))});
+export function decodeBackup(value) {
+  if (value?.format !== BACKUP_FORMAT || value.version !== 1 || value.language !== 'en') throw Error('Not an English Pokémon collection backup.');
+  if (!Array.isArray(value.entries) || value.entries.length > 10000) throw Error('A backup holds at most 10,000 card finishes.');
+  const seen = new Set();
+  return value.entries.map(entry => {
+    if (typeof entry?.cardId !== 'string' || !entry.cardId || entry.cardId.length > 64 || !/^[a-z][a-z0-9_]{0,29}$/.test(entry.finish) || !Number.isInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > MAX_OWNED)
+      throw Error('Invalid entry in the backup.');
+    const key = `${entry.cardId}|${entry.finish}`;
+    if (seen.has(key)) throw Error('Duplicate card finish in the backup.');
+    seen.add(key);
+    return {cardId: entry.cardId, finish: entry.finish, quantity: entry.quantity};
+  });
+}
+export const backupCandidates = (entries, cardsByExternalId) => entries.map((entry, index) => {
+  const card = cardsByExternalId.get(entry.cardId) || null;
+  return {file: 'backup', line: index + 1, name: card?.name || entry.cardId, number: card?.localId || '', set: card?.setId || '', finish: entry.finish, quantity: entry.quantity, card,
+    reason: card ? '' : 'Not in the catalogue yet'};
+});
+
+const csvCell = value => { const text = String(value ?? ''); return '"' + (/^[=+\-@\t\r]/.test(text) ? "'" : '') + text.replace(/"/g, '""') + '"'; };
+export const exportCollectionCsv = cards => '\uFEFF' + 'Set code,Set,Number,Name,Rarity,Finish,Quantity,TCGdex ID\r\n' + cards.flatMap(card =>
+  Object.entries(card.owned).sort((a, b) => FINISH_ORDER.indexOf(a[0]) - FINISH_ORDER.indexOf(b[0])).map(([finish, quantity]) =>
+    [card.setCode, card.setName, card.number, card.name, card.rarity, finishLabel(finish), quantity, card.id].map(csvCell).join(','))).join('\r\n') + '\r\n';
+export const exportImportReport = rows => '\uFEFF' + 'File,Row,Card,Set,Number,Finish in file,Finish used,Owned now,In file,After import,Result\r\n' + rows.map(row =>
+  [row.file, row.line, row.name, row.set, row.number, row.variant || '', row.finish ? finishLabel(row.finish) : '', row.before ?? '', row.quantity ?? '', row.after ?? '', row.reason || (row.status === 'ready' ? 'Ready' : row.status)]
+    .map(csvCell).join(',')).join('\r\n');

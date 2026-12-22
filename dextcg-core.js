@@ -1,4 +1,4 @@
-import {exactKey as key,mergeQuantity} from './collection.js?v=0.13.7';
+import {exactKey as key,mergeQuantity} from './collection.js?v=0.13.8';
 const fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,'and').replace(/[^a-z0-9]/g,'');
 const setName=value=>fold(value).replace(/^ex(?=[a-z])/,'').replace(/blackstar(?=promos)/,'');
 const setId=value=>String(value||'').toLowerCase().replace(/pt/g,'.').replace(/\d+/g,n=>String(Number(n)));
@@ -29,21 +29,29 @@ export function parseDexCsv(source){
  return records.map(record=>({line:record.line,error:record.cells.length!==headers.length?'Column count does not match the header.':null,values:Object.fromEntries(headers.map((name,i)=>[name,(record.cells[i]||'').trim()]))}));
 }
 
-function prepareRow(record,file){
+function prepareRow(record,file,owned=false){
  const v=record.values,row={file,line:record.line,sourceId:v.id,locale:v.locale,set:v.set,number:v.number,name:v.name,variant:v.variant||'standard',quantity:0,status:'skipped',reason:record.error||''};
  if(row.reason)return row;
  if(!['international','english','en','enus','engb'].includes(fold(v.locale)))return {...row,reason:`Unsupported locale: ${v.locale||'unspecified'}. English cards only.`};
  if(/^(?:jpn|jap|jp|ja|cn|chn|zh|chs|cht|kor|kr|ko)[_-]/i.test(v.id))return {...row,reason:`Non-English source card ID: ${v.id}.`};
  if((v.type&&fold(v.type)!=='standard')||(v.placeholder&&!['false','0','no'].includes(v.placeholder.toLowerCase())))return {...row,reason:'Placeholder or unsupported row type.'};
- if(!/^\d+$/.test(v.folderquantity)||!/^\d+$/.test(v.quantity)||Number(v.folderquantity)>999||Number(v.quantity)>999)return {...row,reason:'Quantity and Folder Quantity must be whole numbers from 0 to 999.'};
- row.quantity=Math.max(0,Number(v.folderquantity)-Number(v.quantity));
- if(!row.quantity)return {...row,reason:'No missing copies (Folder Quantity minus Quantity).'};
+ if(owned){
+  // Owned copies are the Quantity column; Folder Quantity only says how many a folder wants.
+  if(!/^\d+$/.test(v.quantity)||Number(v.quantity)>9999)return {...row,reason:'Quantity must be a whole number from 0 to 9999.'};
+  row.quantity=Number(v.quantity);
+  if(!row.quantity)return {...row,reason:'Quantity is 0: no copies owned.'};
+ }else{
+  if(!/^\d+$/.test(v.folderquantity)||!/^\d+$/.test(v.quantity)||Number(v.folderquantity)>999||Number(v.quantity)>999)return {...row,reason:'Quantity and Folder Quantity must be whole numbers from 0 to 999.'};
+  row.quantity=Math.max(0,Number(v.folderquantity)-Number(v.quantity));
+  if(!row.quantity)return {...row,reason:'No missing copies (Folder Quantity minus Quantity).'};
+ }
  if(!v.set||!number(v.number)||!v.name)return {...row,reason:'Missing set, card number or card name.'};
  const variant=row.variant.toLowerCase().replace(/\s+/g,' ').trim();
  return {...row,variant,status:'pending',reason:''};
 }
 
-export async function resolveDexRows(files,{catalogue,loadSet,current=()=>true,progress=()=>{}}){
+// owned=true reads the Quantity column as copies owned (collection import); otherwise rows describe missing copies for wishlists.
+export async function resolveDexRows(files,{catalogue,loadSet,current=()=>true,progress=()=>{},owned=false}){
  const rows=[];
  for(const file of files){
   try{
@@ -51,7 +59,7 @@ export async function resolveDexRows(files,{catalogue,loadSet,current=()=>true,p
    const bytes=new Uint8Array(await file.arrayBuffer());
    const encoding=bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8';
    const parsed=parseDexCsv(new TextDecoder(encoding,{fatal:true}).decode(bytes));
-   rows.push(...parsed.map(record=>prepareRow(record,file.name)));
+   rows.push(...parsed.map(record=>prepareRow(record,file.name,owned)));
    if(rows.length>10000)throw Error('Choose at most 10,000 CSV rows per import.');
   }catch(error){if(rows.length>10000)throw error;rows.push({file:file.name,line:0,status:'skipped',reason:error.message})}
  }

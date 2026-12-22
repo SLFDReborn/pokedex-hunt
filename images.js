@@ -1,6 +1,6 @@
-import {imageCandidates} from './model.js?v=0.13.7';
-import {get} from './database.js?v=0.13.7';
-import {imageMetadataKey,preferredImageCandidates} from './image-policy.js?v=0.13.7';
+import {imageCandidates} from './model.js?v=0.13.8';
+import {get} from './database.js?v=0.13.8';
+import {imageMetadataKey,preferredImageCandidates} from './image-policy.js?v=0.13.8';
 export const IMAGE_CACHE='dex-hunt-images-v3';
 const LEGACY_CACHE='dex-hunt-images-v2';
 const remembered=new Map(), pending=new Map(), saved=new Map();

@@ -1,0 +1,307 @@
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.8';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.13.8';
+import {resolveDexRows} from './dextcg-core.js?v=0.13.8';
+import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport} from './pokemon-collection-core.js?v=0.13.8';
+
+const PAGE = 24, EXPORT_PAGE = 500, SAVE_CHUNK = 5000;
+const OWNERSHIP_TEXT = {owned: 'owned', all: 'in the catalogue', missing: 'not owned yet'};
+
+// getAccount() returns {local:true} without Supabase, {userId} when signed in, or null. Pokémon collections live in the database, so
+// they need an account. `catalogue` supplies the shared Pokémon catalogue: {index(), searchCards(query, offset, limit), cardsByExternalIds(ids)}.
+// Unlike Lorcana, the Pokémon catalogue is too large to download whole: the database filters and pages the cards against the collection.
+export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
+  const $ = id => document.getElementById(id);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  let account = null, collections = [], selectedId = null, context = null, index = null, generation = 0, searchToken = 0, loading = false, active = false, loaded = false, searchTimer = null;
+  let page = {cards: [], total: 0, summary: {copies: 0, cards: 0}, ownership: 'owned'};
+  let imp = null;
+  const accountKey = value => value?.local ? 'local' : value?.userId || '';
+  const cloud = () => !!account && !account.local;
+  const online = () => navigator.onLine !== false;
+  const selected = () => collections.find(c => c.id === selectedId) || null;
+  const editable = () => !!context && context.permission === 'owner' && online() && !loading;
+  const status = message => { $('pcolStatus').textContent = message; };
+  const download = (value, name, type) => { const url = URL.createObjectURL(new Blob([value], {type})), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+  const deriveContext = () => { const c = selected(); return cloud() && c ? {key: account.userId + ':' + c.id, collectionId: c.id, name: c.name, permission: c.permission} : null; };
+  const rememberCollections = () => { try { storeCollections(localStorage, account.userId, collections); } catch { /* the list still works without an offline copy */ } };
+  const renderPicker = () => renderCollectionPicker('pcol', {collections, selectedId, signedIn: cloud(), busy: loading || !!imp?.busy, online: online()});
+
+  function fillFilters(data) {
+    const keep = [$('pcolSet').value, $('pcolRarity').value, $('pcolKind').value];
+    $('pcolSet').innerHTML = '<option value="">All sets</option>' + [...data.sets].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || a.name.localeCompare(b.name))
+      .map(set => `<option value="${esc(set.id)}">${esc(set.name)}${set.code ? ' · ' + esc(set.code) : ''}</option>`).join('');
+    $('pcolRarity').innerHTML = '<option value="">Any rarity</option>' + data.rarityTiers.map(tier => `<option value="${esc(tier.code)}">${esc(tier.label)}</option>`).join('');
+    $('pcolKind').innerHTML = '<option value="">Any card type</option>' + data.cardKinds.map(kind => `<option value="${esc(kind.code)}">${esc(kind.label)}</option>`).join('');
+    for (const [id, value] of [['pcolSet', keep[0]], ['pcolRarity', keep[1]], ['pcolKind', keep[2]]]) if ([...$(id).innerHTML.matchAll(/value="([^"]*)"/g)].some(match => match[1] === value)) $(id).value = value;
+  }
+
+  function render() {
+    const busy = loading || !!imp?.busy;
+    $('pcolRefresh').disabled = busy || !cloud();
+    $('pcolImport').disabled = !editable() || !index;
+    $('pcolExport').disabled = !context || !online() || busy;
+    $('pcolBackup').disabled = !context || !online() || busy;
+    $('pcolSummary').textContent = context && loaded ? `${page.summary.copies} owned copies · ${page.summary.cards} cards` : 'No collection loaded.';
+    if (!account) { $('pcolGrid').innerHTML = '<div class="empty">Sign in to open your Pokémon collections.</div>'; $('pcolResults').textContent = ''; $('pcolMore').hidden = true; return; }
+    if (!cloud()) { $('pcolGrid').innerHTML = '<div class="empty">Pokémon collections are stored in your account. Sign in under Profile to use them.</div>'; $('pcolResults').textContent = ''; $('pcolMore').hidden = true; return; }
+    if (!context) { $('pcolGrid').innerHTML = '<div class="empty">Create or choose a collection to start adding cards.</div>'; $('pcolResults').textContent = ''; $('pcolMore').hidden = true; return; }
+    if (!loaded) { $('pcolGrid').innerHTML = `<div class="empty">${loading ? 'Loading…' : 'Connect to browse your Pokémon collection.'}</div>`; $('pcolResults').textContent = ''; $('pcolMore').hidden = true; return; }
+    const can = editable();
+    $('pcolResults').textContent = `${page.total} cards ${OWNERSHIP_TEXT[page.ownership]}${page.total > page.cards.length ? ` · showing ${page.cards.length}` : ''}`;
+    $('pcolGrid').innerHTML = page.cards.map(card => {
+      const finishes = [...new Set([...card.finishes, ...Object.keys(card.owned)])];
+      return `<article class="card pcol-card" data-card="${esc(card.uuid)}">${card.image ? `<img src="${esc(card.image)}" alt="${esc(card.name)}" loading="lazy" decoding="async">` : '<div class="card-preview">No image available</div>'}<h3>${esc(card.name)}</h3><p class="meta">${esc(card.setName)} · ${esc(card.number)}${card.rarity ? ' · ' + esc(card.rarity) : ''}</p>${finishes.map(finish => {
+        const label = finishLabel(finish), quantity = card.owned[finish] || 0, off = can && !card.saving ? '' : ' disabled';
+        return `<div class="pcol-finish" data-finish="${esc(finish)}"><span>${esc(label)}</span><button class="secondary" type="button" data-delta="-1" aria-label="One fewer ${esc(label)} ${esc(card.name)}"${quantity > 0 ? off : ' disabled'}>−</button><input type="number" min="0" max="9999" step="1" value="${quantity}" aria-label="${esc(card.name)}: ${esc(label)} copies owned"${off}><button class="secondary" type="button" data-delta="1" aria-label="One more ${esc(label)} ${esc(card.name)}"${off}>＋</button></div>`;
+      }).join('')}</article>`;
+    }).join('') || `<div class="empty">${page.ownership === 'owned' ? 'No owned cards match these filters. Choose All cards to add some.' : 'No cards match these filters.'}</div>`;
+    $('pcolMore').hidden = page.cards.length >= page.total;
+  }
+
+  async function loadCollections(acct) {
+    let list;
+    if (online()) {
+      // Accept pending invitations first so a freshly shared collection shows up immediately.
+      try { await rpc('collection_claim_invites', {}); } catch { /* the list below still loads */ }
+      list = await rpc('collection_list_mine', {});
+      try { list = storeCollections(localStorage, acct.userId, list); } catch { notify('Collections loaded, but this browser could not save an offline copy.', true); }
+    } else list = readCollections(localStorage, acct.userId) || [];
+    collections = list;
+    let remembered = null; try { remembered = localStorage.getItem(selectedCollectionKey(acct.userId)); } catch { /* no remembered choice */ }
+    selectedId = chooseCollection(collections, remembered)?.id || null;
+  }
+
+  function searchArguments(offset) {
+    const setId = $('pcolSet').value, kindCode = $('pcolKind').value, rarity = $('pcolRarity').value;
+    const set = setId ? index.sets.find(candidate => candidate.id === setId) : null, kind = kindCode ? index.cardKinds.find(candidate => candidate.code === kindCode) : null;
+    return {p_collection_id: context.collectionId, p_game: 'pokemon', p_language: 'en', p_ownership: $('pcolFilter').value || 'owned', p_query: $('pcolSearch').value.trim(),
+      p_set_ids: set ? [set.uuid] : null, p_number: $('pcolNumber').value.trim(), p_trait_ids: kind ? [kind.id] : null, p_rarity_tiers: rarity ? [rarity] : null, p_limit: PAGE, p_offset: offset};
+  }
+  // Each search replaces the page unless it asks for more; answers that arrive after a newer search or a collection change are dropped.
+  async function runSearch(reset = true) {
+    if (!context || !cloud() || !index) return;
+    if (!online()) { loaded = false; render(); status('Offline. Connect to browse your Pokémon collection.'); return; }
+    const token = ++searchToken, ctx = context, offset = reset ? 0 : page.cards.length, args = searchArguments(offset);
+    try {
+      const result = await rpc('collection_search', args);
+      if (token !== searchToken || ctx !== context) return;
+      const cards = (result.cards || []).map(collectionCard);
+      page = {cards: reset ? cards : [...page.cards, ...cards], total: Number(result.total) || 0, ownership: args.p_ownership,
+        summary: {copies: Number(result.summary?.copies) || 0, cards: Number(result.summary?.cards) || 0}};
+      loaded = true;
+      status(ctx.permission === 'owner' ? 'Changes are saved to this collection as you make them.' : 'View only · the owners of this collection edit it.');
+    } catch (error) { if (token === searchToken) { loaded = false; status(`Could not load cards. ${error.message}`); } }
+    finally { if (token === searchToken) render(); }
+  }
+
+  async function refresh() {
+    if (!active) return;
+    const acct = account, token = ++generation;
+    closeImport(); loading = true; render(); renderPicker();
+    status('Loading your collection…');
+    try {
+      if (!acct) { context = null; status('Sign in under Profile to open your Pokémon collections.'); return; }
+      if (acct.local) { context = null; status('Pokémon collections need an account. Sign in under Profile.'); return; }
+      await loadCollections(acct); if (token !== generation) return;
+      context = deriveContext(); renderPicker();
+      if (!context) { page = {cards: [], total: 0, summary: {copies: 0, cards: 0}, ownership: 'owned'}; loaded = false; status(collections.length ? 'Choose a collection.' : 'Create your first collection to start tracking cards.'); return; }
+      if (online()) { index = await catalogue.index(); if (token !== generation) return; fillFilters(index); }
+      else if (!index) { status('Connect once to load the Pokémon catalogue.'); return; }
+      await runSearch(true);
+    } catch (error) { if (token === generation) { loaded = false; status(`Could not load your collection. ${error.message}`); } }
+    finally { if (token === generation) { loading = false; render(); renderPicker(); } }
+  }
+
+  async function selectCollection(id) {
+    if (!cloud() || !collections.some(c => c.id === id)) return;
+    selectedId = id; try { localStorage.setItem(selectedCollectionKey(account.userId), id); } catch { /* the choice is just not remembered */ }
+    closeImport(); context = deriveContext(); loaded = false; page = {cards: [], total: 0, summary: {copies: 0, cards: 0}, ownership: page.ownership};
+    loading = true; render(); renderPicker(); status('Loading cards…');
+    const token = ++generation;
+    try { await runSearch(true); } finally { if (token === generation) { loading = false; render(); renderPicker(); } }
+  }
+
+  setupCollectionSharing('pcol', {rpc, host: {
+    userId: () => account?.userId || null, selectedId: () => selectedId, selected, select: selectCollection,
+    created: async created => { collections = [...collections, {id: created.id, name: created.name, permission: 'owner', revision: 0}]; rememberCollections(); await selectCollection(created.id); },
+    renamed: name => { const c = selected(); if (!c) return; c.name = name; rememberCollections(); context = deriveContext(); renderPicker(); render(); },
+    accessChanged: async () => { if (online() && cloud()) { collections = await rpc('collection_list_mine', {}); rememberCollections(); if (!selected()) selectedId = null; context = deriveContext(); render(); renderPicker(); } }
+  }});
+
+  // ---- filters
+  const research = () => { clearTimeout(searchTimer); if (context && index) runSearch(true); };
+  $('pcolSearch').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(research, 300); });
+  $('pcolNumber').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(research, 300); });
+  for (const id of ['pcolSet', 'pcolRarity', 'pcolKind', 'pcolFilter']) $(id).addEventListener('change', research);
+  $('pcolMore').onclick = () => runSearch(false);
+  $('pcolRefresh').onclick = refresh;
+
+  // ---- editing copies: every change is an additive adjustment, so two people editing never overwrite each other
+  async function adjust(cardId, finish, delta) {
+    const card = page.cards.find(c => c.uuid === cardId), ctx = context;
+    if (!card || card.saving || !editable()) return;
+    const before = card.owned[finish] || 0, after = Math.min(9999, Math.max(0, before + delta));
+    if (after === before) { render(); return; }
+    card.saving = true; render();
+    try {
+      const result = await rpc('collection_adjust_item', {p_collection_id: ctx.collectionId, p_card_id: card.uuid, p_finish: finish, p_quantity_delta: after - before, p_operation_id: crypto.randomUUID()});
+      if (ctx !== context) return;
+      const wasOwned = ownedCopies(card) > 0, quantity = Number(result?.quantity);
+      if (quantity > 0) card.owned[finish] = quantity; else delete card.owned[finish];
+      page.summary = {copies: Math.max(0, page.summary.copies + quantity - before), cards: Math.max(0, page.summary.cards + (ownedCopies(card) > 0 ? 1 : 0) - (wasOwned ? 1 : 0))};
+      status('Saved.');
+    } catch (error) { status(`Could not save. ${error.message}`); }
+    finally { card.saving = false; if (ctx === context) render(); }
+  }
+  $('pcolGrid').addEventListener('click', event => {
+    const button = event.target.closest('[data-delta]'); if (!button) return;
+    const row = button.closest('[data-finish]'), card = button.closest('[data-card]'); if (!row || !card) return;
+    adjust(card.dataset.card, row.dataset.finish, Number(button.dataset.delta));
+  });
+  $('pcolGrid').addEventListener('change', event => {
+    const input = event.target.closest?.('input'), row = input?.closest('[data-finish]'), card = input?.closest('[data-card]'); if (!input || !row || !card) return;
+    const target = Number(input.value), current = page.cards.find(c => c.uuid === card.dataset.card)?.owned[row.dataset.finish] || 0;
+    if (!Number.isInteger(target) || target < 0 || target > 9999) { render(); status('Enter a whole number of copies from 0 to 9999.'); return; }
+    adjust(card.dataset.card, row.dataset.finish, target - current);
+  });
+
+  // ---- import: DexTCG CSV exports (copies owned) and this app's own backups
+  const importDialog = () => $('pcolImportDialog');
+  function closeImport() { imp = null; if (importDialog().open) importDialog().close(); $('pcolImportFiles').value = ''; $('pcolImportRows').replaceChildren(); }
+  const importValid = () => !!imp && !!context && imp.context.key === context.key && editable();
+  const importMode = () => $('pcolImportMode').value === 'add' ? 'add' : 'set';
+  const importFinishMode = () => $('pcolImportFinish').value === 'ignore' ? 'ignore' : 'match';
+  function renderImport() {
+    const plan = imp?.plan;
+    $('pcolImportPreview').disabled = !imp || imp.busy;
+    $('pcolImportFiles').disabled = !imp || imp.busy;
+    $('pcolImportApply').disabled = !plan || imp.busy || imp.applied || !plan.entries.length || !importValid();
+    $('pcolImportReport').disabled = !plan;
+    $('pcolImportCancel').disabled = !!imp?.busy;
+    if (!plan) { $('pcolImportSummary').textContent = ''; $('pcolImportRows').replaceChildren(); return; }
+    const c = plan.counts;
+    $('pcolImportSummary').textContent = `${plan.entries.length} card finishes to update · ${c.unchanged} already owned in this quantity · ${c.duplicate} repeated rows · ${c.skipped} skipped. ${importMode() === 'add' ? 'Counts are added to the copies you own, so importing the same file twice adds them twice.' : 'Counts replace the owned quantity of the cards in the file; other cards stay as they are, and repeating the import changes nothing.'}`;
+    $('pcolImportRows').innerHTML = plan.rows.map(row => `<tr><td>${esc(row.file)}${row.line ? ' · ' + row.line : ''}</td><td>${esc(row.name || '—')}${row.number ? ' #' + esc(row.number) : ''}</td><td>${esc(row.set || '—')}</td><td>${esc(row.variant || (row.finish ? finishLabel(row.finish) : '—'))}</td><td>${row.status === 'skipped' || row.status === 'duplicate' ? '—' : esc(row.before)}</td><td>${esc(row.quantity ?? '—')}</td><td>${row.status === 'ready' ? esc(row.after) : '—'}</td><td>${esc(row.status === 'ready' ? 'Ready' : row.reason)}</td></tr>`).join('');
+    $('pcolImportApply').textContent = `Import ${plan.entries.length} card finishes`;
+  }
+  const replan = () => { if (imp?.candidates) imp.plan = planOwned(imp.candidates, {existing: imp.existing, mode: importMode(), finishMode: importFinishMode()}); renderImport(); };
+  $('pcolImport').onclick = () => {
+    if (!editable()) { notify('Select a collection you own before importing cards.', true); return; }
+    imp = {context, busy: false, applied: false, candidates: null, plan: null};
+    $('pcolImportFiles').value = ''; $('pcolImportMode').value = 'set'; $('pcolImportFinish').value = 'match';
+    $('pcolImportStatus').textContent = 'Choose DexTCG CSV exports or a Pokédex Hunt backup (.json), then preview. Nothing changes until you import.';
+    $('pcolImportName').textContent = 'Import into: ' + context.name; renderImport(); importDialog().showModal();
+  };
+  async function loadSetCards(id, current) {
+    const cards = [];
+    for (let offset = 0; ; offset += 500) {
+      if (!current()) return [];
+      const result = await catalogue.searchCards({p_pokemon: '', p_set_ids: [id], p_number: ''}, offset, 500);
+      cards.push(...result.cards);
+      if (offset + result.cards.length >= result.total) return cards;
+      if (!result.cards.length) throw Error('The catalogue changed during matching; preview again.');
+    }
+  }
+  $('pcolImportPreview').onclick = async () => {
+    if (!imp || imp.busy || !importValid()) return;
+    const files = [...$('pcolImportFiles').files];
+    if (!files.length) { $('pcolImportStatus').textContent = 'Choose at least one file.'; return; }
+    if (files.length > 30) { $('pcolImportStatus').textContent = 'Choose at most 30 files at a time.'; return; }
+    const state = imp, ctx = context, current = () => imp === state && importValid();
+    state.busy = true; state.applied = false; state.candidates = null; state.plan = null; renderImport(); renderPicker();
+    try {
+      if (!online()) throw Error('Connect to match cards against the catalogue.');
+      $('pcolImportStatus').textContent = 'Reading files, the catalogue and your collection…';
+      const knownIndex = await catalogue.index(), snapshot = await rpc('collection_get', {p_collection_id: ctx.collectionId});
+      if (!Array.isArray(snapshot?.items)) throw Error('Invalid collection from the database.');
+      if (!current()) return;
+      state.existing = new Map(snapshot.items.filter(item => !item.game || item.game === 'pokemon').map(item => [`${item.cardId}|${item.finish}`, item.quantity]));
+      state.revision = Number(snapshot.revision);
+      const candidates = [], csv = files.filter(file => !/\.json$/i.test(file.name)), json = files.filter(file => /\.json$/i.test(file.name));
+      if (csv.length) {
+        const rows = await resolveDexRows(csv, {catalogue: knownIndex, owned: true, current, progress: message => { if (current()) $('pcolImportStatus').textContent = message; }, loadSet: id => loadSetCards(id, current)});
+        if (!rows) return;
+        candidates.push(...dexCandidates(rows));
+      }
+      for (const file of json) {
+        if (file.size > 3000000) { candidates.push({file: file.name, line: 0, quantity: 0, card: null, reason: 'Choose a file smaller than 3 MB.'}); continue; }
+        let entries;
+        try { entries = decodeBackup(JSON.parse(await file.text())); } catch (error) { candidates.push({file: file.name, line: 0, quantity: 0, card: null, reason: error.message}); continue; }
+        const found = new Map();
+        for (let i = 0; i < entries.length; i += 500) {
+          if (!current()) return;
+          for (const card of await catalogue.cardsByExternalIds([...new Set(entries.slice(i, i + 500).map(entry => entry.cardId))])) found.set(card.id, card);
+        }
+        candidates.push(...backupCandidates(entries, found).map(row => ({...row, file: file.name})));
+      }
+      if (!current()) return;
+      if (candidates.length > 10000) throw Error('Choose files with at most 10,000 rows in total.');
+      state.candidates = candidates; replan();
+      $('pcolImportStatus').textContent = state.plan.entries.length ? 'Preview ready. Review the skipped rows, then import. Nothing has been changed yet.' : 'Nothing to import: no row matched a card that would change your collection.';
+    } catch (error) { if (imp === state) $('pcolImportStatus').textContent = error.message; }
+    finally { if (imp === state) { state.busy = false; renderImport(); renderPicker(); } }
+  };
+  $('pcolImportFiles').onchange = () => { if (!imp) return; imp.candidates = null; imp.plan = null; imp.applied = false; renderImport(); $('pcolImportStatus').textContent = 'Files changed. Preview them before importing.'; };
+  $('pcolImportMode').onchange = replan;
+  $('pcolImportFinish').onchange = replan;
+  $('pcolImportApply').onclick = async () => {
+    if (!imp || imp.busy || imp.applied || !importValid() || !imp.plan?.entries.length) return;
+    const state = imp, ctx = context, entries = imp.plan.entries;
+    state.busy = true; renderImport(); renderPicker(); $('pcolImportStatus').textContent = 'Saving to the collection…';
+    try {
+      let revision = state.revision;
+      for (let i = 0; i < entries.length; i += SAVE_CHUNK) {
+        const result = await rpc('collection_set_items', {p_collection_id: ctx.collectionId, p_expected_revision: revision, p_operation_id: crypto.randomUUID(),
+          p_items: entries.slice(i, i + SAVE_CHUNK).map(entry => ({cardId: entry.cardId, finish: entry.finish, quantity: entry.quantity})), p_replace: false});
+        revision = Number(result?.revision);
+      }
+      state.applied = true; state.revision = revision;
+      $('pcolImportStatus').textContent = `Imported ${entries.length} card finishes into ${ctx.name}. Skipped rows were not added.`;
+      if (imp === state && ctx === context) runSearch(true);
+    } catch (error) {
+      if (imp === state) $('pcolImportStatus').textContent = error.code === '40001' ? 'The collection changed while you were importing. Preview the files again.' : `Import could not finish: ${error.message}`;
+    } finally { if (imp === state) { state.busy = false; renderImport(); renderPicker(); } }
+  };
+  $('pcolImportReport').onclick = () => { if (imp?.plan) download(exportImportReport(imp.plan.rows), 'pokemon-import-report.csv', 'text/csv;charset=utf-8'); };
+  $('pcolImportCancel').onclick = closeImport;
+  importDialog().addEventListener('cancel', event => { if (imp?.busy) event.preventDefault(); });
+  importDialog().addEventListener('close', () => { imp = null; });
+
+  // ---- export: every owned card, read page by page
+  async function ownedCards() {
+    const cards = [], ctx = context;
+    for (let offset = 0; ; offset += EXPORT_PAGE) {
+      const result = await rpc('collection_search', {p_collection_id: ctx.collectionId, p_game: 'pokemon', p_language: 'en', p_ownership: 'owned', p_query: '', p_set_ids: null,
+        p_number: '', p_trait_ids: null, p_rarity_tiers: null, p_limit: EXPORT_PAGE, p_offset: offset});
+      cards.push(...(result.cards || []).map(collectionCard));
+      if (offset + (result.cards || []).length >= Number(result.total) || !(result.cards || []).length) return cards;
+    }
+  }
+  async function exportWith(build, name, type, done) {
+    if (!context || !online()) return;
+    status('Preparing the export…');
+    try { const cards = await ownedCards(); download(build(cards), name, type); status(done); }
+    catch (error) { status(`Could not export. ${error.message}`); }
+  }
+  $('pcolExport').onclick = () => exportWith(exportCollectionCsv, 'pokemon-collection.csv', 'text/csv;charset=utf-8', 'Collection exported as a spreadsheet file.');
+  $('pcolBackup').onclick = () => exportWith(cards => JSON.stringify(encodeBackup(cards), null, 2), 'pokemon-collection.json', 'application/json', 'Backup downloaded. Import it here to restore these copies.');
+
+  window.addEventListener('online', () => { if (active) refresh(); });
+  window.addEventListener('offline', () => { if (active) { render(); renderPicker(); status('Offline. Connect to browse and edit your collection.'); } });
+  function contextChanged() {
+    const next = getAccount();
+    if (accountKey(next) === accountKey(account)) { account = next; return false; }
+    account = next; collections = []; selectedId = null; context = null; loaded = false; index = null;
+    page = {cards: [], total: 0, summary: {copies: 0, cards: 0}, ownership: 'owned'};
+    generation++; searchToken++; loading = false; closeImport(); render(); renderPicker();
+    if (active) { refresh(); return true; }
+    return false;
+  }
+  // Leaving and returning keeps what was loaded; Refresh (or a different account) reloads.
+  function setActive(value) {
+    active = value;
+    const started = contextChanged();
+    if (!active) closeImport(); else if (!started && (!loaded || !context)) refresh();
+  }
+  return {contextChanged, setActive};
+}
