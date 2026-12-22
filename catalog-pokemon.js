@@ -1,5 +1,5 @@
 // Converts one raw TCGdex card and set into records for the catalog_import_set RPC. Pure: no network access.
-import {MAX_DEX, normalizeImage} from './model.js?v=0.13.5';
+import {MAX_DEX, normalizeImage} from './model.js?v=0.13.6';
 
 export const POKEMON_GAME = 'pokemon';
 export const POKEMON_PROVIDER = 'tcgdex';

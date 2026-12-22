@@ -1,19 +1,20 @@
-import {setupLorcana} from './lorcana.js?v=0.13.5';
-import {imageDisplayUrl} from './image-policy.js?v=0.13.5';
-import {refreshSavedCards,mergeCatalogueMetadata} from './catalogue-cache.js?v=0.13.5';
-import {exactIdentity,exactKey,decodeCollectionBackup,mergeCollection} from './collection.js?v=0.13.5';
-import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.13.5';
-import {demo} from './demo.js?v=0.13.5';
-import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.13.5';
-import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue,clearSavedImages} from './images.js?v=0.13.5';
-import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.13.5';
-import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.13.5';
-import {sharedCatalogueIndex,sharedCardsByIds,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex} from './shared-catalogue.js?v=0.13.5';
-import {setupCatalogDatabaseAdmin} from './catalog-admin.js?v=0.13.5';
-import {setupSocialFinds} from './social-finds.js?v=0.13.5';
-import {setupDexImport} from './dextcg-import.js?v=0.13.5';
-import {createSharingLoader} from './list-sharing.js?v=0.13.5';
-import {setupTestAccounts} from './test-accounts.js?v=0.13.5';
+import {setupLorcana} from './lorcana.js?v=0.13.6';
+import {setupLorcanaLists} from './lorcana-lists.js?v=0.13.6';
+import {imageDisplayUrl} from './image-policy.js?v=0.13.6';
+import {refreshSavedCards,mergeCatalogueMetadata} from './catalogue-cache.js?v=0.13.6';
+import {exactIdentity,exactKey,decodeCollectionBackup,mergeCollection} from './collection.js?v=0.13.6';
+import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.13.6';
+import {demo} from './demo.js?v=0.13.6';
+import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.13.6';
+import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue,clearSavedImages} from './images.js?v=0.13.6';
+import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.13.6';
+import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.13.6';
+import {sharedCatalogueIndex,sharedCardsByIds,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex} from './shared-catalogue.js?v=0.13.6';
+import {setupCatalogDatabaseAdmin} from './catalog-admin.js?v=0.13.6';
+import {setupSocialFinds} from './social-finds.js?v=0.13.6';
+import {setupDexImport} from './dextcg-import.js?v=0.13.6';
+import {createSharingLoader} from './list-sharing.js?v=0.13.6';
+import {setupTestAccounts} from './test-accounts.js?v=0.13.6';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const trustedUrl=s=>{try{const u=new URL(s);return u.protocol==='https:'?u.href:'./icon.svg'}catch{return './icon.svg'}};
@@ -41,18 +42,20 @@ function switchWantsContext(context){
  let extras=collection?{quantities:collection.quantities,cards:collection.cards}:readExtras(nextExtrasKey);if(!extras&&localStorage.getItem(legacyClaimKey)===contextId){extras=readExtras(key+':extras');if(extras)localStorage.setItem(nextExtrasKey,JSON.stringify(extras))}activeWantsKey=nextKey;activeExtrasKey=nextExtrasKey;wants=next||{};wantQuantities=extras?.quantities||{};exactWants=extras?.cards||{};normalizeExtras();limit=60;render();
 }
 let db=physicalCatalogue(demo),chosen=new Set(),limit=60,busy=false,noticeTimer,sync=null,syncStarting=false,sharingRows=[],sharingLoading=false,shoppingOverview={lists:[],byList:{}},syncState={mode:configured?'connecting':'local-only',message:configured?'Preparing private-list sign-in…':'Local-only mode. Add the public Supabase configuration to enable family sync.'};
-const lorcana=setupLorcana({rpc:authenticatedRpc,notify,getAccount:()=>{
+const lorcanaAccount=()=>{
  if(!configured)return {local:true};
- const state=syncState;
- return state.user&&['ready','syncing','offline'].includes(state.mode)?{userId:state.user.id}:null;
-}});
+ // The signed-in person stays the same through transient sync states (resuming a tab, retrying), so screens do not reload.
+ return syncState.user?{userId:syncState.user.id}:null;
+};
+const lorcana=setupLorcana({rpc:authenticatedRpc,notify,getAccount:lorcanaAccount});
+const lorcanaLists=setupLorcanaLists({rpc:authenticatedRpc,notify,getAccount:lorcanaAccount,loadCatalogue:()=>lorcana.loadCatalogue()});
 $('gameSelect').onchange=()=>{
  const isLorcana=$('gameSelect').value==='lorcana';document.body.dataset.game=isLorcana?'lorcana':'pokemon';
  $('lorcanaSection').hidden=!isLorcana;
  document.querySelector('.hero h2').textContent=isLorcana?'Your stories, one card at a time.':'Every Pokémon deserves a spot.';
  document.querySelector('.hero > div > p:last-child').textContent=isLorcana?'Keep track of your English Lorcana cards, regular and foil.':'Find the English cards you still need, one set at a time.';
  if(isLorcana)openTab('collection');else if(document.body.dataset.tab==='collection')openTab('catalog');
- lorcana.setActive(isLorcana);
+ lorcana.setActive(isLorcana);lorcanaLists.setActive(isLorcana);pushRoute();
 };
 const sharingLoader=createSharingLoader({
  getContext:()=>({userId:syncState.user?.id,listId:syncState.list?.listId,canManage:syncState.canManageList&&sync?.canManageList()}),
@@ -115,7 +118,17 @@ function openTab(tab){
  if(tab==='shop'&&!lorcanaMode&&navigator.onLine)prepareSearchIndex().then(()=>{renderSets();renderCards()}).catch(error=>notify('Using saved sets. Could not refresh the set index: '+error.message,true));
 }
 function selectCatalogTab(tab){catalogTab=tab;for(const id of ['wants','exact'])$(id).hidden=id!==tab;document.querySelectorAll('[data-catalog-tab]').forEach(button=>{const selected=button.dataset.catalogTab===tab;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1})}
-document.querySelectorAll('.bottom-nav [data-tab]').forEach(button=>button.onclick=()=>openTab(button.dataset.tab));
+document.querySelectorAll('.bottom-nav [data-tab]').forEach(button=>button.onclick=()=>{openTab(button.dataset.tab);pushRoute()});
+// The address mirrors the game and tab (#lorcana/catalog), so reloads, links and the back button return to the same screen.
+let routing=false;
+const ROUTE=/^#(pokemon|lorcana)\/(collection|catalog|shop|manage)$/;
+function pushRoute(){if(routing)return;const hash=`#${$('gameSelect').value}/${document.body.dataset.tab}`;if(location.hash!==hash)history.pushState(null,'',hash)}
+function applyRoute(){
+ const match=ROUTE.exec(location.hash);if(!match)return;
+ routing=true;
+ try{if($('gameSelect').value!==match[1]){$('gameSelect').value=match[1];$('gameSelect').onchange()}openTab(match[2])}finally{routing=false}
+}
+window.addEventListener('popstate',applyRoute);
 document.querySelectorAll('[data-catalog-tab]').forEach(button=>{button.onclick=()=>selectCatalogTab(button.dataset.catalogTab);button.onkeydown=event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const tab=event.key==='Home'?'wants':event.key==='End'?'exact':catalogTab==='wants'?'exact':'wants';selectCatalogTab(tab);$(tab==='wants'?'pokemonTab':'cardsTab').focus()}}});
 function renderWants(){const q=$('wantSearch').value.trim().toLowerCase(),f=$('wantFilter').value;const rows=Object.keys(wants).map(Number).filter(n=>(f==='all'||wants[n]===f)&&(!q||[name(n),String(n),'#'+pad(n),pad(n)].some(v=>v.toLowerCase().includes(q)))).sort((a,b)=>(wants[a]==='red'?0:1)-(wants[b]==='red'?0:1)||a-b);
  $('wantGrid').innerHTML=rows.length?rows.map(n=>{const quantity=wantQuantities[n]||1;return `<article class="want ${wants[n]==='orange'?'orangeborder':''}"><span class="number">#${pad(n)}</span>${img(sprite(n),name(n))}<h3>${esc(name(n))}</h3><div class="target-badges">${status(wants[n])}<span class="quantity">×${quantity}</span></div><div class="actions"><button class="secondary" data-move="${n}">${wants[n]==='red'?'To upgrade':'To missing'}</button><button class="secondary" data-more-species="${n}">Need another</button><button class="primary" data-done="${n}">${quantity>1?'Found one':'Collected'}</button></div></article>`}).join(''):empty(Object.keys(wants).length?'No Pokémon match the filter.':configured&&!syncState?.user?'Sign in under Profile to open your collection.':'No Pokémon yet. Tap Add Pokémon to start your collection.');
@@ -244,7 +257,7 @@ function renderCards(){scheduleSharedHunt();updateShopSummary();const rows=resul
 
 }
 function renderSync(){
- lorcana.contextChanged();
+ lorcana.contextChanged();lorcanaLists.contextChanged();
  dexImporter.contextChanged();
  const state=syncState||{},connected=!!state.list,signedIn=!!state.user,decision=state.mode==='needs-import',owner=state.list?.permission==='owner';
  $('syncPanel').dataset.state=state.mode||'local-only';
@@ -634,4 +647,4 @@ window.addEventListener('storage',event=>{if(event.key?.startsWith('dex-hunt-syn
 window.addEventListener('online',()=>{sharedHuntKey='';clearCatalogueIndex();render();sync?sync.retry():initializeSync()});window.addEventListener('offline',()=>{render();sync?.refresh()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){sync?.retry().catch(error=>notify(error.message,true));checkCatalogueRevision()}});
 const serviceWorkerReady='serviceWorker'in navigator?navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).catch(e=>{notify('Offline app shell could not be enabled: '+e.message,true)}):Promise.resolve();
-render();initializeSync();loadDb().then(saved=>{if(saved?.sets&&saved?.cards){db=physicalCatalogue(saved);render();storeDb(db).catch(()=>{})}}).catch(e=>notify('Could not load the saved catalogue: '+e.message,true));
+render();initializeSync();applyRoute();loadDb().then(saved=>{if(saved?.sets&&saved?.cards){db=physicalCatalogue(saved);render();storeDb(db).catch(()=>{})}}).catch(e=>notify('Could not load the saved catalogue: '+e.message,true));

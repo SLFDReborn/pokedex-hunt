@@ -11,6 +11,7 @@ import {testWishlistLists} from './test-wishlist-lists-database.mjs';
 import {testWishlistWants} from './test-wishlist-wants-database.mjs';
 import {testWishlistFinds} from './test-wishlist-finds-database.mjs';
 import {testCutover, testCleanup} from './test-cutover-database.mjs';
+import {testWishlistGames} from './test-wishlist-games-database.mjs';
 import EmbeddedPostgres from 'embedded-postgres';
 import {Client} from 'pg';
 import assert from 'node:assert/strict';
@@ -66,8 +67,9 @@ try {
     grant usage on schema public,auth to anon,authenticated;
     grant execute on function auth.uid() to anon,authenticated;`);
   const migrations = (await readdir('supabase/migrations')).filter(name => name.endsWith('.sql')).sort();
-  const cutover = migrations.find(name => name.includes('wishlist_cutover')), cleanup = migrations.find(name => name.includes('legacy_cleanup'));
-  const history = migrations.filter(name => name !== cutover && name !== cleanup);
+  const late = ['wishlist_cutover', 'legacy_cleanup', 'wishlist_games', 'catalog_images'].map(key => migrations.find(name => name.includes(key)));
+  const [cutover, cleanup, games, images] = late;
+  const history = migrations.filter(name => !late.includes(name));
   for (const name of history.filter(name => name < '202612190009')) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
   for (const [id, name] of [[alice, 'alice'], [bob, 'bob'], [claire, 'claire'], [outsider, 'outsider']]) {
     await admin.query("insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,$2,now(),$3)", [id, `${name}@example.test`, {full_name: name}]);
@@ -204,6 +206,7 @@ try {
   await testAccounts({admin,actor,check,alice,bob,outsider,listId});
   await testCutover({admin,actor,check,alice,bob,claire,outsider,listId,oldOperationId:oldId,applyCutover:async()=>admin.query(await readFile(join('supabase/migrations',cutover),'utf8'))});
   await testCleanup({admin,actor,check,alice,bob,outsider,applyCleanup:async()=>admin.query(await readFile(join('supabase/migrations',cleanup),'utf8'))});
+  await testWishlistGames({admin,actor,check,alice,bob,claire,outsider,applyGames:async()=>admin.query(await readFile(join('supabase/migrations',games),'utf8')),applyImages:async()=>admin.query(await readFile(join('supabase/migrations',images),'utf8'))});
   console.log(`${passed} PostgreSQL integration checks passed. Temporary data: ${directory}`);
 } finally {
   if (admin) { await admin.query('rollback').catch(() => {}); await admin.end(); }

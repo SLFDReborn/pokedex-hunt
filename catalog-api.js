@@ -1,5 +1,5 @@
 // Thin client for the catalogue read RPCs: validates arguments, chunks large requests and returns plain objects.
-import {catalogueRpc} from './supabase-sync.js?v=0.13.5';
+import {catalogueRpc} from './supabase-sync.js?v=0.13.6';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CARD_CHUNK = 500, ALIAS_CHUNK = 1000;

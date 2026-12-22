@@ -4,7 +4,22 @@ Implemented locally in 0.12.0 and moved onto the database collections in the unr
 
 ## Use the collection
 
-Choose **Disney Lorcana** in Card game and open the **Collection** tab. Both games share four tabs: Collection (the cards you own), Manage lists (wishlists), Hunt and Profile. For Lorcana, Manage lists and Hunt show a "coming soon" note until wishlists move onto the new data model; for Pokémon, Collection shows one until Pokémon collections exist. Signed-in people work in **collections**: pick one in the Collection menu, create a new one with **New collection**, and use **Share…** to rename it and control who can see it. A collection is independent of your Pokémon wishlists. Owners edit counts; viewers can browse and export. Choose All cards to start adding copies, or filter by owned/missing, set, name, number or ink color. Regular and foil quantities are independent. Distinct printings remain distinct, including reprints and special rarities.
+Choose **Disney Lorcana** in Card game and open the **Collection** tab. Both games share four tabs: Collection (the cards you own), Manage lists (wishlists), Hunt and Profile. For Lorcana, Hunt shows a "coming soon" note until it moves onto wishlists; for Pokémon, Collection shows one until Pokémon collections exist. Signed-in people work in **collections**: pick one in the Collection menu, create a new one with **New collection**, and use **Share…** to rename it and control who can see it. A collection is independent of your Pokémon wishlists. Owners edit counts; viewers can browse and export. Choose All cards to start adding copies, or filter by owned/missing, set, name, number or ink color. Regular and foil quantities are independent. Distinct printings remain distinct, including reprints and special rarities.
+
+## Wishlists
+
+Open **Manage lists** with Disney Lorcana selected. A Lorcana wishlist belongs to Lorcana only (Pokémon lists never show here) and says what you are looking for. Create one with **New wishlist**, optionally comparing it with one of your collections, and use **Settings & sharing…** to rename it, invite people as Owner or Viewer by email, or delete it. Owners edit together; viewers can read it and, once Hunt arrives for Lorcana, report a card they found.
+
+**Add to wishlist** offers four kinds of wants, each with an optional finish (any, regular only or foil only):
+
+| You look for | Modes | Example |
+| --- | --- | --- |
+| A specific card (search by name, number, set or ink) | Need or Upgrade, with a quantity | Elsa – Snow Queen ×2 |
+| A character | Need (any card of the character), Upgrade or Collect | Collect all Stitch cards |
+| A whole set | Collect | Complete Rise of the Floodborn, foil |
+| An ink, card type or subtype | Collect | Every Ruby song |
+
+**Need:** you need this many; it counts as found once the linked collection holds that many copies (Hunt applies this in the next release). **Upgrade:** you want another copy even if you own one. **Collect:** you want every matching card; the ones the collection lacks are what Hunt will show. Collect requires a linked collection, because without one there is nothing to compare against. Each want can be changed between its allowed modes, adjusted with − and ＋ (Need and Upgrade) or removed. Cards show their own image. Characters, franchises, inks, card types and sets have no artwork in the data, so they show a card that stands for them (the newest card with that character, franchise or ink; the first card of a set); the same images appear in the search results and in the preview of what you are about to add. Wishlists need a connection; there is no offline queue yet. The screen keeps what it loaded when you switch tabs or come back to the app: use **Refresh** to pick up changes other people made (the time of the last load is shown). The address shows the game and tab (for example `#lorcana/catalog`), so reloads, links and the back button return to the same screen.
 
 **Sharing:** owners invite people by email as Owner or Viewer. Someone who already has an account is added immediately; otherwise the invitation is accepted automatically when they sign in with that email. Owners can change access levels and remove people, and a collection always keeps at least one owner. Collections you were invited to appear in the same menu; view-only ones are marked. If you used the previous list-based inventory, a collection named after its list was created for you with the same members.
 

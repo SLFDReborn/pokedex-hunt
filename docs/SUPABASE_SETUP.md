@@ -67,6 +67,13 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 24. `supabase/migrations/202612210024_wishlist_cutover.sql`
 25. `supabase/migrations/202612210025_legacy_cleanup.sql`
 
+26. `supabase/migrations/202612210026_wishlist_games.sql`
+27. `supabase/migrations/202612210027_catalog_images.sql`
+
+Migration 027 adds representative images (a card standing in for a character, franchise, ink, card type or set) to wants and to the character and trait lists, which the Lorcana wishlist screen shows instead of grey boxes. It only replaces three read functions and adds helpers, so it is quick and safe; apply it after 026. If a hand-run of 026 fails with "column game_id already exists", 026 was already applied: skip it and run 027.
+
+Migration 026 adds the game to wishlists (existing lists stay Pokémon lists), a guard that a want must target the game of its list, `wishlist_delete`, wants that return their display text and card image, and a game filter on `wishlist_list_mine`. Deploy the 0.13.6 app together with it: the Pokémon functions only see Pokémon lists from then on, and the Lorcana Manage lists screen needs it. It is additive and quick; no downtime or backup beyond the usual is needed.
+
 **Migration 025 permanently deletes the legacy tables.** Apply it only after 024 has been running correctly for you, and only after deploying the matching app (0.13.5): the old administrator importer called functions that 025 removes. Take a database backup first; there is no way back except the backup. It is one transaction and stops without changing anything if the cut-over is not recorded, if legacy catalogue cards are missing from the multi-game catalogue (the message names the fix: `select catalog.sync_pokemon_from_legacy();`, then apply it again), or if a non-empty legacy Lorcana inventory was never copied into a collection. It removes the `*_legacy` list, member, invite, want and find tables, the legacy Pokémon catalogue tables, the old Lorcana inventory tables, the old receipt tables, the mirror and reconciliation functions and the legacy functions. After it, administrators publish Pokémon sets only to the multi-game catalogue, and `wishlist_reconciliation` only reports the recorded cut-over.
 
 **Migration 024 is the cut-over and needs a plan.** It moves the app's lists, sharing, wants, finds and Hunt from the legacy tables onto the new `wishlist` and `collection` schemas without any change in the app. Before applying it:

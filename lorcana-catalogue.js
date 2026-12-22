@@ -17,7 +17,8 @@ export function catalogueFromSnapshot(snapshot) {
       variants: FINISH_ORDER.filter(finish => Array.isArray(raw.finishes) && raw.finishes.includes(finish)),
       dreamborn: setNumber && cardNumber && !extra.length ? {setNumber, cardNumber} : null, sourceListed: raw.sourceListed !== false};
   });
-  return {version: 2, source: 'database', language: 'en', revision: Number(snapshot.revision), generatedOn: String(snapshot.generatedOn || new Date(0).toISOString()), cards};
+  return {version: 2, source: 'database', language: 'en', revision: Number(snapshot.revision), generatedOn: String(snapshot.generatedOn || new Date(0).toISOString()), cards,
+    sets: Array.isArray(snapshot.sets) ? snapshot.sets.filter(set => UUID.test(set?.id)).map(set => ({id: set.id, code: String(set.code), name: String(set.name || set.code)})) : []};
 }
 
 // A store holds one JSON value per key. Cache Storage keeps a few megabytes out of localStorage and works offline.
@@ -39,8 +40,10 @@ export async function loadLorcanaCatalogue({rpc, store, online = true}) {
   try {
     const info = await rpc('catalog_info', {p_game: 'lorcana'});
     const current = (info?.revisions || []).find(entry => entry.game === 'lorcana' && entry.language === 'en');
-    if (usable && current && Number(current.revision) === Number(usable.revision)) return catalogueFromSnapshot(usable);
-    const fresh = await rpc('catalog_snapshot', {p_game: 'lorcana', p_language: 'en'});
+    // Sets come from the info call, so a cached snapshot never needs downloading again just to learn its set IDs.
+    const sets = (info?.sets || []).filter(set => set.game === 'lorcana' && set.language === 'en').map(set => ({id: set.id, code: set.code, name: set.name}));
+    if (usable && current && Number(current.revision) === Number(usable.revision)) return catalogueFromSnapshot({...usable, sets: sets.length ? sets : usable.sets});
+    const fresh = {...(await rpc('catalog_snapshot', {p_game: 'lorcana', p_language: 'en'})), sets};
     const catalogue = catalogueFromSnapshot(fresh);
     await store.write(SNAPSHOT_KEY, fresh);
     return catalogue;

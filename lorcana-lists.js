@@ -1,0 +1,320 @@
+import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.13.6';
+
+const SELECTED_KEY=userId=>`dex-hunt-lorcana-list-v1:${userId}`;
+
+// Lorcana wishlists: pick a wishlist, see what it asks for, add cards, characters, sets and inks, and manage sharing.
+// getAccount() returns {local:true}, {userId} or null. Everything here talks to the database, so it needs a connection.
+export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue}) {
+  const $=id=>document.getElementById(id);
+  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let account=null,lists=[],collections=[],selectedId=null,list=null,active=false,busy=false,generation=0,sharingToken=0,searchTimer=null,searchToken=0,loaded=false,loadedAt=null;
+  let catalogue=null,traits=null,results=[],chosen=null;
+  const accountKey=value=>value?.local?'local':value?.userId||'';
+  const cloud=()=>!!account&&!account.local&&!!account.userId;
+  const online=()=>navigator.onLine!==false;
+  const current=token=>generation===token;
+  const owner=()=>!!list&&list.permission==='owner';
+  const editable=()=>owner()&&!busy&&online();
+  const status=message=>{$('lorcanaListStatus').textContent=message;};
+  const safeImage=url=>typeof url==='string'&&url.startsWith('https://')?url:null;
+  const thumb=url=>{const image=safeImage(url);return image?`<img src="${esc(image)}" alt="" loading="lazy" decoding="async">`:'<span class="lorcana-thumb" aria-hidden="true"></span>';};
+  const collectionName=id=>collections.find(c=>c.id===id)?.name||'a collection';
+  const fresh=()=>{loadedAt=new Date();};
+
+  function collectionOptions(selected,allowNone=true){
+    return (allowNone?'<option value="">No collection</option>':'')+collections.map(c=>`<option value="${esc(c.id)}"${c.id===selected?' selected':''}>${esc(c.name)}${c.permission==='owner'?'':' (view only)'}</option>`).join('');
+  }
+  function renderPicker(){
+    const signedIn=cloud();
+    $('lorcanaListPicker').hidden=!signedIn;
+    $('lorcanaListSelect').innerHTML=lists.map(l=>`<option value="${esc(l.id)}"${l.id===selectedId?' selected':''}>${esc(l.name)}${l.permission==='owner'?'':' (view only)'}</option>`).join('')||'<option value="">No wishlists yet</option>';
+    $('lorcanaListSelect').disabled=!lists.length||busy;
+    $('lorcanaListNew').disabled=!signedIn||!online()||busy;
+    $('lorcanaListSettings').disabled=!owner()||!online()||busy;
+    $('lorcanaListCollection').innerHTML=collectionOptions(list?.collectionId||'');
+    $('lorcanaListCollection').disabled=!owner()||!online()||busy;
+    $('lorcanaListAdd').disabled=!editable();
+    $('lorcanaListRefresh').disabled=!signedIn||!online()||busy;
+    $('lorcanaListLoaded').textContent=signedIn&&loadedAt?`Last loaded ${loadedAt.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}. Use Refresh to see changes other people made.`:'';
+    $('lorcanaListAccess').textContent=!signedIn?'':!list?'Create a wishlist to start collecting wants. You can share it with family later.'
+      :list.permission==='owner'?(list.collectionId?`Hunt compares this wishlist with ${collectionName(list.collectionId)}.`:'Link a collection to hide cards you already own and to use Collect.')
+      :'View only: the owners of this wishlist edit it. You can report a card you found in Hunt.';
+  }
+  function renderWants(){
+    const holder=$('lorcanaWants');
+    if(!cloud()){holder.innerHTML='<div class="empty">Sign in to open your Lorcana wishlists.</div>';return;}
+    if(!list){holder.innerHTML='';return;}
+    const groups=groupWants(list.wants);
+    if(!groups.length){holder.innerHTML='<div class="empty">Nothing here yet. Choose “Add to wishlist” to look for a card, a character, a set or an ink.</div>';return;}
+    const can=editable();
+    holder.innerHTML=groups.map(group=>`<h3>${esc(group.title)} · ${group.wants.length}</h3>`+group.wants.map(want=>{
+      const image=thumb(want.image),finish=want.finish?` · ${FINISH_LABEL[want.finish]||esc(want.finish)}`:'';
+      const modes=modesFor(want.kind).filter(mode=>mode!==want.mode&&(mode!=='collect'||list.collectionId));
+      const controls=!can?`<span class="lorcana-want-qty">${want.mode==='collect'?'Collect':`×${want.quantity}`}</span>`
+        :`<div class="lorcana-want-controls">${want.mode==='collect'?'':`<button class="secondary" type="button" data-action="less" aria-label="One fewer">−</button><span class="lorcana-want-qty">×${want.quantity}</span><button class="secondary" type="button" data-action="more" aria-label="One more">＋</button>`}${modes.length?`<select data-action="mode" aria-label="Change how ${esc(want.label)} counts"><option value="">Change…</option>${modes.map(mode=>`<option value="${mode}">${MODE_LABEL[mode]}</option>`).join('')}</select>`:''}<button class="secondary" type="button" data-action="remove" aria-label="Remove ${esc(want.label)}">✕</button></div>`;
+      return `<article class="lorcana-want" data-want="${esc(want.id)}">${image}<div class="lorcana-want-text"><strong>${esc(want.label)}</strong><small>${esc(want.detail)}${finish}</small></div>${controls}</article>`;
+    }).join('')).join('');
+  }
+  const render=()=>{renderPicker();renderWants();};
+
+  async function loadCollections(){
+    try{collections=await rpc('collection_list_mine',{});}catch{collections=[];}
+  }
+  async function loadSelected(token){
+    list=null;render();
+    if(!selectedId)return;
+    const loaded=await loadList(rpc,selectedId);
+    if(!current(token))return;
+    list=loaded;
+  }
+  async function refresh(){
+    if(!active)return;
+    const token=++generation;
+    if(!cloud()){lists=[];list=null;selectedId=null;loaded=false;render();status(account?.local?'Wishlists need an account so you can share them. Sign in under Profile.':'Sign in under Profile to open your Lorcana wishlists.');return;}
+    if(!online()){render();status('Connect to open your Lorcana wishlists.');return;}
+    busy=true;render();status('Loading wishlists…');
+    try{
+      const [loadedLists]=await Promise.all([loadLists(rpc),loadCollections()]);if(!current(token))return;
+      lists=loadedLists;let remembered=selectedId;if(!remembered)try{remembered=localStorage.getItem(SELECTED_KEY(account.userId));}catch{}
+      selectedId=(lists.find(l=>l.id===remembered)||lists[0])?.id||null;
+      await loadSelected(token);if(!current(token))return;
+      loaded=true;fresh();
+      status(!lists.length?'Create your first wishlist.':'');
+    }catch(error){if(current(token)){list=null;loaded=false;status(`Could not load wishlists. ${error.message}`);}}
+    finally{if(current(token)){busy=false;render();}}
+  }
+  async function reloadList(message){
+    const token=generation,id=selectedId;
+    try{const loadedList=await loadList(rpc,id);if(!current(token)||id!==selectedId)return;list=loadedList;fresh();if(message)status(message);}
+    catch(error){if(current(token))status(`Could not refresh the wishlist. ${error.message}`);}
+    render();
+  }
+  $('lorcanaListRefresh').onclick=()=>refresh();
+  async function selectList(id){
+    if(!cloud()||!lists.some(l=>l.id===id))return;
+    selectedId=id;try{localStorage.setItem(SELECTED_KEY(account.userId),id);}catch{}
+    const token=++generation;busy=true;render();status('Loading wishlist…');
+    try{await loadSelected(token);if(current(token))status('');}
+    catch(error){if(current(token))status(`Could not load this wishlist. ${error.message}`);}
+    finally{if(current(token)){busy=false;render();}}
+  }
+  $('lorcanaListSelect').onchange=()=>{const id=$('lorcanaListSelect').value;if(id&&id!==selectedId)selectList(id);};
+  $('lorcanaListCollection').onchange=async()=>{
+    if(!owner())return;const id=selectedId,value=$('lorcanaListCollection').value||null;busy=true;render();status('Saving…');
+    try{await setListCollection(rpc,id,value);if(id===selectedId){list.collectionId=value;const l=lists.find(x=>x.id===id);if(l)l.collectionId=value;status('Collection link saved.');}}
+    catch(error){status(error.message);}
+    finally{busy=false;render();}
+  };
+
+  // ---- wants: quantity, mode and removal
+  async function act(wantId,action,value){
+    const want=list?.wants.find(w=>w.id===wantId);if(!want||!editable())return;
+    const target=wantTarget(want),id=list.id;busy=true;render();status('Saving…');
+    try{
+      if(action==='more')await adjustWant(rpc,id,target,1,want.mode);
+      else if(action==='less')await adjustWant(rpc,id,target,-1,want.mode);
+      else if(action==='remove')await setWant(rpc,id,target,null,want.version);
+      else if(action==='mode'&&value)await setWant(rpc,id,target,value,want.version);
+      busy=false;await reloadList('Saved.');
+    }catch(error){
+      busy=false;
+      if(error.code==='40001')await reloadList('Someone changed this wishlist at the same time. It was refreshed; try again.');
+      else{status(error.message);render();}
+    }
+  }
+  $('lorcanaWants').addEventListener('click',event=>{
+    const button=event.target.closest('[data-action]');if(!button||button.dataset.action==='mode')return;
+    act(button.closest('[data-want]')?.dataset.want,button.dataset.action);
+  });
+  $('lorcanaWants').addEventListener('change',event=>{
+    const select=event.target.closest('[data-action="mode"]');if(!select||!select.value)return;
+    act(select.closest('[data-want]')?.dataset.want,'mode',select.value);
+  });
+
+  // ---- create
+  $('lorcanaListNew').onclick=()=>{$('lorcanaListCreateName').value='';$('lorcanaListCreateCollection').innerHTML=collectionOptions(collections.find(c=>c.permission==='owner')?.id||'');$('lorcanaListCreateStatus').textContent='';$('lorcanaListCreateDialog').showModal();};
+  $('lorcanaListCreateCancel').onclick=()=>$('lorcanaListCreateDialog').close();
+  $('lorcanaListCreateForm').onsubmit=async event=>{
+    event.preventDefault();const name=$('lorcanaListCreateName').value.trim(),collectionId=$('lorcanaListCreateCollection').value||null,key=accountKey(account);if(!name||!cloud())return;
+    $('lorcanaListCreateStatus').textContent='Creating…';
+    try{
+      const created=await createList(rpc,{name,collectionId});
+      if(accountKey(account)!==key)return;
+      lists=[...lists,created];$('lorcanaListCreateDialog').close();await selectList(created.id);
+    }catch(error){$('lorcanaListCreateStatus').textContent=error.message;}
+  };
+
+  // ---- settings: rename, share, delete
+  const shareStatus=message=>{$('lorcanaListShareStatus').textContent=message;};
+  function renderMembers(rows){
+    $('lorcanaListMembers').replaceChildren(...rows.map(row=>{
+      const item=document.createElement('li'),label=document.createElement('span');item.className='lorcana-member';
+      const self=row.type==='member'&&row.id===account.userId;
+      label.textContent=row.type==='member'?`${row.displayName}${row.email&&row.displayName!==row.email?' · '+row.email:''}${self?' (you)':''}`:`${row.email} · invited, waiting for sign-in`;
+      item.append(label);
+      const select=document.createElement('select');select.setAttribute('aria-label',`Access for ${row.displayName||row.email}`);
+      for(const [value,text] of [['owner','Owner'],['viewer','Viewer']]){const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option);}
+      select.value=row.permission;
+      select.onchange=()=>manage(row.type==='member'?'wishlist_set_member_permission':'wishlist_invite',row.type==='member'?{p_list_id:selectedId,p_user_id:row.id,p_permission:select.value}:{p_list_id:selectedId,p_email:row.email,p_permission:select.value},'Access updated.');
+      const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent=row.type==='member'?'Remove':'Cancel invite';
+      remove.onclick=()=>manage(row.type==='member'?'wishlist_remove_member':'wishlist_cancel_invite',row.type==='member'?{p_list_id:selectedId,p_user_id:row.id}:{p_list_id:selectedId,p_invite_id:row.id},row.type==='member'?'Member removed.':'Invitation cancelled.');
+      remove.hidden=self;
+      item.append(select,remove);return item;
+    }));
+  }
+  async function loadSharing(){
+    const id=selectedId,token=++sharingToken;
+    try{const rows=await rpc('wishlist_get_sharing',{p_list_id:id});if(token!==sharingToken||id!==selectedId)return;renderMembers(rows);}
+    catch(error){if(token===sharingToken)shareStatus(error.message);}
+  }
+  async function manage(name,args,done){
+    const id=selectedId;shareStatus('Saving…');
+    try{await rpc(name,args);if(id!==selectedId)return;shareStatus(done);}catch(error){shareStatus(error.message);}
+    await loadSharing();
+    // Someone who demoted themselves loses edit rights; refresh the lists and the screen.
+    try{if(online()&&cloud()){lists=await loadLists(rpc);if(!lists.some(l=>l.id===selectedId))selectedId=lists[0]?.id||null;await reloadList();}}catch{}
+  }
+  $('lorcanaListSettings').onclick=()=>{
+    if(!owner())return;
+    $('lorcanaListShareName').value=list.name;shareStatus('');$('lorcanaListMembers').replaceChildren();$('lorcanaListShareDialog').showModal();loadSharing();
+  };
+  $('lorcanaListShareClose').onclick=()=>{sharingToken++;$('lorcanaListShareDialog').close();};
+  $('lorcanaListRenameForm').onsubmit=async event=>{
+    event.preventDefault();const name=$('lorcanaListShareName').value.trim();if(!owner()||!name)return;
+    shareStatus('Saving…');
+    try{await renameList(rpc,list,name);list.name=name;const l=lists.find(x=>x.id===list.id);if(l)l.name=name;renderPicker();shareStatus('Name saved.');}
+    catch(error){shareStatus(error.message);}
+  };
+  $('lorcanaListInviteForm').onsubmit=async event=>{
+    event.preventDefault();const email=$('lorcanaListInviteEmail').value.trim(),id=selectedId;if(!email||!id)return;
+    shareStatus('Saving…');
+    try{
+      const result=await rpc('wishlist_invite',{p_list_id:id,p_email:email,p_permission:$('lorcanaListInvitePermission').value});
+      $('lorcanaListInviteEmail').value='';
+      shareStatus(result.status==='member'?`${result.email} now has access.`:`${result.email} will get access when they sign in with that email.`);
+    }catch(error){shareStatus(error.message);}
+    await loadSharing();
+  };
+  $('lorcanaListDelete').onclick=async()=>{
+    if(!owner()||!confirm(`Delete “${list.name}” with everything on it? This cannot be undone.`))return;
+    const id=list.id;shareStatus('Deleting…');
+    try{
+      await deleteList(rpc,id);
+      lists=lists.filter(l=>l.id!==id);selectedId=lists[0]?.id||null;list=null;sharingToken++;$('lorcanaListShareDialog').close();
+      render();if(selectedId)await selectList(selectedId);else status('Wishlist deleted. Create a new one when you need it.');
+    }catch(error){shareStatus(error.message);}
+  };
+
+  // ---- add to the wishlist
+  const addStatus=message=>{$('lorcanaAddStatus').textContent=message;};
+  const addType=()=>$('lorcanaAddType').value;
+  function renderFinishes(options){
+    $('lorcanaAddFinish').innerHTML='<option value="">Any finish</option>'+options.map(finish=>`<option value="${finish}">${FINISH_LABEL[finish]||esc(finish)} only</option>`).join('');
+  }
+  function renderModes(){
+    const kind=addType(),modes=modesFor(kind),hasCollection=!!list?.collectionId;
+    $('lorcanaAddMode').innerHTML=modes.map(mode=>`<option value="${mode}"${mode==='collect'&&!hasCollection?' disabled':''}>${MODE_LABEL[mode]}${mode==='collect'&&!hasCollection?' (link a collection first)':''}</option>`).join('');
+    const first=modes.find(mode=>mode!=='collect'||hasCollection);if(first)$('lorcanaAddMode').value=first;
+    renderModeHelp();
+  }
+  function renderModeHelp(){
+    const mode=$('lorcanaAddMode').value,kind=addType();
+    $('lorcanaAddModeHelp').textContent=mode==='need'?(kind==='subject'?'Need: any card of this character will do. Hunt hides it once your collection holds enough copies.':'Need: Hunt hides this once your collection holds enough copies.')
+      :mode==='upgrade'?'Upgrade: you want another copy even if you already own one, so Hunt keeps showing it.'
+      :'Collect: Hunt shows every matching card your collection does not hold yet.';
+    $('lorcanaAddQuantityRow').hidden=mode==='collect';
+    $('lorcanaAddSubmit').disabled=!chosen;
+  }
+  function renderChosen(){
+    $('lorcanaAddChosen').innerHTML=chosen?`<span class="lorcana-chosen">${thumb(chosen.image)}<span>Selected: <strong>${esc(chosen.label)}</strong>${chosen.detail?`<small>${esc(chosen.detail)}</small>`:''}</span></span>`:'';
+    $('lorcanaAddSubmit').disabled=!chosen;
+    const kind=addType();
+    renderFinishes(kind==='card'&&chosen?.card?chosen.card.variants:['normal','foil']);
+  }
+  function renderResults(){
+    $('lorcanaAddResults').innerHTML=results.map((row,index)=>`<button class="secondary" type="button" role="option" data-pick="${index}">${thumb(row.image)}<span><strong>${esc(row.label)}</strong><small>${esc(row.detail)}</small></span></button>`).join('')
+      ||($('lorcanaAddSearch').value.trim()?'<p class="muted">No matches.</p>':'');
+  }
+  async function resetAddType(){
+    const kind=addType();chosen=null;results=[];$('lorcanaAddSearch').value='';
+    const searching=kind==='card'||kind==='subject';
+    $('lorcanaAddSearchRow').hidden=!searching;$('lorcanaAddPickRow').hidden=searching;
+    $('lorcanaAddSearchLabel').textContent=kind==='card'?'Card name, number or ink':'Character name';
+    renderResults();renderModes();renderChosen();
+    if(searching)return;
+    $('lorcanaAddPickLabel').textContent=kind==='set'?'Set':'Ink, card type or subtype';
+    $('lorcanaAddPick').innerHTML='<option value="">Loading…</option>';
+    try{
+      let options;
+      if(kind==='set'){
+        catalogue=catalogue||await loadCatalogue();
+        const images=setImages(catalogue);
+        options=[...catalogue.sets].sort((a,b)=>a.code.localeCompare(b.code,undefined,{numeric:true})).map(set=>({id:set.id,label:set.name,detail:`Set ${set.code}`,image:images.get(set.code)||null}));
+      }else{
+        traits=traits||flattenTraits(await rpc('catalog_traits',{p_game:GAME,p_language:'en'}));
+        options=traits.map(trait=>({id:trait.id,label:trait.label,detail:'',image:trait.image}));
+      }
+      if(addType()!==kind)return;
+      results=options;
+      $('lorcanaAddPick').innerHTML='<option value="">Choose…</option>'+options.map((row,index)=>`<option value="${index}">${esc(row.label)}${row.detail?` · ${esc(row.detail)}`:''}</option>`).join('');
+    }catch(error){addStatus(error.message);$('lorcanaAddPick').innerHTML='<option value="">Unavailable</option>';}
+  }
+  $('lorcanaListAdd').onclick=async()=>{
+    if(!editable())return;
+    addStatus('');$('lorcanaAddQuantity').value='1';$('lorcanaAddType').value='card';await resetAddType();$('lorcanaAddDialog').showModal();
+    try{catalogue=catalogue||await loadCatalogue();}catch(error){addStatus(`Cards could not load. ${error.message}`);}
+  };
+  $('lorcanaAddCancel').onclick=()=>$('lorcanaAddDialog').close();
+  $('lorcanaAddType').onchange=resetAddType;
+  $('lorcanaAddMode').onchange=renderModeHelp;
+  $('lorcanaAddSearch').addEventListener('input',()=>{
+    const kind=addType(),query=$('lorcanaAddSearch').value.trim(),token=++searchToken;clearTimeout(searchTimer);chosen=null;renderChosen();
+    if(!query){results=[];renderResults();return;}
+    searchTimer=setTimeout(async()=>{
+      try{
+        if(kind==='card'){
+          catalogue=catalogue||await loadCatalogue();if(token!==searchToken)return;
+          results=matchCards(catalogue,query).map(card=>({kind:'card',id:card.id,label:card.name,detail:`${card.setName} · ${card.identifier||card.number}${card.color?' · '+card.color:''}`,image:card.image,card}));
+        }else{
+          const found=await rpc('catalog_subjects',{p_game:GAME,p_language:'en',p_kind:'character',p_query:query,p_limit:20,p_offset:0});if(token!==searchToken)return;
+          results=(found.subjects||[]).map(subject=>({kind:'subject',id:subject.id,label:subject.name,detail:`${subject.cardCount} cards`,image:subject.image}));
+        }
+        renderResults();
+      }catch(error){if(token===searchToken)addStatus(error.message);}
+    },200);
+  });
+  const choose=index=>{
+    const row=results[Number(index)];if(!row)return;
+    const kind=addType();chosen={kind,id:row.id,label:row.label,detail:row.detail,image:row.image,card:row.card||null};renderChosen();renderModes();
+  };
+  $('lorcanaAddResults').addEventListener('click',event=>{const button=event.target.closest('[data-pick]');if(button)choose(button.dataset.pick);});
+  $('lorcanaAddPick').onchange=()=>{const index=$('lorcanaAddPick').value;if(index==='')chosen=null;else{const row=results[Number(index)];chosen={kind:addType(),id:row.id,label:row.label,detail:row.detail,image:row.image,card:null};}renderChosen();renderModes();};
+  $('lorcanaAddForm').onsubmit=async event=>{
+    event.preventDefault();if(!chosen||!editable())return;
+    const mode=$('lorcanaAddMode').value,finish=$('lorcanaAddFinish').value||null,quantity=Math.max(1,Math.min(999,Number($('lorcanaAddQuantity').value)||1));
+    const target={kind:chosen.kind,id:chosen.id,finish},label=chosen.label;
+    busy=true;render();addStatus('Adding…');
+    try{
+      await saveWant(rpc,list,target,mode,quantity);
+      busy=false;await reloadList();addStatus(`Added ${label} as ${MODE_LABEL[mode]}.`);
+      chosen=null;results=[];$('lorcanaAddSearch').value='';renderResults();renderChosen();
+    }catch(error){
+      busy=false;render();
+      if(error.code==='40001'){await reloadList();addStatus('Someone changed this wishlist at the same time. It was refreshed; add again.');}
+      else addStatus(error.message);
+    }
+  };
+
+  window.addEventListener('online',()=>{if(active&&!loaded)refresh();});
+  window.addEventListener('offline',()=>{if(active){render();status('Offline. Connect to open or edit your Lorcana wishlists.');}});
+  function contextChanged(){
+    const next=getAccount();
+    if(accountKey(next)===accountKey(account)){account=next;return false;}
+    account=next;lists=[];collections=[];selectedId=null;list=null;loaded=false;loadedAt=null;generation++;busy=false;render();
+    if(active){refresh();return true;}
+    return false;
+  }
+  // Coming back to the screen keeps what is loaded; Refresh (or a change of account) fetches again.
+  function setActive(value){active=value;const started=contextChanged();if(active&&!started){if(loaded)render();else refresh();}}
+  return {contextChanged,setActive};
+}
