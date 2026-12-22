@@ -1,7 +1,7 @@
 // Pure helpers for the Pokémon Collection tab: cards with their owned copies, finish handling, the import plan for DexTCG exports and
 // backups, and the CSV/JSON exports. No DOM and no network, so everything here is unit tested directly.
-import {normalizeImage} from './model.js?v=0.13.8';
-import {importedQuantity, MAX_OWNED} from './lorcana-core.js?v=0.13.8';
+import {normalizeImage} from './model.js?v=0.13.9';
+import {importedQuantity, MAX_OWNED} from './lorcana-core.js?v=0.13.9';
 
 export const FINISH_ORDER = ['normal', 'reverse', 'holo', 'first_edition', 'w_promo'];
 export const FINISH_LABEL = {normal: 'Regular', reverse: 'Reverse holo', holo: 'Holo', first_edition: '1st edition', w_promo: 'W promo'};
@@ -80,7 +80,7 @@ export const encodeBackup = cards => ({format: BACKUP_FORMAT, version: 1, langua
   Object.entries(card.owned).sort((a, b) => FINISH_ORDER.indexOf(a[0]) - FINISH_ORDER.indexOf(b[0])).map(([finish, quantity]) => ({cardId: card.id, finish, quantity})))});
 export function decodeBackup(value) {
   if (value?.format !== BACKUP_FORMAT || value.version !== 1 || value.language !== 'en') throw Error('Not an English Pokémon collection backup.');
-  if (!Array.isArray(value.entries) || value.entries.length > 10000) throw Error('A backup holds at most 10,000 card finishes.');
+  if (!Array.isArray(value.entries) || value.entries.length > 200000) throw Error('A backup holds at most 200,000 card finishes.');
   const seen = new Set();
   return value.entries.map(entry => {
     if (typeof entry?.cardId !== 'string' || !entry.cardId || entry.cardId.length > 64 || !/^[a-z][a-z0-9_]{0,29}$/.test(entry.finish) || !Number.isInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > MAX_OWNED)

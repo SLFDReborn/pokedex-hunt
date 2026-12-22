@@ -1,16 +1,19 @@
-import {exactKey as key,mergeQuantity} from './collection.js?v=0.13.8';
+import {exactKey as key,mergeQuantity} from './collection.js?v=0.13.9';
 const fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,'and').replace(/[^a-z0-9]/g,'');
 const setName=value=>fold(value).replace(/^ex(?=[a-z])/,'').replace(/blackstar(?=promos)/,'');
 const setId=value=>String(value||'').toLowerCase().replace(/pt/g,'.').replace(/\d+/g,n=>String(Number(n)));
 const number=value=>fold(String(value||'').split('/')[0]).replace(/^0+(?=\d)/,'');
 
 // Parse quoted delimiters/newlines and escaped quotes; never evaluate CSV cells.
-export function parseDexCsv(source){
+// Wishlist imports stay small (the server merges one batch); collection imports may be a whole collection, so they are read in full
+// and saved in chunks later.
+export const DEX_LIMITS={wishlist:{rows:10000,bytes:5*1024*1024},owned:{rows:200000,bytes:40*1024*1024}};
+export function parseDexCsv(source,maxRows=DEX_LIMITS.wishlist.rows){
  const text=source.replace(/^\uFEFF/,'');
  const first=text.split(/\r?\n/,1)[0];
  const delimiter=[';',',','\t'].sort((a,b)=>first.split(b).length-first.split(a).length)[0];
  const records=[];let cells=[],cell='',quoted=false,closed=false,line=1,start=1;
- const push=()=>{cells.push(cell);if(cells.some(value=>value.trim()))records.push({line:start,cells});cells=[];cell='';closed=false;start=line+1;if(records.length>10001)throw Error('Use files with at most 10,000 rows.')};
+ const push=()=>{cells.push(cell);if(cells.some(value=>value.trim()))records.push({line:start,cells});cells=[];cell='';closed=false;start=line+1;if(records.length>maxRows+1)throw Error(`Use files with at most ${maxRows.toLocaleString('en')} rows.`)};
  for(let i=0;i<text.length;i++){
   const c=text[i];
   if(quoted){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++}else{quoted=false;closed=true}}else{cell+=c;if(c==='\n')line++}continue}
@@ -52,23 +55,26 @@ function prepareRow(record,file,owned=false){
 
 // owned=true reads the Quantity column as copies owned (collection import); otherwise rows describe missing copies for wishlists.
 export async function resolveDexRows(files,{catalogue,loadSet,current=()=>true,progress=()=>{},owned=false}){
- const rows=[];
+ const rows=[],limit=DEX_LIMITS[owned?'owned':'wishlist'];
  for(const file of files){
   try{
-   if(file.size>5*1024*1024)throw Error('Maximum CSV file size is 5 MB.');
+   if(file.size>limit.bytes)throw Error(`Maximum CSV file size is ${limit.bytes/1024/1024} MB.`);
    const bytes=new Uint8Array(await file.arrayBuffer());
    const encoding=bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8';
-   const parsed=parseDexCsv(new TextDecoder(encoding,{fatal:true}).decode(bytes));
-   rows.push(...parsed.map(record=>prepareRow(record,file.name,owned)));
-   if(rows.length>10000)throw Error('Choose at most 10,000 CSV rows per import.');
-  }catch(error){if(rows.length>10000)throw error;rows.push({file:file.name,line:0,status:'skipped',reason:error.message})}
+   const parsed=parseDexCsv(new TextDecoder(encoding,{fatal:true}).decode(bytes),limit.rows);
+   for(const record of parsed)rows.push(prepareRow(record,file.name,owned));
+   if(rows.length>limit.rows)throw Error(`Choose at most ${limit.rows.toLocaleString('en')} CSV rows per import.`);
+  }catch(error){if(rows.length>limit.rows)throw error;rows.push({file:file.name,line:0,status:'skipped',reason:error.message})}
  }
- const setJobs=new Map();
+ const setJobs=new Map(),setChoice=new Map();
  for(const row of rows.filter(row=>row.status==='pending')){
-  const named=catalogue.sets.filter(set=>setName(set.name)===setName(row.set));
-  const externalSet=row.sourceId.slice(0,row.sourceId.lastIndexOf('-'));
-  const identified=catalogue.sets.filter(set=>setId(set.id)===setId(externalSet)),intersection=named.filter(set=>identified.some(candidate=>candidate.id===set.id));
-  const candidates=named.length>1&&intersection.length?intersection:named.length?named:identified;
+  const externalSet=row.sourceId.slice(0,row.sourceId.lastIndexOf('-')),choiceKey=setName(row.set)+'\u0000'+setId(externalSet);
+  if(!setChoice.has(choiceKey)){
+   const named=catalogue.sets.filter(set=>setName(set.name)===setName(row.set));
+   const identified=catalogue.sets.filter(set=>setId(set.id)===setId(externalSet)),intersection=named.filter(set=>identified.some(candidate=>candidate.id===set.id));
+   setChoice.set(choiceKey,named.length>1&&intersection.length?intersection:named.length?named:identified);
+  }
+  const candidates=setChoice.get(choiceKey);
   if(candidates.length!==1){row.status='skipped';row.reason=candidates.length?'Set matches more than one English set; not guessed.':'English set not found in the available catalogue.';continue}
   row.setId=candidates[0].id;
   if(!setJobs.has(row.setId))setJobs.set(row.setId,[]);
@@ -79,9 +85,10 @@ export async function resolveDexRows(files,{catalogue,loadSet,current=()=>true,p
   if(!current())return null;
   progress(`Matching ${++done}/${setJobs.size} sets: ${batch[0].set}…`);
   try{
-   const cards=await loadSet(id);
+   const cards=await loadSet(id),index=new Map();
+   for(const card of cards){const k=number(card.localId)+'\u0000'+fold(card.name);index.set(k,[...(index.get(k)||[]),card])}
    for(const row of batch){
-    const matches=cards.filter(card=>number(card.localId)===number(row.number)&&fold(card.name)===fold(row.name));
+    const matches=index.get(number(row.number)+'\u0000'+fold(row.name))||[];
     if(matches.length!==1){row.status='skipped';row.reason=matches.length?'Multiple cards match this name and number; not guessed.':'Card name and collector number not found together in this English set.';continue}
     const card=matches[0];row.catalogueCard=card;row.status='matched';
     row.card={cardId:card.id,setId:card.setId,collectorNumber:String(card.localId),cardName:card.name,language:'en',variant:row.variant,quantity:row.quantity};

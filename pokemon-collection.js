@@ -1,9 +1,9 @@
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.8';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.13.8';
-import {resolveDexRows} from './dextcg-core.js?v=0.13.8';
-import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport} from './pokemon-collection-core.js?v=0.13.8';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.9';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.13.9';
+import {resolveDexRows} from './dextcg-core.js?v=0.13.9';
+import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport} from './pokemon-collection-core.js?v=0.13.9';
 
-const PAGE = 24, EXPORT_PAGE = 500, SAVE_CHUNK = 5000;
+const PAGE = 24, EXPORT_PAGE = 500, SAVE_CHUNK = 5000, ROWS_SHOWN = 1000, MAX_ROWS = 200000, MAX_JSON_BYTES = 40 * 1024 * 1024;
 const OWNERSHIP_TEXT = {owned: 'owned', all: 'in the catalogue', missing: 'not owned yet'};
 
 // getAccount() returns {local:true} without Supabase, {userId} when signed in, or null. Pokémon collections live in the database, so
@@ -181,8 +181,14 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
     if (!plan) { $('pcolImportSummary').textContent = ''; $('pcolImportRows').replaceChildren(); return; }
     const c = plan.counts;
     $('pcolImportSummary').textContent = `${plan.entries.length} card finishes to update · ${c.unchanged} already owned in this quantity · ${c.duplicate} repeated rows · ${c.skipped} skipped. ${importMode() === 'add' ? 'Counts are added to the copies you own, so importing the same file twice adds them twice.' : 'Counts replace the owned quantity of the cards in the file; other cards stay as they are, and repeating the import changes nothing.'}`;
-    $('pcolImportRows').innerHTML = plan.rows.map(row => `<tr><td>${esc(row.file)}${row.line ? ' · ' + row.line : ''}</td><td>${esc(row.name || '—')}${row.number ? ' #' + esc(row.number) : ''}</td><td>${esc(row.set || '—')}</td><td>${esc(row.variant || (row.finish ? finishLabel(row.finish) : '—'))}</td><td>${row.status === 'skipped' || row.status === 'duplicate' ? '—' : esc(row.before)}</td><td>${esc(row.quantity ?? '—')}</td><td>${row.status === 'ready' ? esc(row.after) : '—'}</td><td>${esc(row.status === 'ready' ? 'Ready' : row.reason)}</td></tr>`).join('');
+    $('pcolImportRows').innerHTML = importRowsHtml(plan.rows);
     $('pcolImportApply').textContent = `Import ${plan.entries.length} card finishes`;
+  }
+  // Big files produce tens of thousands of rows; the table shows the rows that need attention first and the first changes, and the report has every row.
+  function importRowsHtml(allRows) {
+    const rank = {skipped: 0, duplicate: 1, ready: 2, unchanged: 3}, sorted = allRows.length > ROWS_SHOWN ? [...allRows].sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4)) : allRows;
+    const html = sorted.slice(0, ROWS_SHOWN).map(row => `<tr><td>${esc(row.file)}${row.line ? ' · ' + row.line : ''}</td><td>${esc(row.name || '—')}${row.number ? ' #' + esc(row.number) : ''}</td><td>${esc(row.set || '—')}</td><td>${esc(row.variant || (row.finish ? finishLabel(row.finish) : '—'))}</td><td>${row.status === 'skipped' || row.status === 'duplicate' ? '—' : esc(row.before)}</td><td>${esc(row.quantity ?? '—')}</td><td>${row.status === 'ready' ? esc(row.after) : '—'}</td><td>${esc(row.status === 'ready' ? 'Ready' : row.reason)}</td></tr>`).join('');
+    return allRows.length > ROWS_SHOWN ? html + `<tr><td colspan="8">Showing ${ROWS_SHOWN.toLocaleString('en')} of ${allRows.length.toLocaleString('en')} rows (skipped rows first). Download the report for every row.</td></tr>` : html;
   }
   const replan = () => { if (imp?.candidates) imp.plan = planOwned(imp.candidates, {existing: imp.existing, mode: importMode(), finishMode: importFinishMode()}); renderImport(); };
   $('pcolImport').onclick = () => {
@@ -224,18 +230,19 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
         candidates.push(...dexCandidates(rows));
       }
       for (const file of json) {
-        if (file.size > 3000000) { candidates.push({file: file.name, line: 0, quantity: 0, card: null, reason: 'Choose a file smaller than 3 MB.'}); continue; }
+        if (file.size > MAX_JSON_BYTES) { candidates.push({file: file.name, line: 0, quantity: 0, card: null, reason: 'Choose a file smaller than 40 MB.'}); continue; }
         let entries;
         try { entries = decodeBackup(JSON.parse(await file.text())); } catch (error) { candidates.push({file: file.name, line: 0, quantity: 0, card: null, reason: error.message}); continue; }
         const found = new Map();
         for (let i = 0; i < entries.length; i += 500) {
           if (!current()) return;
+          $('pcolImportStatus').textContent = `Looking up cards from ${file.name}: ${Math.min(i + 500, entries.length).toLocaleString('en')} of ${entries.length.toLocaleString('en')} rows…`;
           for (const card of await catalogue.cardsByExternalIds([...new Set(entries.slice(i, i + 500).map(entry => entry.cardId))])) found.set(card.id, card);
         }
         candidates.push(...backupCandidates(entries, found).map(row => ({...row, file: file.name})));
       }
       if (!current()) return;
-      if (candidates.length > 10000) throw Error('Choose files with at most 10,000 rows in total.');
+      if (candidates.length > MAX_ROWS) throw Error(`Choose files with at most ${MAX_ROWS.toLocaleString('en')} rows in total.`);
       state.candidates = candidates; replan();
       $('pcolImportStatus').textContent = state.plan.entries.length ? 'Preview ready. Review the skipped rows, then import. Nothing has been changed yet.' : 'Nothing to import: no row matched a card that would change your collection.';
     } catch (error) { if (imp === state) $('pcolImportStatus').textContent = error.message; }
@@ -248,18 +255,23 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
     if (!imp || imp.busy || imp.applied || !importValid() || !imp.plan?.entries.length) return;
     const state = imp, ctx = context, entries = imp.plan.entries;
     state.busy = true; renderImport(); renderPicker(); $('pcolImportStatus').textContent = 'Saving to the collection…';
+    let done = 0, revision = state.revision;
     try {
-      let revision = state.revision;
       for (let i = 0; i < entries.length; i += SAVE_CHUNK) {
+        $('pcolImportStatus').textContent = `Saving to the collection: ${i.toLocaleString('en')} of ${entries.length.toLocaleString('en')} card finishes…`;
+        const chunk = entries.slice(i, i + SAVE_CHUNK);
         const result = await rpc('collection_set_items', {p_collection_id: ctx.collectionId, p_expected_revision: revision, p_operation_id: crypto.randomUUID(),
-          p_items: entries.slice(i, i + SAVE_CHUNK).map(entry => ({cardId: entry.cardId, finish: entry.finish, quantity: entry.quantity})), p_replace: false});
-        revision = Number(result?.revision);
+          p_items: chunk.map(entry => ({cardId: entry.cardId, finish: entry.finish, quantity: entry.quantity})), p_replace: false});
+        revision = Number(result?.revision); done += chunk.length;
       }
       state.applied = true; state.revision = revision;
-      $('pcolImportStatus').textContent = `Imported ${entries.length} card finishes into ${ctx.name}. Skipped rows were not added.`;
+      $('pcolImportStatus').textContent = `Imported ${entries.length.toLocaleString('en')} card finishes into ${ctx.name}. Skipped rows were not added.`;
       if (imp === state && ctx === context) runSearch(true);
     } catch (error) {
-      if (imp === state) $('pcolImportStatus').textContent = error.code === '40001' ? 'The collection changed while you were importing. Preview the files again.' : `Import could not finish: ${error.message}`;
+      // Each block of 5,000 is saved on its own, so a failure part-way leaves the earlier blocks in place; a fresh preview recomputes what is still to do.
+      const partial = done ? ` ${done.toLocaleString('en')} of ${entries.length.toLocaleString('en')} card finishes were already saved. Preview the files again to see what is left${importMode() === 'add' ? ' (in “add” mode, do not re-import without previewing first)' : ''}.` : '';
+      if (imp === state) $('pcolImportStatus').textContent = (error.code === '40001' ? 'The collection changed while you were importing.' : `Import could not finish: ${error.message}.`) + partial + (error.code === '40001' && !partial ? ' Preview the files again.' : '');
+      if (done && ctx === context) runSearch(true);
     } finally { if (imp === state) { state.busy = false; renderImport(); renderPicker(); } }
   };
   $('pcolImportReport').onclick = () => { if (imp?.plan) download(exportImportReport(imp.plan.rows), 'pokemon-import-report.csv', 'text/csv;charset=utf-8'); };

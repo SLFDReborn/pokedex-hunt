@@ -1,8 +1,8 @@
-import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,validOwned,importedQuantity} from './lorcana-core.js?v=0.13.8';
-import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,inventoryStorageKey} from './lorcana-storage.js?v=0.13.8';
-import {loadLorcanaCatalogue,browserSnapshotStore} from './lorcana-catalogue.js?v=0.13.8';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,fetchCollectionSnapshot,saveCollectionSnapshot} from './lorcana-collections.js?v=0.13.8';
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.8';
+import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,validOwned,importedQuantity} from './lorcana-core.js?v=0.13.9';
+import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,inventoryStorageKey} from './lorcana-storage.js?v=0.13.9';
+import {loadLorcanaCatalogue,browserSnapshotStore} from './lorcana-catalogue.js?v=0.13.9';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,fetchCollectionSnapshot,saveCollectionSnapshot} from './lorcana-collections.js?v=0.13.9';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.9';
 
 // getAccount() returns {local:true} without Supabase, {userId} when signed in, or null. Signed-in people work in collections
 // stored in the database; the local-only mode keeps one inventory in this browser and the bundled catalogue.
@@ -41,7 +41,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null}) {
       cataloguePromise=(async()=>{
         let data;
         if(mode==='local'){
-          const response=await fetch('./data/lorcana-en.json?v=0.13.8');
+          const response=await fetch('./data/lorcana-en.json?v=0.13.9');
           if(!response.ok)throw Error('English Lorcana catalogue could not load.');
           data=await response.json();if(data.language!=='en'||!Array.isArray(data.cards))throw Error('Invalid Lorcana catalogue.');
         }else{

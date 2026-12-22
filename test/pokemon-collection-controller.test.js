@@ -116,6 +116,27 @@ test('import conflicts, unknown backups and finish handling are reported instead
  assert.equal(odd.names('collection_set_items').length,0);
 });
 
+test('a big import is saved in blocks of 5,000, shows a capped table, and reports what was saved when a block fails',async t=>{
+ const ids=Array.from({length:12000},(_,i)=>`x${i}`),uuid=i=>`00000000-0000-4000-8000-${String(i).padStart(12,'0')}`;
+ const found=new Map(ids.map((id,i)=>[id,{uuid:uuid(i+1),id,name:id,localId:'1',setId:'s',variants:{normal:true}}]));
+ const backup={name:'big.json',size:500000,text:async()=>JSON.stringify({format:'pokedex-hunt-pokemon-collection',version:1,language:'en',entries:ids.map(cardId=>({cardId,finish:'normal',quantity:1}))})};
+ const run=async failAt=>{
+  let saves=0;
+  const h=harness(t,{handlers:{collection_get:()=>({id:COL_A,revision:3,items:[]}),collection_set_items:args=>{if(++saves===failAt)throw Error('Timeout');return {revision:args.p_expected_revision+1,changed:args.p_items.length};}},
+   catalogue:{cardsByExternalIds:async list=>list.map(id=>found.get(id)).filter(Boolean)}});
+  h.controller.setActive(true);await flush();h.node('pcolImport').onclick();
+  h.node('pcolImportFiles').files=[backup];await h.node('pcolImportPreview').onclick();await flush();
+  assert.match(h.node('pcolImportSummary').textContent,/12000 card finishes to update/);
+  assert.equal((h.node('pcolImportRows').innerHTML.match(/<tr>/g)||[]).length,1001);assert.match(h.node('pcolImportRows').innerHTML,/Showing 1,000 of 12,000 rows/);
+  await h.node('pcolImportApply').onclick();await flush();return h;
+ };
+ const ok=await run(0);
+ assert.deepEqual(ok.names('collection_set_items').map(c=>[c[1].p_items.length,c[1].p_expected_revision]),[[5000,3],[5000,4],[2000,5]]);
+ assert.match(ok.node('pcolImportStatus').textContent,/Imported 12,000 card finishes/);
+ const failed=await run(2);
+ assert.match(failed.node('pcolImportStatus').textContent,/Timeout.*5,000 of 12,000 card finishes were already saved/);
+});
+
 test('exports read every owned card from the database, and signed-out or local visitors are pointed to sign in',async t=>{
  const h=harness(t);h.controller.setActive(true);await flush();
  h.node('pcolBackup').onclick();await flush();

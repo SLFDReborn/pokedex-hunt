@@ -61,6 +61,19 @@ test('backups round-trip through TCGdex IDs and reject anything malformed',()=>{
  assert.match(exportImportReport(plan.rows),/Pikachu/);
 });
 
+test('collection imports read files far beyond the wishlist import’s 10,000 rows, and matching stays fast',async()=>{
+ const rows=[];for(let i=1;i<=25000;i++)rows.push(`International;Scarlet & Violet;sv1-${i};${i};Card ${i};1;1;Standard`);
+ const csv=HEADER+rows.join('\r\n');
+ const cards=Array.from({length:25000},(_,i)=>({...card(`00000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`,`sv1-${i+1}`,['normal']),name:'Card '+(i+1),localId:String(i+1),setId:'sv1'}));
+ const started=Date.now();
+ const resolved=await resolveDexRows([file('big.csv',csv)],{owned:true,catalogue:{sets:[{id:'sv1',name:'Scarlet & Violet'}]},loadSet:async()=>cards});
+ assert.equal(resolved.length,25000);assert.equal(resolved.filter(r=>r.status==='matched').length,25000);assert(Date.now()-started<5000);
+ assert.equal(planOwned(dexCandidates(resolved)).entries.length,25000);
+ // The wishlist import keeps its smaller limits.
+ const wish=await resolveDexRows([file('big.csv',csv)],{catalogue:{sets:[]},loadSet:async()=>[]});
+ assert.match(wish[0].reason,/at most 10,000/);
+});
+
 test('the spreadsheet export neutralises formulas and keeps one row per finish',()=>{
  const csv=exportCollectionCsv([collectionCard(payload(U1,'sv1-7','=HYPERLINK("x")',['normal','reverse'],{owned:{reverse:1,normal:2}}))]);
  assert.match(csv,/"'=HYPERLINK\(""x""\)","Rare","Regular","2","sv1-7"/);assert.equal(csv.trim().split('\r\n').length,3);
