@@ -50,7 +50,7 @@ The server is the authorization authority. Offline caches cannot learn about imm
 
 ## Catalogue, images and imports
 
-Configured search uses authenticated SQL over the shared catalogue. Hunt intersects requested lists with current membership and joins species/exact wants to indexed cards. Normal configured search does not fetch upstream metadata. The index request expires after 60 seconds; visible online polling and foreground/search detect revision changes. Saved card IDs refresh in batches of 500 through catalogue_cards_by_ids, then Hunt is invalidated. Metadata is shared, not private wishlist data.
+Configured search uses authenticated SQL over the shared catalogue (`catalog_search`, `catalog_index`). Hunt (`catalogue_hunt`) intersects requested lists with current membership and joins species/exact wants to the catalogue's cards. Normal configured search does not fetch upstream metadata. The index request expires after 60 seconds; visible online polling and foreground/search detect revision changes. Saved card IDs refresh in batches of 500 through `catalog_cards_by_external_ids`, then Hunt is invalidated. Metadata is shared, not private wishlist data.
 
 Catalogue administration is separate from list ownership. The importer downloads all details in an English physical-set manifest, then publishes atomically after server consistency checks. It excludes Pocket. The server records source tcgdex, language en and imageRevision, retains disappeared cards as sourceListed false, and does not delete old wishlist references. Source consistency checks are not independent provenance verification.
 
@@ -62,19 +62,19 @@ Viewers can report a wanted copy without changing wants. Owner acceptance atomic
 
 ## Database boundaries
 
+Since migrations 024 and 025 the data lives in the `wishlist`, `collection`, `catalog` and `accounts` schemas, which have no browser grants; the app reaches them through authenticated RPCs. The old public table names survive only as legacy-named functions and two read-only views. See the [data model](DATA_MODEL.md) for the tables.
+
 | Tables / functions | Boundary |
 | --- | --- |
-| shopping_lists, list_members | Member reads; owner-managed settings/sharing through RPCs. Current membership role, not historical owner_id, authorizes access. |
-| list_invites | Confirmed-email matching and owner/claim RPCs; no direct browser access. |
-| species_wants, exact_card_wants | Member SELECT under RLS; owner-only priority/quantity/import RPCs. Exact IDs have no catalogue foreign key that could invalidate legacy references. |
-| private operation ledgers | Stable UUID retry results; no browser grants or automatic retention deletion. |
-| private.lorcana_inventory, private.lorcana_inventory_operations | Whole-list owned snapshots and retry receipts; member reads and revision-checked owner writes through authenticated RPCs only. |
-| catalogue series/sets/cards/species/link tables | Any authenticated account can read; separate private catalogue-admin membership permits publication. |
-| private.catalogue_imports | Successful import history/revision, no direct browser access. |
-| hunt_finds | No direct browser grants; scoped RPCs check sender/viewer or reviewer/owner access. |
+| wishlist.list, member, invite | Owner-managed settings and sharing through `create_family_list`, `invite_list_member`, `get_list_sharing` and the other legacy-named RPCs (wrappers over `wishlist_*`). Current membership role, not historical owner_id, authorizes access. Invitations need a confirmed email. |
+| wishlist.want, public.species_wants and public.exact_card_wants (views) | The views are member-filtered and read-only; owner-only priority, quantity and import RPCs write. Wants reference catalogue cards and subjects, so a card must exist in the shared catalogue. |
+| wishlist.operation, collection.operation | Stable UUID retry results; no browser grants or automatic retention deletion. Receipts from before the cut-over are kept as `legacy:*` kinds. |
+| collection.* | Member reads and revision-checked owner writes through the `collection_*` RPCs only. |
+| catalog.* | Any authenticated account can read through the `catalog_*` RPCs; the catalogue administrator role (`accounts.app_role`, also visible as `private.catalogue_admins`) permits publication. |
+| wishlist.find | No direct browser grants; scoped RPCs check sender/viewer or reviewer/owner access. Finds work for need, upgrade and collect wants. |
 | private.test_pairs, private.test_sample_lists | Operator-only pairing; scoped status/reset RPCs for active pair members. Membership/invitation triggers isolate samples from other users and keep test identities out of real lists. |
 
-Migration 009 acquires parent/membership locks and shared operation/list advisory locks before want mutation. Public RPC signatures remain compatible, wrapping private 008 implementations with browser access revoked. CSV and social acceptance join the same list-write locking. A trigger protects the final owner even during Auth-user deletion; deleting the parent list can still cascade. Legacy create_shopping_list delegates to current family-list creation rules.
+The want functions take the same parent/membership locks and shared operation/list advisory locks as before (migration 009), now on the new tables; CSV and social acceptance use the same list-write locking. A trigger protects the final owner even during Auth-user deletion; deleting the parent list can still cascade. Legacy `create_shopping_list` was removed in migration 025; `create_family_list` has the same rules.
 
 SQL accepts authenticated users with the required membership, not specifically Google identities. The UI exposes Google and a dedicated email/password test login. Password authentication is validated against the private tester registry on an ephemeral client before its session reaches the app. Switching uses explicit sign-out/sign-in; normal SDK session propagation across tabs remains. Invitations require confirmed email. Browser configuration contains only public URL/publishable key. Apply migrations 001–011 in order; never leave a deployment at the historical public schema 001. See [setup](SUPABASE_SETUP.md).
 

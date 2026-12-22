@@ -1,9 +1,9 @@
-import {catalogueRpc} from './supabase-sync.js?v=0.13.3';
-import {get,pool,speciesNames} from './database.js?v=0.13.3';
-import {isPocketSet,normalizeCard,setCode} from './model.js?v=0.13.3';
-import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.13.3';
-import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.13.3';
-import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.13.3';
+import {catalogueRpc} from './supabase-sync.js?v=0.13.5';
+import {get,pool,speciesNames} from './database.js?v=0.13.5';
+import {isPocketSet,setCode} from './model.js?v=0.13.5';
+import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.13.5';
+import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.13.5';
+import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.13.5';
 
 const indexCache=createCatalogueIndexCache(()=>catalogueRpc('catalog_index',{p_game:POKEMON_GAME,p_language:CATALOG_LANGUAGE}).then(pokemonIndexFromCatalog).catch(error=>{throw Error('Shared catalogue unavailable. Check that migrations through 023 are installed. '+error.message)}));
 export const clearCatalogueIndex=()=>indexCache.clear();
@@ -56,7 +56,7 @@ export async function importCatalogueSets(sets,report,stopped=()=>false){
  if(!(await sharedCatalogueIndex(true)).admin)throw Error('Catalogue administrator required.');
  report('Refreshing Pokémon names…');
  const names=await speciesNames();
- await catalogueRpc('catalogue_seed_pokemon',{p_species:names});
+ await catalogueRpc('catalog_seed_species',{p_game:POKEMON_GAME,p_species:names});
  let completed=0;const failures=[],warnings=[];
  for(const brief of sets){
   if(stopped())break;
@@ -66,7 +66,7 @@ export async function importCatalogueSets(sets,report,stopped=()=>false){
    if(raw.id!==brief.id||isPocketSet(raw)||!Array.isArray(raw.cards)||!raw.cards.length)throw Error('Missing or invalid physical set manifest.');
    const ids=raw.cards.map(card=>card.id);
    if(new Set(ids).size!==ids.length)throw Error('Set manifest contains duplicate card IDs.');
-   const cards=new Array(ids.length),raws=new Array(ids.length);let fetched=0,firstFailure=null;
+   const raws=new Array(ids.length);let fetched=0,firstFailure=null;
    // Drain workers before leaving a failed set, avoiding orphaned requests.
    await pool(ids,4,async(id,i)=>{
     if(stopped()||firstFailure)return;
@@ -74,17 +74,12 @@ export async function importCatalogueSets(sets,report,stopped=()=>false){
      const card=await retryGet('/cards/'+encodeURIComponent(id),stopped);
      if(card.id!==id||card.set?.id!==raw.id)throw Error('Card ID or set does not match the manifest.');
      raws[i]=card;
-     cards[i]={...normalizeCard(card),category:card.category||'Unknown',variants:card.variants||{},illustrator:card.illustrator||null,source:'tcgdex',language:'en'};
      fetched++;report(`${raw.name}: ${fetched}/${ids.length} cards downloaded…`);
     }catch(error){firstFailure=error}
    });
    if(stopped())break;
    if(firstFailure)throw firstFailure;
-   const asset=value=>value?value.replace(/(?:\.png)?$/i,'.png'):null;
-   const set={id:raw.id,name:raw.name,code:setCode(raw),language:'en',date:raw.releaseDate||null,serieId:raw.serie?.id||null,serieName:raw.serie?.name||null,official:raw.cardCount?.official||null,total:raw.cardCount?.total||ids.length,symbol:asset(raw.symbol),logo:asset(raw.logo)};
-   report(`${raw.name}: publishing ${cards.length} cards…`);
-   // Both catalogues receive every set: the legacy one still feeds Hunt until the lists move over, the multi-game one feeds search.
-   await catalogueRpc('catalogue_import_set',{p_set:set,p_cards:cards,p_expected_ids:ids});
+   report(`${raw.name}: publishing ${raws.length} cards…`);
    await catalogueRpc('catalog_import_set',{p_game:POKEMON_GAME,p_provider:POKEMON_PROVIDER,p_language:CATALOG_LANGUAGE,p_set:pokemonCatalogSet(raw,setCode(raw),ids),p_cards:raws.map(card=>pokemonCatalogRecord(card,names)),p_expected_ids:ids});
    completed++;clearCatalogueIndex();
   }catch(error){failures.push({id:brief.id,name:brief.name,message:error.message});report(`${brief.name} failed: ${error.message}`)}

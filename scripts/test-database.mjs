@@ -10,6 +10,7 @@ import {testCollectionApi} from './test-collection-database.mjs';
 import {testWishlistLists} from './test-wishlist-lists-database.mjs';
 import {testWishlistWants} from './test-wishlist-wants-database.mjs';
 import {testWishlistFinds} from './test-wishlist-finds-database.mjs';
+import {testCutover, testCleanup} from './test-cutover-database.mjs';
 import EmbeddedPostgres from 'embedded-postgres';
 import {Client} from 'pg';
 import assert from 'node:assert/strict';
@@ -65,7 +66,9 @@ try {
     grant usage on schema public,auth to anon,authenticated;
     grant execute on function auth.uid() to anon,authenticated;`);
   const migrations = (await readdir('supabase/migrations')).filter(name => name.endsWith('.sql')).sort();
-  for (const name of migrations.filter(name => name < '202612190009')) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
+  const cutover = migrations.find(name => name.includes('wishlist_cutover')), cleanup = migrations.find(name => name.includes('legacy_cleanup'));
+  const history = migrations.filter(name => name !== cutover && name !== cleanup);
+  for (const name of history.filter(name => name < '202612190009')) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
   for (const [id, name] of [[alice, 'alice'], [bob, 'bob'], [claire, 'claire'], [outsider, 'outsider']]) {
     await admin.query("insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,$2,now(),$3)", [id, `${name}@example.test`, {full_name: name}]);
   }
@@ -83,7 +86,7 @@ try {
   const oldResults = await oldRequests;
   assert.equal(oldResults.filter(result => result.status === 'rejected' && result.reason.code === '23505').length, 1);
   console.log('CONFIRMED baseline 008 concurrent duplicate request raises 23505.');
-  for (const name of migrations.filter(name => name >= '202612190009')) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
+  for (const name of history.filter(name => name >= '202612190009')) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
   await check('ordered migration chain 001–011 and legacy operation retry', async () => {
     const [row] = await actor(alice, "select * from public.adjust_species_want_quantity($1,26,1,'red',$2)", [listId, oldId]);
     assert.equal(row.quantity, 1);
@@ -199,6 +202,8 @@ try {
   await testWishlistWants({admin,actor,check,alice,bob,outsider});
   await testWishlistFinds({admin,actor,check,alice,bob,claire,outsider});
   await testAccounts({admin,actor,check,alice,bob,outsider,listId});
+  await testCutover({admin,actor,check,alice,bob,claire,outsider,listId,oldOperationId:oldId,applyCutover:async()=>admin.query(await readFile(join('supabase/migrations',cutover),'utf8'))});
+  await testCleanup({admin,actor,check,alice,bob,outsider,applyCleanup:async()=>admin.query(await readFile(join('supabase/migrations',cleanup),'utf8'))});
   console.log(`${passed} PostgreSQL integration checks passed. Temporary data: ${directory}`);
 } finally {
   if (admin) { await admin.query('rollback').catch(() => {}); await admin.end(); }
