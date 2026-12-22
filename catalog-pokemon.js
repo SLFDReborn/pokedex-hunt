@@ -1,5 +1,5 @@
 // Converts one raw TCGdex card and set into records for the catalog_import_set RPC. Pure: no network access.
-import {MAX_DEX, normalizeImage} from './model.js?v=0.13.10';
+import {MAX_DEX, normalizeImage} from './model.js?v=0.13.11';
 
 export const POKEMON_GAME = 'pokemon';
 export const POKEMON_PROVIDER = 'tcgdex';
@@ -12,7 +12,7 @@ const clean = object => Object.fromEntries(Object.entries(object).filter(([, val
 const trait = (type, label, code = slug(label)) => (label && code ? {type, code, label: String(label)} : null);
 
 // names maps a National Pokédex number to its English species name (the same map used for the legacy catalogue).
-export function pokemonCatalogRecord(raw, names = {}) {
+export function pokemonCatalogRecord(raw, names = {}, language = 'en') {
   const dex = [...new Set((Array.isArray(raw.dexId) ? raw.dexId : []).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= MAX_DEX))];
   const types = Array.isArray(raw.types) ? raw.types : raw.types ? [raw.types] : [];
   const flags = raw.variants || {};
@@ -31,7 +31,8 @@ export function pokemonCatalogRecord(raw, names = {}) {
       energy ? trait('energy_class', energy === 'basic' ? 'Basic' : raw.energyType, energy) : null
     ].filter(Boolean),
     subjects: dex.map(number => ({kind: 'species', code: String(number), name: names[number] || `Pokémon #${number}`, sortKey: number})),
-    refs: [], aliases: [String(raw.id)],
+    // Aliases are unique across the whole catalogue; other languages could reuse an English ID, so they carry their language.
+    refs: [], aliases: [language === 'en' ? String(raw.id) : `${language}:${raw.id}`],
     attributes: clean({hp: raw.hp, retreat: raw.retreat, regulationMark: raw.regulationMark, evolveFrom: raw.evolveFrom})
   };
 }

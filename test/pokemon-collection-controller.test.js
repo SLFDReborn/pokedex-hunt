@@ -137,6 +137,23 @@ test('a big import is saved in blocks of 5,000, shows a capped table, and report
  assert.match(failed.node('pcolImportStatus').textContent,/Timeout.*5,000 of 12,000 card finishes were already saved/);
 });
 
+test('a second language shows a language picker, reloads the filters for it and searches that language',async t=>{
+ const jaIndex={...index,sets:[{id:'SV2a',uuid:'88888888-8888-4888-8888-888888888888',name:'ポケモンカード151',code:'SV2a',date:'2023'}]};
+ const h=harness(t,{catalogue:{languages:async()=>['en','ja'],languageName:code=>({en:'English',ja:'Japanese'}[code]||code),index:async lang=>lang==='ja'?jaIndex:index}});
+ h.controller.setActive(true);await flush();
+ assert.equal(h.node('pcolLanguageRow').hidden,false);assert.match(h.node('pcolLanguage').innerHTML,/value="ja"/);
+ assert.equal(h.names('collection_search')[0][1].p_language,'en');
+ h.node('pcolSet').value='sv1';
+ h.node('pcolLanguage').value='ja';await h.node('pcolLanguage').change();await flush();
+ const last=h.names('collection_search').at(-1)[1];
+ assert.deepEqual([last.p_language,last.p_set_ids],['ja',null]);
+ assert.match(h.node('pcolSet').innerHTML,/ポケモンカード151/);assert.doesNotMatch(h.node('pcolSet').innerHTML,/Scarlet/);assert.match(h.node('pcolResults').textContent,/Japanese/);
+ assert.equal(h.values.get('dex-hunt-pokemon-collection-language-v1'),'ja');
+ // Export covers every language.
+ h.node('pcolBackup').onclick();await flush();
+ assert.deepEqual([...new Set(h.names('collection_search').slice(-2).map(c=>c[1].p_language))].sort(),['en','ja']);
+});
+
 test('exports read every owned card from the database, and signed-out or local visitors are pointed to sign in',async t=>{
  const h=harness(t);h.controller.setActive(true);await flush();
  h.node('pcolBackup').onclick();await flush();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {collectionCard,ownedCopies,finishFromLabel,planOwned,dexCandidates,backupCandidates,encodeBackup,decodeBackup,exportCollectionCsv,exportImportReport,cardFinishes,missingSets} from '../pokemon-collection-core.js';
+import {collectionCard,ownedCopies,finishFromLabel,planOwned,dexCandidates,backupCandidates,backupKey,encodeBackup,decodeBackup,exportCollectionCsv,exportImportReport,cardFinishes,missingSets,missingLanguages} from '../pokemon-collection-core.js';
 import {resolveDexRows} from '../dextcg-core.js';
 
 const U1='11111111-1111-4111-8111-111111111111',U2='22222222-2222-4222-8222-222222222222',U3='33333333-3333-4333-8333-333333333333';
@@ -48,17 +48,47 @@ test('ignoring finishes counts every variant as the regular finish and adds diff
  assert.deepEqual(plan.entries,[{cardId:U1,finish:'normal',quantity:4}]);
 });
 
-test('backups round-trip through TCGdex IDs and reject anything malformed',()=>{
- const owned=[collectionCard(payload(U1,'sv1-7','Pikachu',['normal','reverse'],{owned:{reverse:1,normal:2}}))];
+test('backups round-trip through TCGdex IDs and languages, still restore the old English format, and reject anything malformed',()=>{
+ const owned=[collectionCard(payload(U1,'sv1-7','Pikachu',['normal','reverse'],{owned:{reverse:1,normal:2}})),collectionCard({...payload(U2,'SV1a-001','ピカチュウ',['normal'],{owned:{normal:4}}),language:'ja'})];
  const backup=encodeBackup(owned);
- assert.deepEqual(backup,{format:'pokedex-hunt-pokemon-collection',version:1,language:'en',entries:[{cardId:'sv1-7',finish:'normal',quantity:2},{cardId:'sv1-7',finish:'reverse',quantity:1}]});
+ assert.deepEqual(backup,{format:'pokedex-hunt-pokemon-collection',version:2,entries:[{cardId:'sv1-7',language:'en',finish:'normal',quantity:2},{cardId:'sv1-7',language:'en',finish:'reverse',quantity:1},{cardId:'SV1a-001',language:'ja',finish:'normal',quantity:4}]});
  const entries=decodeBackup(JSON.parse(JSON.stringify(backup)));
- const plan=planOwned(backupCandidates(entries,new Map([['sv1-7',{...card(U1,'sv1-7',['normal','reverse']),name:'Pikachu'}]])),{});
- assert.deepEqual(plan.entries,[{cardId:U1,finish:'normal',quantity:2},{cardId:U1,finish:'reverse',quantity:1}]);
+ const found=new Map([[backupKey('en','sv1-7'),{...card(U1,'sv1-7',['normal','reverse']),name:'Pikachu'}],[backupKey('ja','SV1a-001'),{...card(U2,'SV1a-001',['normal']),name:'ピカチュウ'}]]);
+ const plan=planOwned(backupCandidates(entries,found),{});
+ assert.deepEqual(plan.entries,[{cardId:U1,finish:'normal',quantity:2},{cardId:U1,finish:'reverse',quantity:1},{cardId:U2,finish:'normal',quantity:4}]);
  const missing=planOwned(backupCandidates(entries,new Map()),{});assert.match(missing.rows[0].reason,/Not in the catalogue yet/);
- for(const bad of [{},{...backup,version:2},{...backup,entries:'x'},{...backup,entries:[{cardId:'a',finish:'Normal',quantity:1}]},{...backup,entries:[{cardId:'a',finish:'normal',quantity:0}]},
-  {...backup,entries:[{cardId:'a',finish:'normal',quantity:1},{cardId:'a',finish:'normal',quantity:2}]}])assert.throws(()=>decodeBackup(bad));
+ // Version 1 backups were English only, with the language at the top.
+ const old=decodeBackup({format:'pokedex-hunt-pokemon-collection',version:1,language:'en',entries:[{cardId:'sv1-7',finish:'normal',quantity:2}]});
+ assert.deepEqual(old,[{cardId:'sv1-7',language:'en',finish:'normal',quantity:2}]);
+ for(const bad of [{},{...backup,version:3},{...backup,entries:'x'},{...backup,entries:[{cardId:'a',language:'en',finish:'Normal',quantity:1}]},{...backup,entries:[{cardId:'a',language:'en',finish:'normal',quantity:0}]},
+  {...backup,entries:[{cardId:'a',finish:'normal',quantity:1}]},{...backup,entries:[{cardId:'a',language:'EN!',finish:'normal',quantity:1}]},
+  {...backup,entries:[{cardId:'a',language:'en',finish:'normal',quantity:1},{cardId:'a',language:'en',finish:'normal',quantity:2}]},{format:'pokedex-hunt-pokemon-collection',version:1,language:'ja',entries:[]}])assert.throws(()=>decodeBackup(bad));
+ // The same TCGdex id in two languages is two different cards, not a duplicate.
+ assert.equal(decodeBackup({...backup,entries:[{cardId:'a',language:'en',finish:'normal',quantity:1},{cardId:'a',language:'ja',finish:'normal',quantity:1}]}).length,2);
  assert.match(exportImportReport(plan.rows),/Pikachu/);
+});
+
+test('Japanese and Chinese rows match a set by its code and a card by its number, because DexTCG names are English',async()=>{
+ const HEAD='Type;Locale;Set;Id;Number;Name;Variant;Quantity;Folder Quantity\r\n';
+ const csv=HEAD+['collection;Japanese;Pokémon Card 151;jpn_sv2a-1;1/165;Bulbasaur;Normal;2','collection;Japanese;Pokémon Card 151;jpn_sv2a-2;2/165;Ivysaur;Holo;1','collection;Japanese;Pokémon Card 151;jpn_sv2a-99;99/165;Nope;Normal;1',
+  'collection;Japanese;Mystery Set;jpn_zzz-1;1/10;Mystery;Normal;1','collection;Simplified Chinese;30th Celebration;scn_30th-1;1/103;Exeggcute;Holo;1','collection;Korean;Korean Set;kor_x-1;1/10;Foo;Normal;1'].map(row=>row+';').join('\r\n');
+ const ja={sets:[{id:'SV2a',code:'SV2a',name:'ポケモンカード151'}]},zh={sets:[{id:'30th',code:'30TH',name:'三十周年'}]};
+ const jaCards=[{...card(U1,'SV2a-001',['normal']),name:'フシギダネ',localId:'001',setId:'SV2a'},{...card(U2,'SV2a-002',['holo']),name:'フシギソウ',localId:'002',setId:'SV2a'}];
+ const zhCard={...card(U3,'30th-001',['holo']),name:'蛋蛋',localId:'001',setId:'30th'};
+ const asked=[];
+ const rows=await resolveDexRows([file('mixed.csv',csv)],{owned:true,catalogue:{sets:[]},catalogues:{ja,'zh-cn':zh},
+  loadSet:async(id,lang)=>{asked.push(lang+':'+id);return lang==='ja'?jaCards:[zhCard];}});
+ assert.deepEqual(rows.map(r=>r.status),['matched','matched','skipped','skipped','matched','skipped']);
+ assert.deepEqual(rows.map(r=>r.language),['ja','ja','ja','ja','zh-cn','en'.replace('en','ko')]);
+ assert.match(rows[2].reason,/Card number not found in this Japanese set/);assert.match(rows[3].reason,/Japanese set not found/);assert.match(rows[5].reason,/No Korean catalogue yet/);
+ assert.deepEqual(asked.sort(),['ja:SV2a','zh-cn:30th']);
+ const plan=planOwned(dexCandidates(rows));
+ assert.deepEqual(plan.entries,[{cardId:U1,finish:'normal',quantity:2},{cardId:U2,finish:'holo',quantity:1},{cardId:U3,finish:'holo',quantity:1}]);
+ assert.deepEqual(missingSets(plan.rows),[{name:'Mystery Set [Japanese jpn_zzz]',rows:1}]);
+ assert.deepEqual(missingLanguages(plan.rows),[{locale:'Korean',rows:1}]);
+ // Without any Japanese catalogue, those rows are reported per language rather than guessed.
+ const none=planOwned(dexCandidates(await resolveDexRows([file('mixed.csv',csv)],{owned:true,catalogue:{sets:[]},loadSet:async()=>[]})));
+ assert.deepEqual(missingLanguages(none.rows),[{locale:'Japanese',rows:4},{locale:'Simplified Chinese',rows:1},{locale:'Korean',rows:1}]);
 });
 
 test('collection imports read files far beyond the wishlist import’s 10,000 rows, and matching stays fast',async()=>{
@@ -82,7 +112,7 @@ test('a real DexTCG export: collection rows are your copies, folder rows repeat 
  const pika={...card(U1,'sv1-7',['normal','reverse']),name:'Pikachu',localId:'7',setId:'sv1',variants:{normal:true,reverse:true}};
  const rows=await resolveDexRows([file('real.csv',csv)],{owned:true,catalogue:{sets:[{id:'sv1',name:'Scarlet & Violet'}]},loadSet:async()=>[pika]});
  assert.deepEqual(rows.map(r=>r.status),['matched','matched','matched','matched','skipped','skipped','skipped','skipped']);
- assert.match(rows[4].reason,/Rows of type “deck” are not counted/);assert.match(rows[6].reason,/Unsupported locale/);assert.match(rows[7].reason,/Quantity is 0/);
+ assert.match(rows[4].reason,/Rows of type “deck” are not counted/);assert.match(rows[6].reason,/No Japanese catalogue yet/);assert.match(rows[7].reason,/Quantity is 0/);
  const plan=planOwned(dexCandidates(rows));
  // Normal 2 (collection) + 2 (folder, same copies: largest kept) + Unlimited 1 (a regular print) = 3 regular; the Poké Ball pattern is a reverse holo here.
  assert.deepEqual(plan.entries,[{cardId:U1,finish:'normal',quantity:3},{cardId:U1,finish:'reverse',quantity:1}]);
@@ -104,7 +134,7 @@ test('sets missing from the catalogue are named with their row counts, and place
 
 test('the spreadsheet export neutralises formulas and keeps one row per finish',()=>{
  const csv=exportCollectionCsv([collectionCard(payload(U1,'sv1-7','=HYPERLINK("x")',['normal','reverse'],{owned:{reverse:1,normal:2}}))]);
- assert.match(csv,/"'=HYPERLINK\(""x""\)","Rare","Regular","2","sv1-7"/);assert.equal(csv.trim().split('\r\n').length,3);
+ assert.match(csv,/"en","SVI","Scarlet & Violet","7","'=HYPERLINK\(""x""\)","Rare","Regular","2","sv1-7"/);assert.equal(csv.trim().split('\r\n').length,3);
 });
 
 const file=(name,text)=>({name,size:text.length,arrayBuffer:async()=>new TextEncoder().encode(text).buffer});
@@ -113,8 +143,8 @@ test('a DexTCG export is read as copies owned (Quantity), not as missing copies,
  const csv=HEADER+['International;Scarlet & Violet;sv1-7;7;Pikachu;3;4;Standard','International;Scarlet & Violet;sv1-7;7;Pikachu;2;4;Reverse Holo','International;Scarlet & Violet;sv1-9;9;Raichu;0;1;Standard','Japanese;Scarlet & Violet;jp-1;1;Pikachu;1;1;Standard','International;Scarlet & Violet;sv1-8;8;Unknown;1;1;Standard'].join('\r\n');
  const pika={...card(U1,'sv1-7',['normal','reverse']),name:'Pikachu',localId:'7',setId:'sv1',variants:{normal:true,reverse:true}};
  const rows=await resolveDexRows([file('owned.csv',csv)],{owned:true,catalogue:{sets:[{id:'sv1',name:'Scarlet & Violet'}]},loadSet:async id=>id==='sv1'?[pika]:[]});
- assert.deepEqual(rows.map(r=>[r.status,r.quantity]),[['matched',3],['matched',2],['skipped',0],['skipped',0],['skipped',1]]);
- assert.match(rows[2].reason,/Quantity is 0/);assert.match(rows[3].reason,/Unsupported locale/);assert.match(rows[4].reason,/not found together/);
+ assert.deepEqual(rows.map(r=>[r.status,r.quantity]),[['matched',3],['matched',2],['skipped',0],['skipped',1],['skipped',1]]);
+ assert.match(rows[2].reason,/Quantity is 0/);assert.match(rows[3].reason,/No Japanese catalogue yet/);assert.match(rows[4].reason,/not found together/);
  const plan=planOwned(dexCandidates(rows),{existing:new Map([[`${U1}|normal`,1]]),mode:'add'});
  assert.deepEqual(plan.entries,[{cardId:U1,finish:'normal',quantity:4},{cardId:U1,finish:'reverse',quantity:2}]);
  // The wishlist import still reads the same rows as missing copies.

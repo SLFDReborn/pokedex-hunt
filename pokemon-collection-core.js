@@ -1,7 +1,7 @@
 // Pure helpers for the Pokémon Collection tab: cards with their owned copies, finish handling, the import plan for DexTCG exports and
 // backups, and the CSV/JSON exports. No DOM and no network, so everything here is unit tested directly.
-import {normalizeImage} from './model.js?v=0.13.10';
-import {importedQuantity, MAX_OWNED} from './lorcana-core.js?v=0.13.10';
+import {normalizeImage} from './model.js?v=0.13.11';
+import {importedQuantity, MAX_OWNED} from './lorcana-core.js?v=0.13.11';
 
 export const FINISH_ORDER = ['normal', 'reverse', 'holo', 'first_edition', 'w_promo'];
 export const FINISH_LABEL = {normal: 'Regular', reverse: 'Reverse holo', holo: 'Holo', first_edition: '1st edition', w_promo: 'W promo'};
@@ -20,7 +20,7 @@ export function collectionCard(raw) {
   if (!UUID.test(raw?.id) || !raw.externalId || !raw.name) throw Error('Invalid Pokémon card from the database.');
   const owned = {};
   for (const [finish, quantity] of Object.entries(raw.owned || {})) if (Number.isInteger(quantity) && quantity > 0) owned[finish] = quantity;
-  return {uuid: raw.id, id: String(raw.externalId), name: raw.name, number: String(raw.collectorNumber ?? ''), setUuid: raw.setId, setId: String(raw.setExternalId ?? ''),
+  return {uuid: raw.id, id: String(raw.externalId), language: String(raw.language || 'en'), name: raw.name, number: String(raw.collectorNumber ?? ''), setUuid: raw.setId, setId: String(raw.setExternalId ?? ''),
     setCode: String(raw.setCode ?? ''), setName: String(raw.setName ?? ''), rarity: raw.rarity?.label || '', image: normalizeImage(raw.imageUrl), sourceListed: raw.sourceListed !== false,
     finishes: cardFinishes({finishes: raw.finishes || []}), owned};
 }
@@ -41,6 +41,7 @@ export function finishFromLabel(label, card, finishMode = 'match') {
 }
 
 export const dexCandidates = rows => rows.map(row => ({file: row.file, line: row.line, name: row.name, number: row.number, set: row.set, variant: row.variant, quantity: row.quantity,
+  language: row.language || 'en', locale: row.locale, sourceSet: String(row.sourceId || '').slice(0, String(row.sourceId || '').lastIndexOf('-')),
   card: row.status === 'matched' ? row.catalogueCard : null, reason: row.status === 'skipped' ? row.reason : ''}));
 
 // Candidates need {name, number, set, quantity, card|null, reason} plus either `variant` (a DexTCG label) or `finish` (a catalogue code).
@@ -78,39 +79,56 @@ export function planOwned(candidates, {existing = new Map(), mode = 'set', finis
 }
 
 // Sets named in the file that the catalogue does not have yet, with how many rows each affects, most affected first.
+// Sets in other languages show the DexTCG set code, which is what the match is made on.
 export function missingSets(rows) {
   const counts = new Map();
-  for (const row of rows) if (row.status === 'skipped' && /set not found/i.test(row.reason || '')) counts.set(row.set || '?', (counts.get(row.set || '?') || 0) + 1);
+  for (const row of rows) if (row.status === 'skipped' && /set not found/i.test(row.reason || '')) {
+    const label = `${row.set || '?'}${row.language && row.language !== 'en' ? ` [${row.locale}${row.sourceSet ? ' ' + row.sourceSet : ''}]` : ''}`;
+    counts.set(label, (counts.get(label) || 0) + 1);
+  }
   return [...counts].map(([name, rowsAffected]) => ({name, rows: rowsAffected})).sort((a, b) => b.rows - a.rows || a.name.localeCompare(b.name));
 }
 
+// Rows whose language has no catalogue at all, by language: tells the user which languages to import.
+export function missingLanguages(rows) {
+  const counts = new Map();
+  for (const row of rows) if (row.status === 'skipped' && /^No .+ catalogue yet/.test(row.reason || '')) counts.set(row.locale, (counts.get(row.locale) || 0) + 1);
+  return [...counts].map(([locale, rowsAffected]) => ({locale, rows: rowsAffected})).sort((a, b) => b.rows - a.rows);
+}
+
 export const BACKUP_FORMAT = 'pokedex-hunt-pokemon-collection';
-// Backups use TCGdex card IDs, never database IDs, so they restore into any environment.
-export const encodeBackup = cards => ({format: BACKUP_FORMAT, version: 1, language: 'en', entries: cards.flatMap(card =>
-  Object.entries(card.owned).sort((a, b) => FINISH_ORDER.indexOf(a[0]) - FINISH_ORDER.indexOf(b[0])).map(([finish, quantity]) => ({cardId: card.id, finish, quantity})))});
+const LANGUAGE_CODE = /^[a-z]{2}(?:-[a-z]{2,4})?$/;
+// Backups use TCGdex card IDs and a language, never database IDs, so they restore into any environment.
+// Version 1 backups (English only, language at the top) still restore.
+export const encodeBackup = cards => ({format: BACKUP_FORMAT, version: 2, entries: cards.flatMap(card =>
+  Object.entries(card.owned).sort((a, b) => FINISH_ORDER.indexOf(a[0]) - FINISH_ORDER.indexOf(b[0])).map(([finish, quantity]) => ({cardId: card.id, language: card.language || 'en', finish, quantity})))});
 export function decodeBackup(value) {
-  if (value?.format !== BACKUP_FORMAT || value.version !== 1 || value.language !== 'en') throw Error('Not an English Pokémon collection backup.');
+  const v1 = value?.version === 1 && value.language === 'en', v2 = value?.version === 2;
+  if (value?.format !== BACKUP_FORMAT || !(v1 || v2)) throw Error('Not a Pokédex Hunt Pokémon collection backup.');
   if (!Array.isArray(value.entries) || value.entries.length > 200000) throw Error('A backup holds at most 200,000 card finishes.');
   const seen = new Set();
   return value.entries.map(entry => {
-    if (typeof entry?.cardId !== 'string' || !entry.cardId || entry.cardId.length > 64 || !/^[a-z][a-z0-9_]{0,29}$/.test(entry.finish) || !Number.isInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > MAX_OWNED)
+    const language = v1 ? 'en' : entry?.language;
+    if (typeof entry?.cardId !== 'string' || !entry.cardId || entry.cardId.length > 64 || !LANGUAGE_CODE.test(language || '') || !/^[a-z][a-z0-9_]{0,29}$/.test(entry.finish) || !Number.isInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > MAX_OWNED)
       throw Error('Invalid entry in the backup.');
-    const key = `${entry.cardId}|${entry.finish}`;
+    const key = `${language}|${entry.cardId}|${entry.finish}`;
     if (seen.has(key)) throw Error('Duplicate card finish in the backup.');
     seen.add(key);
-    return {cardId: entry.cardId, finish: entry.finish, quantity: entry.quantity};
+    return {cardId: entry.cardId, language, finish: entry.finish, quantity: entry.quantity};
   });
 }
-export const backupCandidates = (entries, cardsByExternalId) => entries.map((entry, index) => {
-  const card = cardsByExternalId.get(entry.cardId) || null;
-  return {file: 'backup', line: index + 1, name: card?.name || entry.cardId, number: card?.localId || '', set: card?.setId || '', finish: entry.finish, quantity: entry.quantity, card,
+export const backupKey = (language, id) => `${language}|${id}`;
+// cardsByKey: Map backupKey(language, TCGdex id) → catalogue card.
+export const backupCandidates = (entries, cardsByKey) => entries.map((entry, index) => {
+  const card = cardsByKey.get(backupKey(entry.language, entry.cardId)) || null;
+  return {file: 'backup', line: index + 1, name: card?.name || entry.cardId, number: card?.localId || '', set: card?.setId || '', language: entry.language, finish: entry.finish, quantity: entry.quantity, card,
     reason: card ? '' : 'Not in the catalogue yet'};
 });
 
 const csvCell = value => { const text = String(value ?? ''); return '"' + (/^[=+\-@\t\r]/.test(text) ? "'" : '') + text.replace(/"/g, '""') + '"'; };
-export const exportCollectionCsv = cards => '\uFEFF' + 'Set code,Set,Number,Name,Rarity,Finish,Quantity,TCGdex ID\r\n' + cards.flatMap(card =>
+export const exportCollectionCsv = cards => '\uFEFF' + 'Language,Set code,Set,Number,Name,Rarity,Finish,Quantity,TCGdex ID\r\n' + cards.flatMap(card =>
   Object.entries(card.owned).sort((a, b) => FINISH_ORDER.indexOf(a[0]) - FINISH_ORDER.indexOf(b[0])).map(([finish, quantity]) =>
-    [card.setCode, card.setName, card.number, card.name, card.rarity, finishLabel(finish), quantity, card.id].map(csvCell).join(','))).join('\r\n') + '\r\n';
-export const exportImportReport = rows => '\uFEFF' + 'File,Row,Card,Set,Number,Finish in file,Finish used,Owned now,In file,After import,Result\r\n' + rows.map(row =>
-  [row.file, row.line, row.name, row.set, row.number, row.variant || '', row.finish ? finishLabel(row.finish) : '', row.before ?? '', row.quantity ?? '', row.after ?? '', row.reason || (row.status === 'ready' ? 'Ready' : row.status)]
+    [card.language || 'en', card.setCode, card.setName, card.number, card.name, card.rarity, finishLabel(finish), quantity, card.id].map(csvCell).join(','))).join('\r\n') + '\r\n';
+export const exportImportReport = rows => '\uFEFF' + 'File,Row,Language,Card,Set,Number,Finish in file,Finish used,Owned now,In file,After import,Result\r\n' + rows.map(row =>
+  [row.file, row.line, row.language || 'en', row.name, row.set, row.number, row.variant || '', row.finish ? finishLabel(row.finish) : '', row.before ?? '', row.quantity ?? '', row.after ?? '', row.reason || (row.status === 'ready' ? 'Ready' : row.status)]
     .map(csvCell).join(',')).join('\r\n');

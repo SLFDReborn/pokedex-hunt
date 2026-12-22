@@ -1,20 +1,25 @@
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.10';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.13.10';
-import {resolveDexRows} from './dextcg-core.js?v=0.13.10';
-import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets} from './pokemon-collection-core.js?v=0.13.10';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.11';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.13.11';
+import {resolveDexRows} from './dextcg-core.js?v=0.13.11';
+import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages} from './pokemon-collection-core.js?v=0.13.11';
 
 const PAGE = 24, EXPORT_PAGE = 500, SAVE_CHUNK = 5000, ROWS_SHOWN = 1000, MAX_ROWS = 200000, MAX_JSON_BYTES = 40 * 1024 * 1024;
 const OWNERSHIP_TEXT = {owned: 'owned', all: 'in the catalogue', missing: 'not owned yet'};
+const LANGUAGE_KEY = 'dex-hunt-pokemon-collection-language-v1';
 
 // getAccount() returns {local:true} without Supabase, {userId} when signed in, or null. Pokémon collections live in the database, so
-// they need an account. `catalogue` supplies the shared Pokémon catalogue: {index(), searchCards(query, offset, limit), cardsByExternalIds(ids)}.
+// they need an account. `catalogue` supplies the shared Pokémon catalogue: {index(language), searchCards(query, offset, limit, language),
+// cardsByExternalIds(ids, language), languages(), languageName(code)}. Collections hold cards of every language; the screen shows one at a time.
 // Unlike Lorcana, the Pokémon catalogue is too large to download whole: the database filters and pages the cards against the collection.
 export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   let account = null, collections = [], selectedId = null, context = null, index = null, generation = 0, searchToken = 0, loading = false, active = false, loaded = false, searchTimer = null;
+  let language = 'en', languages = ['en'];
+  try { language = localStorage.getItem(LANGUAGE_KEY) || 'en'; } catch { /* English */ }
   let page = {cards: [], total: 0, summary: {copies: 0, cards: 0}, ownership: 'owned'};
   let imp = null;
+  const languageName = code => catalogue.languageName?.(code) || code;
   const accountKey = value => value?.local ? 'local' : value?.userId || '';
   const cloud = () => !!account && !account.local;
   const online = () => navigator.onLine !== false;
@@ -25,6 +30,17 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
   const deriveContext = () => { const c = selected(); return cloud() && c ? {key: account.userId + ':' + c.id, collectionId: c.id, name: c.name, permission: c.permission} : null; };
   const rememberCollections = () => { try { storeCollections(localStorage, account.userId, collections); } catch { /* the list still works without an offline copy */ } };
   const renderPicker = () => renderCollectionPicker('pcol', {collections, selectedId, signedIn: cloud(), busy: loading || !!imp?.busy, online: online()});
+
+  function fillLanguages() {
+    $('pcolLanguage').innerHTML = languages.map(code => `<option value="${esc(code)}"${code === language ? ' selected' : ''}>${esc(languageName(code))}</option>`).join('');
+    $('pcolLanguageRow').hidden = languages.length < 2;
+  }
+  async function loadLanguages() {
+    try { languages = (await catalogue.languages()).filter(Boolean); } catch { /* the catalogue index below reports real problems */ }
+    if (!languages.length) languages = ['en'];
+    if (!languages.includes(language)) language = languages[0];
+    fillLanguages();
+  }
 
   function fillFilters(data) {
     const keep = [$('pcolSet').value, $('pcolRarity').value, $('pcolKind').value];
@@ -47,7 +63,7 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
     if (!context) { $('pcolGrid').innerHTML = '<div class="empty">Create or choose a collection to start adding cards.</div>'; $('pcolResults').textContent = ''; $('pcolMore').hidden = true; return; }
     if (!loaded) { $('pcolGrid').innerHTML = `<div class="empty">${loading ? 'Loading…' : 'Connect to browse your Pokémon collection.'}</div>`; $('pcolResults').textContent = ''; $('pcolMore').hidden = true; return; }
     const can = editable();
-    $('pcolResults').textContent = `${page.total} cards ${OWNERSHIP_TEXT[page.ownership]}${page.total > page.cards.length ? ` · showing ${page.cards.length}` : ''}`;
+    $('pcolResults').textContent = `${page.total} cards ${OWNERSHIP_TEXT[page.ownership]}${languages.length > 1 ? ' · ' + languageName(language) : ''}${page.total > page.cards.length ? ` · showing ${page.cards.length}` : ''}`;
     $('pcolGrid').innerHTML = page.cards.map(card => {
       const finishes = [...new Set([...card.finishes, ...Object.keys(card.owned)])];
       return `<article class="card pcol-card" data-card="${esc(card.uuid)}">${card.image ? `<img src="${esc(card.image)}" alt="${esc(card.name)}" loading="lazy" decoding="async">` : '<div class="card-preview">No image available</div>'}<h3>${esc(card.name)}</h3><p class="meta">${esc(card.setName)} · ${esc(card.number)}${card.rarity ? ' · ' + esc(card.rarity) : ''}</p>${finishes.map(finish => {
@@ -74,7 +90,7 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
   function searchArguments(offset) {
     const setId = $('pcolSet').value, kindCode = $('pcolKind').value, rarity = $('pcolRarity').value;
     const set = setId ? index.sets.find(candidate => candidate.id === setId) : null, kind = kindCode ? index.cardKinds.find(candidate => candidate.code === kindCode) : null;
-    return {p_collection_id: context.collectionId, p_game: 'pokemon', p_language: 'en', p_ownership: $('pcolFilter').value || 'owned', p_query: $('pcolSearch').value.trim(),
+    return {p_collection_id: context.collectionId, p_game: 'pokemon', p_language: language, p_ownership: $('pcolFilter').value || 'owned', p_query: $('pcolSearch').value.trim(),
       p_set_ids: set ? [set.uuid] : null, p_number: $('pcolNumber').value.trim(), p_trait_ids: kind ? [kind.id] : null, p_rarity_tiers: rarity ? [rarity] : null, p_limit: PAGE, p_offset: offset};
   }
   // Each search replaces the page unless it asks for more; answers that arrive after a newer search or a collection change are dropped.
@@ -105,7 +121,7 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
       await loadCollections(acct); if (token !== generation) return;
       context = deriveContext(); renderPicker();
       if (!context) { page = {cards: [], total: 0, summary: {copies: 0, cards: 0}, ownership: 'owned'}; loaded = false; status(collections.length ? 'Choose a collection.' : 'Create your first collection to start tracking cards.'); return; }
-      if (online()) { index = await catalogue.index(); if (token !== generation) return; fillFilters(index); }
+      if (online()) { await loadLanguages(); if (token !== generation) return; index = await catalogue.index(language); if (token !== generation) return; fillFilters(index); }
       else if (!index) { status('Connect once to load the Pokémon catalogue.'); return; }
       await runSearch(true);
     } catch (error) { if (token === generation) { loaded = false; status(`Could not load your collection. ${error.message}`); } }
@@ -130,6 +146,16 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
 
   // ---- filters
   const research = () => { clearTimeout(searchTimer); if (context && index) runSearch(true); };
+  // Sets, rarities and card types differ per language, so switching language reloads the filters and starts a fresh search.
+  $('pcolLanguage').addEventListener('change', async () => {
+    const next = $('pcolLanguage').value; if (!next || next === language || !context) return;
+    const token = ++generation; language = next;
+    try { localStorage.setItem(LANGUAGE_KEY, language); } catch { /* the choice is just not remembered */ }
+    $('pcolSet').value = ''; loading = true; loaded = false; render(); status(`Loading ${languageName(language)} cards…`);
+    try { index = await catalogue.index(language); if (token !== generation) return; fillFilters(index); await runSearch(true); }
+    catch (error) { if (token === generation) status(`Could not load ${languageName(language)} cards. ${error.message}`); }
+    finally { if (token === generation) { loading = false; render(); renderPicker(); } }
+  });
   $('pcolSearch').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(research, 300); });
   $('pcolNumber').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(research, 300); });
   for (const id of ['pcolSet', 'pcolRarity', 'pcolKind', 'pcolFilter']) $(id).addEventListener('change', research);
@@ -179,8 +205,9 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
     $('pcolImportReport').disabled = !plan;
     $('pcolImportCancel').disabled = !!imp?.busy;
     if (!plan) { $('pcolImportSummary').textContent = ''; $('pcolImportRows').replaceChildren(); return; }
-    const c = plan.counts, gaps = missingSets(plan.rows);
-    const gapText = gaps.length ? ` ${gaps.length} set${gaps.length === 1 ? ' is' : 's are'} not in the catalogue yet (${gaps.slice(0, 8).map(set => `${set.name}: ${set.rows}`).join(', ')}${gaps.length > 8 ? ', …' : ''}). A catalogue administrator can add them under Profile → Shared catalogue administration; then preview again.` : '';
+    const c = plan.counts, gaps = missingSets(plan.rows), noLanguage = missingLanguages(plan.rows);
+    const gapText = (gaps.length ? ` ${gaps.length} set${gaps.length === 1 ? ' is' : 's are'} not in the catalogue yet (${gaps.slice(0, 8).map(set => `${set.name}: ${set.rows}`).join(', ')}${gaps.length > 8 ? ', …' : ''}). A catalogue administrator can add them under Profile → Shared catalogue administration; then preview again.` : '')
+      + (noLanguage.length ? ` No catalogue yet for ${noLanguage.map(entry => `${entry.locale} (${entry.rows} rows)`).join(', ')}: an administrator can import those languages under Profile → Shared catalogue administration.` : '');
     $('pcolImportSummary').textContent = `${plan.entries.length} card finishes to update · ${c.unchanged} already owned in this quantity · ${c.duplicate} repeated rows · ${c.skipped} skipped. ${importMode() === 'add' ? 'Counts are added to the copies you own, so importing the same file twice adds them twice.' : 'Counts replace the owned quantity of the cards in the file; other cards stay as they are, and repeating the import changes nothing.'}${gapText}`;
     $('pcolImportRows').innerHTML = importRowsHtml(plan.rows);
     $('pcolImportApply').textContent = `Import ${plan.entries.length} card finishes`;
@@ -188,7 +215,7 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
   // Big files produce tens of thousands of rows; the table shows the rows that need attention first and the first changes, and the report has every row.
   function importRowsHtml(allRows) {
     const rank = {skipped: 0, duplicate: 1, ready: 2, unchanged: 3}, sorted = allRows.length > ROWS_SHOWN ? [...allRows].sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4)) : allRows;
-    const html = sorted.slice(0, ROWS_SHOWN).map(row => `<tr><td>${esc(row.file)}${row.line ? ' · ' + row.line : ''}</td><td>${esc(row.name || '—')}${row.number ? ' #' + esc(row.number) : ''}</td><td>${esc(row.set || '—')}</td><td>${esc(row.variant || (row.finish ? finishLabel(row.finish) : '—'))}</td><td>${row.status === 'skipped' || row.status === 'duplicate' ? '—' : esc(row.before)}</td><td>${esc(row.quantity ?? '—')}</td><td>${row.status === 'ready' ? esc(row.after) : '—'}</td><td>${esc(row.status === 'ready' ? 'Ready' : row.reason)}</td></tr>`).join('');
+    const html = sorted.slice(0, ROWS_SHOWN).map(row => `<tr><td>${esc(row.file)}${row.line ? ' · ' + row.line : ''}</td><td>${esc(row.name || '—')}${row.number ? ' #' + esc(row.number) : ''}</td><td>${esc(row.set || '—')}${row.language && row.language !== 'en' ? ' [' + esc(row.language) + ']' : ''}</td><td>${esc(row.variant || (row.finish ? finishLabel(row.finish) : '—'))}</td><td>${row.status === 'skipped' || row.status === 'duplicate' ? '—' : esc(row.before)}</td><td>${esc(row.quantity ?? '—')}</td><td>${row.status === 'ready' ? esc(row.after) : '—'}</td><td>${esc(row.status === 'ready' ? 'Ready' : row.reason)}</td></tr>`).join('');
     return allRows.length > ROWS_SHOWN ? html + `<tr><td colspan="8">Showing ${ROWS_SHOWN.toLocaleString('en')} of ${allRows.length.toLocaleString('en')} rows (skipped rows first). Download the report for every row.</td></tr>` : html;
   }
   const replan = () => { if (imp?.candidates) imp.plan = planOwned(imp.candidates, {existing: imp.existing, mode: importMode(), finishMode: importFinishMode()}); renderImport(); };
@@ -199,11 +226,11 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
     $('pcolImportStatus').textContent = 'Choose DexTCG CSV exports or a Pokédex Hunt backup (.json), then preview. Nothing changes until you import.';
     $('pcolImportName').textContent = 'Import into: ' + context.name; renderImport(); importDialog().showModal();
   };
-  async function loadSetCards(id, current) {
+  async function loadSetCards(id, lang, current) {
     const cards = [];
     for (let offset = 0; ; offset += 500) {
       if (!current()) return [];
-      const result = await catalogue.searchCards({p_pokemon: '', p_set_ids: [id], p_number: ''}, offset, 500);
+      const result = await catalogue.searchCards({p_pokemon: '', p_set_ids: [id], p_number: ''}, offset, 500, lang);
       cards.push(...result.cards);
       if (offset + result.cards.length >= result.total) return cards;
       if (!result.cards.length) throw Error('The catalogue changed during matching; preview again.');
@@ -219,14 +246,15 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
     try {
       if (!online()) throw Error('Connect to match cards against the catalogue.');
       $('pcolImportStatus').textContent = 'Reading files, the catalogue and your collection…';
-      const knownIndex = await catalogue.index(), snapshot = await rpc('collection_get', {p_collection_id: ctx.collectionId});
+      const knownIndex = await catalogue.index('en'), catalogues = {}, snapshot = await rpc('collection_get', {p_collection_id: ctx.collectionId});
+      for (const code of languages.filter(code => code !== 'en')) { try { catalogues[code] = await catalogue.index(code); } catch { /* rows in that language are reported as having no catalogue */ } }
       if (!Array.isArray(snapshot?.items)) throw Error('Invalid collection from the database.');
       if (!current()) return;
       state.existing = new Map(snapshot.items.filter(item => !item.game || item.game === 'pokemon').map(item => [`${item.cardId}|${item.finish}`, item.quantity]));
       state.revision = Number(snapshot.revision);
       const candidates = [], csv = files.filter(file => !/\.json$/i.test(file.name)), json = files.filter(file => /\.json$/i.test(file.name));
       if (csv.length) {
-        const rows = await resolveDexRows(csv, {catalogue: knownIndex, owned: true, current, progress: message => { if (current()) $('pcolImportStatus').textContent = message; }, loadSet: id => loadSetCards(id, current)});
+        const rows = await resolveDexRows(csv, {catalogue: knownIndex, catalogues, owned: true, current, progress: message => { if (current()) $('pcolImportStatus').textContent = message; }, loadSet: (id, lang) => loadSetCards(id, lang, current)});
         if (!rows) return;
         candidates.push(...dexCandidates(rows));
       }
@@ -234,11 +262,14 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
         if (file.size > MAX_JSON_BYTES) { candidates.push({file: file.name, line: 0, quantity: 0, card: null, reason: 'Choose a file smaller than 40 MB.'}); continue; }
         let entries;
         try { entries = decodeBackup(JSON.parse(await file.text())); } catch (error) { candidates.push({file: file.name, line: 0, quantity: 0, card: null, reason: error.message}); continue; }
-        const found = new Map();
-        for (let i = 0; i < entries.length; i += 500) {
+        const found = new Map(), byLanguage = new Map();
+        for (const entry of entries) byLanguage.set(entry.language, [...new Set([...(byLanguage.get(entry.language) || []), entry.cardId])]);
+        let looked = 0;
+        for (const [lang, ids] of byLanguage) for (let i = 0; i < ids.length; i += 500) {
           if (!current()) return;
-          $('pcolImportStatus').textContent = `Looking up cards from ${file.name}: ${Math.min(i + 500, entries.length).toLocaleString('en')} of ${entries.length.toLocaleString('en')} rows…`;
-          for (const card of await catalogue.cardsByExternalIds([...new Set(entries.slice(i, i + 500).map(entry => entry.cardId))])) found.set(card.id, card);
+          $('pcolImportStatus').textContent = `Looking up cards from ${file.name}: ${looked.toLocaleString('en')} of ${entries.length.toLocaleString('en')} rows…`;
+          for (const card of await catalogue.cardsByExternalIds(ids.slice(i, i + 500), lang)) found.set(backupKey(lang, card.id), card);
+          looked += Math.min(500, ids.length - i);
         }
         candidates.push(...backupCandidates(entries, found).map(row => ({...row, file: file.name})));
       }
@@ -280,15 +311,16 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
   importDialog().addEventListener('cancel', event => { if (imp?.busy) event.preventDefault(); });
   importDialog().addEventListener('close', () => { imp = null; });
 
-  // ---- export: every owned card, read page by page
+  // ---- export: every owned card in every language, read page by page
   async function ownedCards() {
     const cards = [], ctx = context;
-    for (let offset = 0; ; offset += EXPORT_PAGE) {
-      const result = await rpc('collection_search', {p_collection_id: ctx.collectionId, p_game: 'pokemon', p_language: 'en', p_ownership: 'owned', p_query: '', p_set_ids: null,
+    for (const lang of languages) for (let offset = 0; ; offset += EXPORT_PAGE) {
+      const result = await rpc('collection_search', {p_collection_id: ctx.collectionId, p_game: 'pokemon', p_language: lang, p_ownership: 'owned', p_query: '', p_set_ids: null,
         p_number: '', p_trait_ids: null, p_rarity_tiers: null, p_limit: EXPORT_PAGE, p_offset: offset});
       cards.push(...(result.cards || []).map(collectionCard));
-      if (offset + (result.cards || []).length >= Number(result.total) || !(result.cards || []).length) return cards;
+      if (offset + (result.cards || []).length >= Number(result.total) || !(result.cards || []).length) break;
     }
+    return cards;
   }
   async function exportWith(build, name, type, done) {
     if (!context || !online()) return;

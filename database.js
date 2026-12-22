@@ -1,8 +1,9 @@
-import {normalizeCard,setCode,MAX_DEX,isPocketSet,physicalCatalogue} from './model.js?v=0.13.10';
+import {normalizeCard,setCode,MAX_DEX,isPocketSet,physicalCatalogue} from './model.js?v=0.13.11';
 const API='https://api.tcgdex.net/v2/en';
 const gql='https://api.tcgdex.net/v2/graphql';
 export async function json(url,opts={}){const r=await fetch(url,{...opts,signal:AbortSignal.timeout(45000)});if(!r.ok)throw Error(`HTTP ${r.status} from ${new URL(url).hostname}`);return r.json()}
 export const get=(path)=>json(API+path);
+export const getIn=(language,path)=>language==='en'?get(path):json(`https://api.tcgdex.net/v2/${encodeURIComponent(language)}${path}`);
 export async function pool(list,limit,job){let i=0;await Promise.all(Array.from({length:Math.min(limit,list.length)},async()=>{while(i<list.length){let n=i++;await job(list[n],n)}}))}
 export function storeDb(data){return dbTransaction('readwrite',s=>s.put(data,'catalogue'))}
 export function loadDb(){return dbTransaction('readonly',s=>s.get('catalogue'))}
