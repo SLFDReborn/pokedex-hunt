@@ -1,9 +1,9 @@
-import {catalogueRpc} from './supabase-sync.js?v=0.13.6';
-import {get,pool,speciesNames} from './database.js?v=0.13.6';
-import {isPocketSet,setCode} from './model.js?v=0.13.6';
-import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.13.6';
-import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.13.6';
-import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.13.6';
+import {catalogueRpc} from './supabase-sync.js?v=0.13.7';
+import {get,pool,speciesNames} from './database.js?v=0.13.7';
+import {isPocketSet,setCode} from './model.js?v=0.13.7';
+import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.13.7';
+import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.13.7';
+import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.13.7';
 
 const indexCache=createCatalogueIndexCache(()=>catalogueRpc('catalog_index',{p_game:POKEMON_GAME,p_language:CATALOG_LANGUAGE}).then(pokemonIndexFromCatalog).catch(error=>{throw Error('Shared catalogue unavailable. Check that migrations through 023 are installed. '+error.message)}));
 export const clearCatalogueIndex=()=>indexCache.clear();

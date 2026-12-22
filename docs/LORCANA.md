@@ -19,11 +19,23 @@ Open **Manage lists** with Disney Lorcana selected. A Lorcana wishlist belongs t
 | A whole set | Collect | Complete Rise of the Floodborn, foil |
 | An ink, card type or subtype | Collect | Every Ruby song |
 
-**Need:** you need this many; it counts as found once the linked collection holds that many copies (Hunt applies this in the next release). **Upgrade:** you want another copy even if you own one. **Collect:** you want every matching card; the ones the collection lacks are what Hunt will show. Collect requires a linked collection, because without one there is nothing to compare against. Each want can be changed between its allowed modes, adjusted with − and ＋ (Need and Upgrade) or removed. Cards show their own image. Characters, franchises, inks, card types and sets have no artwork in the data, so they show a card that stands for them (the newest card with that character, franchise or ink; the first card of a set); the same images appear in the search results and in the preview of what you are about to add. Wishlists need a connection; there is no offline queue yet. The screen keeps what it loaded when you switch tabs or come back to the app: use **Refresh** to pick up changes other people made (the time of the last load is shown). The address shows the game and tab (for example `#lorcana/catalog`), so reloads, links and the back button return to the same screen.
+**Need:** you need this many; it counts as found once the linked collection holds that many copies. **Upgrade:** you want another copy even if you own one. **Collect:** you want every matching card; the ones the collection lacks are what Hunt shows. Collect requires a linked collection, because without one there is nothing to compare against. Each want can be changed between its allowed modes, adjusted with − and ＋ (Need and Upgrade) or removed. Cards show their own image. Characters, franchises, inks, card types and sets have no artwork in the data, so they show a card that stands for them (the newest card with that character, franchise or ink; the first card of a set); the same images appear in the search results and in the preview of what you are about to add. Wishlists need a connection; there is no offline queue yet. The screen keeps what it loaded when you switch tabs or come back to the app: use **Refresh** to pick up changes other people made (the time of the last load is shown). The address shows the game and tab (for example `#lorcana/catalog`), so reloads, links and the back button return to the same screen.
 
 **Sharing:** owners invite people by email as Owner or Viewer. Someone who already has an account is added immediately; otherwise the invitation is accepted automatically when they sign in with that email. Owners can change access levels and remove people, and a collection always keeps at least one owner. Collections you were invited to appear in the same menu; view-only ones are marked. If you used the previous list-based inventory, a collection named after its list was created for you with the same members.
 
-Lorcana is English-only owned inventory in this release. Hunt and Pokémon wishlist priorities do not automatically add or remove owned Lorcana copies. Switch back to Pokémon for its existing workflows.
+## Hunt
+
+Open **Hunt** with Disney Lorcana selected. It lists the cards your wishlists are looking for, loaded when you open it (use **Refresh** to reload). Tick the wishlists to include (your choice is remembered per account), then filter by set, kind of want or text.
+
+- **Need ×n:** n is what is still missing (the quantity minus the copies the linked collection holds). A character want counts copies of any card of that character.
+- **Upgrade ×n:** shown with its full quantity, even if you own the card.
+- **Collect:** shown for every matching card the collection lacks.
+- **Got it** (list owners): adds one copy to the linked collection, in the finish you choose, and lowers an Upgrade want (a Need want only when there is no collection to add to). Repeating a tap on a slow connection cannot add twice.
+- **I found one** (viewers): tells the owners. They see it under **Found cards** with **Accept** (same as Got it, adding the card to the collection) or **Decline**; senders see the answer and mark it as seen.
+
+Hunt needs a connection and an account. Copies held in decks or binders are not subtracted yet.
+
+Lorcana is English-only owned inventory in this release. Pokémon wishlist priorities do not automatically add or remove owned Lorcana copies. Switch back to Pokémon for its existing workflows.
 
 ## Dreamborn CSV exchange
 

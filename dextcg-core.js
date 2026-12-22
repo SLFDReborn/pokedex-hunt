@@ -1,4 +1,4 @@
-import {exactKey as key,mergeQuantity} from './collection.js?v=0.13.6';
+import {exactKey as key,mergeQuantity} from './collection.js?v=0.13.7';
 const fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,'and').replace(/[^a-z0-9]/g,'');
 const setName=value=>fold(value).replace(/^ex(?=[a-z])/,'').replace(/blackstar(?=promos)/,'');
 const setId=value=>String(value||'').toLowerCase().replace(/pt/g,'.').replace(/\d+/g,n=>String(Number(n)));

@@ -82,3 +82,42 @@ export function setImages(catalogue) {
   for (const card of catalogue.cards) if (card.image && !images.has(card.setCode)) images.set(card.setCode, card.image);
   return images;
 }
+
+// ---- Hunt: the cards the selected wishlists still look for
+export const normalizeHuntCard = raw => ({id: raw.id, name: raw.name, setCode: String(raw.setCode || ''), setName: String(raw.setName || raw.setCode || ''),
+  number: String(raw.collectorNumber ?? ''), image: raw.imageUrl || null, rarity: raw.rarity?.label || '', tier: raw.rarity?.tier || '',
+  finishes: Array.isArray(raw.finishes) ? raw.finishes : [], ink: (raw.traits || []).filter(trait => trait.type === 'ink').map(trait => trait.label)});
+
+// Pages through wishlist_hunt (cards plus which wants ask for them) until the server has no more, up to a safety limit.
+export async function loadHunt(rpc, listIds, {pages = 15} = {}) {
+  const cards = new Map(), matches = [];
+  let after = null;
+  for (let page = 0; page < pages; page++) {
+    const result = await rpc('wishlist_hunt', {p_list_ids: listIds, p_language: 'en', p_after: after, p_limit: 200});
+    for (const raw of result.cards || []) cards.set(raw.id, normalizeHuntCard(raw));
+    matches.push(...(result.matches || []));
+    if (!result.next) return {cards, matches, complete: true};
+    after = result.next;
+  }
+  return {cards, matches, complete: false};
+}
+
+// Cards with their matches, filtered by set, mode and text, ordered by set and card number.
+export function huntRows(hunt, {set = '', mode = '', query = ''} = {}) {
+  const terms = String(query || '').toLowerCase().split(/\s+/).filter(Boolean), byCard = new Map();
+  for (const match of hunt.matches) {
+    if (mode && match.mode !== mode) continue;
+    byCard.set(match.cardId, [...(byCard.get(match.cardId) || []), match]);
+  }
+  const rows = [];
+  for (const [cardId, matches] of byCard) {
+    const card = hunt.cards.get(cardId);
+    if (!card || (set && card.setCode !== set)) continue;
+    const text = [card.name, card.number, card.setName, card.setCode, card.ink.join(' ')].join(' ').toLowerCase();
+    if (terms.every(term => text.includes(term))) rows.push({card, matches});
+  }
+  return rows.sort((a, b) => a.card.setCode.localeCompare(b.card.setCode, undefined, {numeric: true}) || a.card.number.localeCompare(b.card.number, undefined, {numeric: true}));
+}
+
+export const foundOperation = (rpc, match, cardId, finish) => rpc('wishlist_found', {p_list_id: match.listId, p_want_id: match.wantId, p_card_id: cardId, p_finish: finish || null, p_operation_id: newOperationId()});
+export const reportFind = (rpc, match, cardId) => rpc('wishlist_submit_find', {p_id: newOperationId(), p_list_id: match.listId, p_card_id: cardId, p_want_id: match.wantId, p_note: ''});

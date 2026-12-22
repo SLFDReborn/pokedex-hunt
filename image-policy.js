@@ -1,4 +1,4 @@
-import {imageCandidates,normalizeImage} from './model.js?v=0.13.6';
+import {imageCandidates,normalizeImage} from './model.js?v=0.13.7';
 
 export const imageIdentity = card => JSON.stringify([card.source === 'supabase' ? 'tcgdex' : card.source || 'tcgdex', card.language || 'en', card.id || card.cardId]);
 export const imageMetadataKey = card => JSON.stringify([imageIdentity(card), normalizeImage(card.image), card.imageRevision || '']);

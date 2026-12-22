@@ -69,6 +69,9 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 
 26. `supabase/migrations/202612210026_wishlist_games.sql`
 27. `supabase/migrations/202612210027_catalog_images.sql`
+28. `supabase/migrations/202612210028_lorcana_hunt.sql`
+
+Migration 028 adds Lorcana Hunt: `wishlist.want_owned`, a rebuilt `wishlist.hunt_matches` (which now says how many copies are `remaining`), `wishlist_found` (owner "Got it", once per operation id), and accepted finds that add the card to the linked collection. `wishlist_find_inbox` gains an optional game argument (the Pokémon inbox keeps only Pokémon finds). It only replaces functions and the hunt view, so it is quick and safe; apply it after 027 and deploy 0.13.7 with it.
 
 Migration 027 adds representative images (a card standing in for a character, franchise, ink, card type or set) to wants and to the character and trait lists, which the Lorcana wishlist screen shows instead of grey boxes. It only replaces three read functions and adds helpers, so it is quick and safe; apply it after 026. If a hand-run of 026 fails with "column game_id already exists", 026 was already applied: skip it and run 027.
 

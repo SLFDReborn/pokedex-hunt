@@ -1,4 +1,4 @@
-import {validDex, validPriority, validIdentity} from './collection.js?v=0.13.6';
+import {validDex, validPriority, validIdentity} from './collection.js?v=0.13.7';
 
 export const SYNC_STATE_KEY = 'dex-hunt-sync-v1';
 export const SYNC_BACKUP_KEY = 'dex-hunt-pre-sync-backups-v1';
