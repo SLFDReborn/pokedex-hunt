@@ -1,6 +1,6 @@
 // Collection list cache and inventory adapters for the Lorcana screen. Inventory snapshots keep the shape
 // {revision, entries:[{cardId, variant, quantity}]} so offline snapshots, previews and exports work unchanged.
-import {validSnapshot} from './lorcana-storage.js?v=0.13.11';
+import {validSnapshot} from './lorcana-storage.js?v=0.13.12';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WEEK = 7 * 86400000;

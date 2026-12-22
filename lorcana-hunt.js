@@ -1,4 +1,4 @@
-import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind} from './lorcana-wishlists.js?v=0.13.11';
+import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind} from './lorcana-wishlists.js?v=0.13.12';
 
 const SELECTION_KEY=userId=>`dex-hunt-lorcana-hunt-lists-v1:${userId}`;
 

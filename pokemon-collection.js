@@ -1,7 +1,7 @@
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.11';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.13.11';
-import {resolveDexRows} from './dextcg-core.js?v=0.13.11';
-import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages} from './pokemon-collection-core.js?v=0.13.11';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.12';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.13.12';
+import {resolveDexRows} from './dextcg-core.js?v=0.13.12';
+import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages} from './pokemon-collection-core.js?v=0.13.12';
 
 const PAGE = 24, EXPORT_PAGE = 500, SAVE_CHUNK = 5000, ROWS_SHOWN = 1000, MAX_ROWS = 200000, MAX_JSON_BYTES = 40 * 1024 * 1024;
 const OWNERSHIP_TEXT = {owned: 'owned', all: 'in the catalogue', missing: 'not owned yet'};

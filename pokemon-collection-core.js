@@ -1,7 +1,7 @@
 // Pure helpers for the Pokémon Collection tab: cards with their owned copies, finish handling, the import plan for DexTCG exports and
 // backups, and the CSV/JSON exports. No DOM and no network, so everything here is unit tested directly.
-import {normalizeImage} from './model.js?v=0.13.11';
-import {importedQuantity, MAX_OWNED} from './lorcana-core.js?v=0.13.11';
+import {normalizeImage} from './model.js?v=0.13.12';
+import {importedQuantity, MAX_OWNED} from './lorcana-core.js?v=0.13.12';
 
 export const FINISH_ORDER = ['normal', 'reverse', 'holo', 'first_edition', 'w_promo'];
 export const FINISH_LABEL = {normal: 'Regular', reverse: 'Reverse holo', holo: 'Holo', first_edition: '1st edition', w_promo: 'W promo'};

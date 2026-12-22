@@ -1,4 +1,4 @@
-import {exactKey as key,mergeQuantity} from './collection.js?v=0.13.11';
+import {exactKey as key,mergeQuantity} from './collection.js?v=0.13.12';
 const fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,'and').replace(/[^a-z0-9]/g,'');
 const setName=value=>fold(value).replace(/^ex(?=[a-z])/,'').replace(/blackstar(?=promos)/,'');
 const setId=value=>String(value||'').toLowerCase().replace(/pt/g,'.').replace(/\d+/g,n=>String(Number(n)));
@@ -93,7 +93,8 @@ export async function resolveDexRows(files,{catalogue,catalogues={},loadSet,curr
     setChoice.set(choiceKey,named.length>1&&intersection.length?intersection:named.length?named:identified);
    }else{
     const code=foreignSetCode(row.sourceId);
-    setChoice.set(choiceKey,index.sets.filter(set=>fold(set.id)===code||(set.code&&fold(set.code)===code)));
+    // A set matches by its provider ID or code, or by an alias the pack builder recorded for DexTCG's different spelling (xy5t for XY5-Bt).
+    setChoice.set(choiceKey,index.sets.filter(set=>fold(set.id)===code||(set.code&&fold(set.code)===code)||(set.aliases||[]).some(alias=>fold(alias)===code)));
    }
   }
   const candidates=setChoice.get(choiceKey);
@@ -109,9 +110,13 @@ export async function resolveDexRows(files,{catalogue,catalogues={},loadSet,curr
   progress(`Matching ${++done}/${setJobs.size} sets: ${batch[0].set}…`);
   try{
    const cards=await loadSet(id,lang),index=new Map();
-   for(const card of cards){const k=lang==='en'?number(card.localId)+'\u0000'+fold(card.name):number(card.localId);index.set(k,[...(index.get(k)||[]),card])}
+   // Other languages: the number, narrowed by the printed total ("26/103") when the set mixes several totals (Start Deck 100's 414 and 100 card lists).
+   const cleanNumber=value=>String(value||'').replace(/^0+(?=\d)/,'');
+   const cardKey=card=>number(card.localId);
+   for(const card of cards){const k=lang==='en'?number(card.localId)+'\u0000'+fold(card.name):cardKey(card);index.set(k,[...(index.get(k)||[]),card]);if(lang!=='en'&&card.printedTotal){const t=cardKey(card)+'/'+cleanNumber(card.printedTotal);index.set(t,[...(index.get(t)||[]),card])}}
    for(const row of batch){
-    const matches=index.get(lang==='en'?number(row.number)+'\u0000'+fold(row.name):number(row.number))||[];
+    const total=lang==='en'?'':cleanNumber(String(row.number).split('/')[1]);
+    const matches=lang==='en'?(index.get(number(row.number)+'\u0000'+fold(row.name))||[]):((total&&index.get(number(row.number)+'/'+total))||index.get(number(row.number))||[]);
     if(matches.length!==1){row.status='skipped';row.reason=matches.length?(lang==='en'?'Multiple cards match this name and number; not guessed.':'Several cards share this number in the set; not guessed.'):(lang==='en'?'Card name and collector number not found together in this English set.':`Card number not found in this ${row.locale} set.`);continue}
     const card=matches[0];row.catalogueCard=card;row.status='matched';
     row.card={cardId:card.id,setId:card.setId,collectorNumber:String(card.localId),cardName:card.name,language:lang,variant:row.variant,quantity:row.quantity};

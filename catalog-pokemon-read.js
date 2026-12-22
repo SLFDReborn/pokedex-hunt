@@ -1,6 +1,6 @@
 // Adapts the multi-game catalogue read RPCs to the card, set and index shapes the Pokémon screens already use.
 // Cards keep their TCGdex ID as `id` because wants, offline queues and backups still refer to that ID; the catalogue ID is kept as `uuid`.
-import {MAX_DEX, normalizeImage} from './model.js?v=0.13.11';
+import {MAX_DEX, normalizeImage} from './model.js?v=0.13.12';
 
 export const CATALOG_LANGUAGE = 'en';
 const CATEGORY = {pokemon: 'Pokemon', trainer: 'Trainer', energy: 'Energy'};
@@ -10,6 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function pokemonSetFromCatalog(set, language = CATALOG_LANGUAGE) {
   const attributes = set.attributes || {};
   return {id: set.externalId, uuid: set.id, name: set.name, code: set.code, language, date: set.releaseDate || null,
+    ...(set.providerId ? {providerId: set.providerId} : {}), ...(Array.isArray(attributes.aliases) && attributes.aliases.length ? {aliases: attributes.aliases.map(String)} : {}),
     serieId: set.seriesExternalId || null, serieName: set.seriesName || null, official: set.printedTotal ?? null,
     total: attributes.total ?? set.sourceTotal ?? null, symbol: attributes.symbol || null, logo: attributes.logo || null,
     importedAt: set.importedAt, sourceCount: set.sourceTotal ?? 0, cardCount: set.cardCount ?? 0};
@@ -24,7 +25,8 @@ export function pokemonCardFromCatalog(card) {
   return {id: card.externalId, uuid: card.id, name: card.name, localId: String(card.collectorNumber), setId: card.setExternalId, dexIds,
     rarity: card.rarity?.label || 'Unknown', rarityTier: card.rarity?.tier || 'unknown', image: normalizeImage(card.imageUrl),
     source: 'tcgdex', language: card.language || CATALOG_LANGUAGE, category: CATEGORY[kind?.code] || kind?.label || 'Unknown',
-    variants, illustrator: card.illustrator || null, imageRevision: card.imageRevision || null, sourceListed: card.sourceListed !== false};
+    variants, illustrator: card.illustrator || null, imageRevision: card.imageRevision || null, sourceListed: card.sourceListed !== false,
+    ...(card.attributes?.setTotal ? {printedTotal: card.attributes.setTotal} : {})};
 }
 
 // Rarity groups and card kinds offered as search filters come from the catalogue itself, so new tiers or kinds appear without a release.

@@ -1,9 +1,10 @@
-import {catalogueRpc} from './supabase-sync.js?v=0.13.11';
-import {getIn,pool,speciesNames} from './database.js?v=0.13.11';
-import {isPocketSet,setCode} from './model.js?v=0.13.11';
-import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.13.11';
-import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.13.11';
-import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.13.11';
+import {catalogueRpc} from './supabase-sync.js?v=0.13.12';
+import {getIn,pool,speciesNames} from './database.js?v=0.13.12';
+import {isPocketSet,setCode} from './model.js?v=0.13.12';
+import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.13.12';
+import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.13.12';
+import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.13.12';
+import {validatePack,planPackImport,packCardRecord,packSetRecord} from './catalog-pack.js?v=0.13.12';
 
 // Languages TCGdex publishes (and the database has seeded). Only English feeds the wishlist screens; the others are for collections.
 export const CATALOGUE_LANGUAGES={en:'English',ja:'日本語 (Japanese)','zh-cn':'简体中文 (Simplified Chinese)','zh-tw':'繁體中文 (Traditional Chinese)',ko:'한국어 (Korean)',fr:'Français',de:'Deutsch',es:'Español',it:'Italiano',pt:'Português',nl:'Nederlands'};
@@ -112,11 +113,37 @@ export async function importCatalogueSets(sets,report,stopped=()=>false,language
  return {completed,failures,warnings,skipped,stopped:stopped()};
 }
 
+// Catalogue packs (see catalog-pack.js): sets of a second data source, uploaded as one file. Sets another provider already holds are skipped.
+export async function previewCataloguePack(pack){
+ const summary=validatePack(pack),info=await sharedCatalogueIndex(true,pack.language);
+ if(!info.admin)throw Error('Catalogue administrator required.');
+ const plan=planPackImport(pack,info.sets);
+ return {...summary,language:pack.language,importing:plan.importing,skipped:plan.skipped,importingCards:plan.importing.reduce((total,set)=>total+set.cards.length,0)};
+}
+export async function importCataloguePack(pack,report,stopped=()=>false){
+ const plan=await previewCataloguePack(pack),language=pack.language;
+ if(!plan.importing.length)return {completed:0,failures:[],skipped:plan.skipped,stopped:false};
+ report('Refreshing Pokémon names…');
+ let names;
+ try{names=await speciesNames()}catch(error){throw Error(error?.name==='TypeError'?'Could not reach pokeapi.co for the Pokémon names ('+error.message+'). Try again when it is reachable.':error.message)}
+ await catalogueRpc('catalog_seed_species',{p_game:POKEMON_GAME,p_species:names});
+ let completed=0;const failures=[];
+ for(const set of plan.importing){
+  if(stopped())break;
+  report(`${completed+failures.length+1}/${plan.importing.length}: publishing ${set.name} (${set.cards.length} cards)…`);
+  try{
+   await catalogueRpc('catalog_import_set',{p_game:POKEMON_GAME,p_provider:pack.provider,p_language:language,p_set:packSetRecord(set),p_cards:set.cards.map(card=>packCardRecord(card,names,language)),p_expected_ids:set.cards.map(card=>card.externalId)});
+   completed++;clearCatalogueIndex();
+  }catch(error){failures.push({id:set.externalId,name:set.name,message:error.message})}
+ }
+ return {completed,failures,skipped:plan.skipped,stopped:stopped()};
+}
+
 export function setupCatalogueAdmin({onImported=()=>{}}={}){
  const $=id=>document.getElementById(id);let userId=null,epoch=0,sets=[],running=false,stop=false,language=CATALOG_LANGUAGE;
- const skippedHere=new Set();
+ const skippedHere=new Set();let pendingPack=null;
  const status=message=>{$('catalogueAdminStatus').textContent=message};
- const buttons=()=>{$('checkCatalogueSets').disabled=running;$('catalogueLanguage').disabled=running;for(const id of ['importMissingSets','importCatalogueSet','refreshAllSets','catalogueSet'])$(id).disabled=running||!sets.length;$('stopCatalogueImport').hidden=!running};
+ const buttons=()=>{$('checkCatalogueSets').disabled=running;$('catalogueLanguage').disabled=running;$('cataloguePackChoose').disabled=running;$('cataloguePackRun').disabled=running||!pendingPack;for(const id of ['importMissingSets','importCatalogueSet','refreshAllSets','catalogueSet'])$(id).disabled=running||!sets.length;$('stopCatalogueImport').hidden=!running};
  $('catalogueLanguage').innerHTML=Object.entries(CATALOGUE_LANGUAGES).map(([code,name])=>`<option value="${code}">${name}</option>`).join('');
  buttons();
  const skipKey=id=>language+':'+id;
@@ -148,6 +175,28 @@ export function setupCatalogueAdmin({onImported=()=>{}}={}){
  $('importCatalogueSet').onclick=()=>run(sets.filter(set=>set.id===$('catalogueSet').value));
  $('refreshAllSets').onclick=()=>run(sets.filter(set=>set.previous));
  $('stopCatalogueImport').onclick=()=>{stop=true;status('Stopping after requests in progress finish. The current unpublished set will be retried next time.')};
+ // ---- catalogue packs: choose a file, read what it would do, then import
+ $('cataloguePackChoose').onclick=()=>{$('cataloguePackFile').value='';$('cataloguePackFile').click()};
+ $('cataloguePackFile').onchange=async()=>{
+  const file=$('cataloguePackFile').files[0];pendingPack=null;buttons();if(!file)return;
+  try{
+   if(file.size>120*1024*1024)throw Error('Choose a pack smaller than 120 MB.');
+   status('Reading the pack…');
+   const pack=JSON.parse(await file.text()),plan=await previewCataloguePack(pack);
+   pendingPack=pack;buttons();
+   status(`${languageName(pack.language)} pack: ${plan.sets} sets, ${plan.cards.toLocaleString('en')} cards. ${plan.importing.length} sets (${plan.importingCards.toLocaleString('en')} cards) would be imported${plan.skipped.length?`; ${plan.skipped.length} are skipped because the catalogue already has them (${plan.skipped.slice(0,5).map(set=>set.name).join(', ')}${plan.skipped.length>5?', …':''})`:''}. Click Import pack to publish.`);
+  }catch(error){status('This pack cannot be used: '+error.message)}
+ };
+ $('cataloguePackRun').onclick=async()=>{
+  if(running||!pendingPack)return;
+  running=true;stop=false;buttons();const pack=pendingPack;
+  try{
+   const result=await importCataloguePack(pack,status,()=>stop);
+   const summary=`${result.stopped?'Stopped. ':''}${result.completed} sets published from the pack. ${result.failures.length} failed.${result.failures.length?' '+result.failures.map(f=>`${f.name}: ${f.message}`).join(' | '):''}${result.skipped.length?` ${result.skipped.length} already in the catalogue.`:''}`;
+   status(summary);pendingPack=null;
+   try{await onImported()}catch(error){status(summary+' Could not refresh this device: '+error.message)}
+  }catch(error){status('Pack import could not finish: '+error.message)}finally{running=false;buttons()}
+ };
  return async user=>{
   const id=user?.id||null;if(id===userId)return;userId=id;const token=++epoch;stop=true;sets=[];clearCatalogueIndex();$('catalogueAdminPanel').hidden=true;
   if(!id)return;
