@@ -1,9 +1,9 @@
-import {catalogueRpc} from './supabase-sync.js?v=0.13.9';
-import {get,pool,speciesNames} from './database.js?v=0.13.9';
-import {isPocketSet,setCode} from './model.js?v=0.13.9';
-import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.13.9';
-import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.13.9';
-import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.13.9';
+import {catalogueRpc} from './supabase-sync.js?v=0.13.10';
+import {get,pool,speciesNames} from './database.js?v=0.13.10';
+import {isPocketSet,setCode} from './model.js?v=0.13.10';
+import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.13.10';
+import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.13.10';
+import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.13.10';
 
 const indexCache=createCatalogueIndexCache(()=>catalogueRpc('catalog_index',{p_game:POKEMON_GAME,p_language:CATALOG_LANGUAGE}).then(pokemonIndexFromCatalog).catch(error=>{throw Error('Shared catalogue unavailable. Check that migrations through 023 are installed. '+error.message)}));
 export const clearCatalogueIndex=()=>indexCache.clear();
@@ -38,7 +38,7 @@ export async function huntSharedCards(listIds,setIds,report=()=>{},current=()=>t
 export async function availableCatalogueSets(){
  const info=await sharedCatalogueIndex(true);
  if(!info.admin)throw Error('Catalogue administrator required.');
- const rows=await get('/sets');
+ const rows=await retryGet('/sets');
  if(!Array.isArray(rows)||!rows.length)throw Error('TCGdex returned no English sets.');
  const imported=new Map(info.sets.map(set=>[set.id,set]));
  return rows.filter(set=>!isPocketSet(set)).map(set=>({...set,previous:imported.get(set.id),code:setCode(set)}));
@@ -50,12 +50,16 @@ async function retryGet(path,stopped=()=>false){
   if(stopped())throw Error('Import stopped.');
   try{return await get(path)}catch(error){failure=error;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,750*(attempt+1)))}
  }
+ // fetch() reports every network-level failure (service down, blocked, CORS error on a 5xx) as the same bare TypeError.
+ if(failure?.name==='TypeError')throw Error('Could not reach api.tcgdex.net ('+failure.message+'). Open https://api.tcgdex.net/v2/en/sets in a new tab: if it does not show a list of sets, the TCGdex service is down or blocked on this network (VPN, firewall or a content blocker) and the check will work again when it is reachable.');
+ if(failure?.name==='TimeoutError')throw Error('api.tcgdex.net did not answer in time. Try again in a moment.');
  throw failure;
 }
 export async function importCatalogueSets(sets,report,stopped=()=>false){
  if(!(await sharedCatalogueIndex(true)).admin)throw Error('Catalogue administrator required.');
  report('Refreshing Pokémon names…');
- const names=await speciesNames();
+ let names;
+ try{names=await speciesNames()}catch(error){throw Error(error?.name==='TypeError'?'Could not reach pokeapi.co for the Pokémon names ('+error.message+'). Try again when it is reachable.':error.message)}
  await catalogueRpc('catalog_seed_species',{p_game:POKEMON_GAME,p_species:names});
  let completed=0;const failures=[],warnings=[];
  for(const brief of sets){

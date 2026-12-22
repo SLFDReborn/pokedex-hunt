@@ -1,6 +1,6 @@
 // Adapts the multi-game catalogue read RPCs to the card, set and index shapes the Pokémon screens already use.
 // Cards keep their TCGdex ID as `id` because wants, offline queues and backups still refer to that ID; the catalogue ID is kept as `uuid`.
-import {MAX_DEX, normalizeImage} from './model.js?v=0.13.9';
+import {MAX_DEX, normalizeImage} from './model.js?v=0.13.10';
 
 export const CATALOG_LANGUAGE = 'en';
 const CATEGORY = {pokemon: 'Pokemon', trainer: 'Trainer', energy: 'Energy'};

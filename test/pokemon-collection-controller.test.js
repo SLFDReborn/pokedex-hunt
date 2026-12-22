@@ -106,7 +106,7 @@ test('import conflicts, unknown backups and finish handling are reported instead
  assert.match(conflict.node('pcolImportStatus').textContent,/Preview the files again/);
  // Finish handling: a label the catalogue does not know is skipped, unless finishes are ignored.
  const odd=harness(t);odd.controller.setActive(true);await flush();odd.node('pcolImport').onclick();
- odd.node('pcolImportFiles').files=[csvFile(CSV.replace('Reverse Holo','Cosmos Holo'))];await odd.node('pcolImportPreview').onclick();await flush();
+ odd.node('pcolImportFiles').files=[csvFile(CSV.replace('Reverse Holo','Trick or Trade 2023'))];await odd.node('pcolImportPreview').onclick();await flush();
  assert.match(odd.node('pcolImportSummary').textContent,/1 skipped/);assert.match(odd.node('pcolImportRows').innerHTML,/not recognised/);
  odd.node('pcolImportFinish').value='ignore';odd.node('pcolImportFinish').onchange();
  assert.match(odd.node('pcolImportSummary').textContent,/0 skipped/);

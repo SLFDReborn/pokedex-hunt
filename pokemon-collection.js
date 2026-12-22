@@ -1,7 +1,7 @@
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.9';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.13.9';
-import {resolveDexRows} from './dextcg-core.js?v=0.13.9';
-import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport} from './pokemon-collection-core.js?v=0.13.9';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.10';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.13.10';
+import {resolveDexRows} from './dextcg-core.js?v=0.13.10';
+import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets} from './pokemon-collection-core.js?v=0.13.10';
 
 const PAGE = 24, EXPORT_PAGE = 500, SAVE_CHUNK = 5000, ROWS_SHOWN = 1000, MAX_ROWS = 200000, MAX_JSON_BYTES = 40 * 1024 * 1024;
 const OWNERSHIP_TEXT = {owned: 'owned', all: 'in the catalogue', missing: 'not owned yet'};
@@ -179,8 +179,9 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
     $('pcolImportReport').disabled = !plan;
     $('pcolImportCancel').disabled = !!imp?.busy;
     if (!plan) { $('pcolImportSummary').textContent = ''; $('pcolImportRows').replaceChildren(); return; }
-    const c = plan.counts;
-    $('pcolImportSummary').textContent = `${plan.entries.length} card finishes to update · ${c.unchanged} already owned in this quantity · ${c.duplicate} repeated rows · ${c.skipped} skipped. ${importMode() === 'add' ? 'Counts are added to the copies you own, so importing the same file twice adds them twice.' : 'Counts replace the owned quantity of the cards in the file; other cards stay as they are, and repeating the import changes nothing.'}`;
+    const c = plan.counts, gaps = missingSets(plan.rows);
+    const gapText = gaps.length ? ` ${gaps.length} set${gaps.length === 1 ? ' is' : 's are'} not in the catalogue yet (${gaps.slice(0, 8).map(set => `${set.name}: ${set.rows}`).join(', ')}${gaps.length > 8 ? ', …' : ''}). A catalogue administrator can add them under Profile → Shared catalogue administration; then preview again.` : '';
+    $('pcolImportSummary').textContent = `${plan.entries.length} card finishes to update · ${c.unchanged} already owned in this quantity · ${c.duplicate} repeated rows · ${c.skipped} skipped. ${importMode() === 'add' ? 'Counts are added to the copies you own, so importing the same file twice adds them twice.' : 'Counts replace the owned quantity of the cards in the file; other cards stay as they are, and repeating the import changes nothing.'}${gapText}`;
     $('pcolImportRows').innerHTML = importRowsHtml(plan.rows);
     $('pcolImportApply').textContent = `Import ${plan.entries.length} card finishes`;
   }

@@ -1,4 +1,4 @@
-import {exactKey as key,mergeQuantity} from './collection.js?v=0.13.9';
+import {exactKey as key,mergeQuantity} from './collection.js?v=0.13.10';
 const fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,'and').replace(/[^a-z0-9]/g,'');
 const setName=value=>fold(value).replace(/^ex(?=[a-z])/,'').replace(/blackstar(?=promos)/,'');
 const setId=value=>String(value||'').toLowerCase().replace(/pt/g,'.').replace(/\d+/g,n=>String(Number(n)));
@@ -37,7 +37,13 @@ function prepareRow(record,file,owned=false){
  if(row.reason)return row;
  if(!['international','english','en','enus','engb'].includes(fold(v.locale)))return {...row,reason:`Unsupported locale: ${v.locale||'unspecified'}. English cards only.`};
  if(/^(?:jpn|jap|jp|ja|cn|chn|zh|chs|cht|kor|kr|ko)[_-]/i.test(v.id))return {...row,reason:`Non-English source card ID: ${v.id}.`};
- if((v.type&&fold(v.type)!=='standard')||(v.placeholder&&!['false','0','no'].includes(v.placeholder.toLowerCase())))return {...row,reason:'Placeholder or unsupported row type.'};
+ const placeholder=Boolean(v.placeholder)&&!['false','0','no'].includes(v.placeholder.toLowerCase());
+ if(owned){
+  // A DexTCG export mixes row types: "collection" rows hold the copies you own, "standard" rows are folder entries that repeat them
+  // (the larger count wins later); deck and smart-folder rows only point at cards that are already counted.
+  if(placeholder)return {...row,reason:'Placeholder row: a card in the folder that you do not own.'};
+  if(v.type&&!['collection','standard'].includes(fold(v.type)))return {...row,reason:`Rows of type “${v.type}” are not counted; the collection rows hold the copies you own.`};
+ }else if((v.type&&fold(v.type)!=='standard')||placeholder)return {...row,reason:'Placeholder or unsupported row type.'};
  if(owned){
   // Owned copies are the Quantity column; Folder Quantity only says how many a folder wants.
   if(!/^\d+$/.test(v.quantity)||Number(v.quantity)>9999)return {...row,reason:'Quantity must be a whole number from 0 to 9999.'};

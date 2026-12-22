@@ -1,6 +1,6 @@
-import config from './config.js?v=0.13.9';
-import {SyncEngine} from './sync-core.js?v=0.13.9';
-import {signInRestrictedTest} from './test-auth.js?v=0.13.9';
+import config from './config.js?v=0.13.10';
+import {SyncEngine} from './sync-core.js?v=0.13.10';
+import {signInRestrictedTest} from './test-auth.js?v=0.13.10';
 
 export const isSupabaseConfigured=()=>{
  try{const url=new URL(config.supabaseUrl);return url.protocol==='https:'&&url.hostname.endsWith('.supabase.co')&&/^sb_publishable_|^eyJ/.test(config.supabasePublishableKey||'')}catch{return false}

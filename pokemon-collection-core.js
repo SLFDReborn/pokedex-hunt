@@ -1,7 +1,7 @@
 // Pure helpers for the Pokémon Collection tab: cards with their owned copies, finish handling, the import plan for DexTCG exports and
 // backups, and the CSV/JSON exports. No DOM and no network, so everything here is unit tested directly.
-import {normalizeImage} from './model.js?v=0.13.9';
-import {importedQuantity, MAX_OWNED} from './lorcana-core.js?v=0.13.9';
+import {normalizeImage} from './model.js?v=0.13.10';
+import {importedQuantity, MAX_OWNED} from './lorcana-core.js?v=0.13.10';
 
 export const FINISH_ORDER = ['normal', 'reverse', 'holo', 'first_edition', 'w_promo'];
 export const FINISH_LABEL = {normal: 'Regular', reverse: 'Reverse holo', holo: 'Holo', first_edition: '1st edition', w_promo: 'W promo'};
@@ -27,14 +27,17 @@ export function collectionCard(raw) {
 export const ownedCopies = card => Object.values(card.owned).reduce((total, quantity) => total + quantity, 0);
 
 // DexTCG finish labels → catalogue finish codes. "standard" is the card's regular printing: normal, else holo for holo-only cards.
+// Plain printings with a different name (Unlimited, Shadowless, stamps) count as the regular finish; special holo patterns (Cosmos Holo,
+// Poké Ball Holo, …) are holo when the card has that finish, otherwise reverse holo, otherwise regular.
 export function finishFromLabel(label, card, finishMode = 'match') {
   const finishes = cardFinishes(card), key = fold(label);
   const regular = finishes.includes('normal') ? 'normal' : finishes.includes('holo') ? 'holo' : finishes[0] || null;
-  if (finishMode === 'ignore' || !key || ['standard', 'normal', 'regular', 'nonholo'].includes(key))
-    return regular ? {finish: regular} : {reason: 'This card has no finish in the catalogue.'};
-  const wanted = key.startsWith('1stedition') ? 'first_edition' : key.startsWith('reverse') ? 'reverse' : /^(holo|rareholo|foil)/.test(key) ? 'holo' : /^w(promo|stamp)/.test(key) ? 'w_promo' : null;
-  if (!wanted) return {reason: `Finish “${label}” is not recognised. Choose “Ignore finishes” to count it as the card’s regular finish.`};
-  return finishes.includes(wanted) ? {finish: wanted} : {reason: `This card is not listed in the ${finishLabel(wanted).toLowerCase()} finish.`};
+  const asRegular = () => regular ? {finish: regular} : {reason: 'This card has no finish in the catalogue.'};
+  if (finishMode === 'ignore' || !key || /^(standard|normal|regular|nonholo|unlimited|shadowless|expansionstamp)/.test(key)) return asRegular();
+  const strict = key.startsWith('1stedition') ? 'first_edition' : key.startsWith('reverse') ? 'reverse' : ['holo', 'rareholo', 'holofoil', 'foil'].includes(key) ? 'holo' : /^w(promo|stamp)/.test(key) ? 'w_promo' : null;
+  if (strict) return finishes.includes(strict) ? {finish: strict} : {reason: `This card is not listed in the ${finishLabel(strict).toLowerCase()} finish.`};
+  if (/holo|foil/.test(key)) return finishes.includes('holo') ? {finish: 'holo'} : finishes.includes('reverse') ? {finish: 'reverse'} : asRegular();
+  return {reason: `Finish “${label}” is not recognised. Choose “Ignore finishes” to count it as the card’s regular finish.`};
 }
 
 export const dexCandidates = rows => rows.map(row => ({file: row.file, line: row.line, name: row.name, number: row.number, set: row.set, variant: row.variant, quantity: row.quantity,
@@ -72,6 +75,13 @@ export function planOwned(candidates, {existing = new Map(), mode = 'set', finis
   }
   const count = status => rows.filter(row => row.status === status).length;
   return {rows, entries, counts: {ready: count('ready'), unchanged: count('unchanged'), duplicate: count('duplicate'), skipped: count('skipped')}};
+}
+
+// Sets named in the file that the catalogue does not have yet, with how many rows each affects, most affected first.
+export function missingSets(rows) {
+  const counts = new Map();
+  for (const row of rows) if (row.status === 'skipped' && /set not found/i.test(row.reason || '')) counts.set(row.set || '?', (counts.get(row.set || '?') || 0) + 1);
+  return [...counts].map(([name, rowsAffected]) => ({name, rows: rowsAffected})).sort((a, b) => b.rows - a.rows || a.name.localeCompare(b.name));
 }
 
 export const BACKUP_FORMAT = 'pokedex-hunt-pokemon-collection';
