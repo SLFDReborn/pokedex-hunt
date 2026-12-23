@@ -1,41 +1,46 @@
-# Architecture — 0.12.0
+# Architecture — 0.13.19
 
-Current repository reference, updated 2026-12-21. The [historical audit](ARCHITECTURE_AUDIT.md) describes the earlier baseline; [remediation](AUDIT_REMEDIATION.md) records changes, evidence and rollout limits. Live deployment state has not been inspected or changed.
+Current repository reference, updated 2026-12-23. The [historical audit](ARCHITECTURE_AUDIT.md) describes the 0.9 baseline; [remediation](AUDIT_REMEDIATION.md) records the 0.10.0 changes. For orientation start with the [project guide](PROJECT_GUIDE.md); for what each screen does see [FEATURES.md](FEATURES.md); for tables and RPCs see [DATA_MODEL.md](DATA_MODEL.md).
 
 ## Runtime and modules
 
-The app is static HTML/CSS and browser ES modules, with no build step or runtime npm bundle. A configured installation uses the pinned Supabase browser SDK, Google Auth and public-key/session RPCs. Unconfigured installations keep a local collection and direct TCGdex downloads. Development-only PostgreSQL packages support isolated SQL testing.
+The app is static HTML/CSS and browser ES modules, with no build step or runtime npm bundle. A configured installation uses the pinned Supabase browser SDK, Google Auth and public-key/session RPCs. Unconfigured installations keep a local Pokémon list, direct TCGdex downloads and the bundled Lorcana catalogue. Development-only PostgreSQL packages support isolated SQL testing.
 
 | Module | Responsibility |
 | --- | --- |
-| app.js / index.html / style.css | DOM controllers, list/Hunt/Profile views, collection context, search, backup/download actions. |
-| collection.js | Shared target identity, validation, JSON decoding and merge rules. |
-| lorcana.js / lorcana-core.js / lorcana-storage.js | Lorcana collection UI, English provider normalization, Dreamborn CSV exchange, owned inventory contracts and scoped snapshots. |
-| data/lorcana-en.json / scripts/update-lorcana.mjs | Same-origin English Lorcana catalogue snapshot and operator refresh utility, retaining retired identities. |
-| model.js | Catalogue normalization, species parsing/filtering, matching and display model. |
-| sync-core.js | Compatibility exports for the split sync modules. |
-| sync-state.js | Raw remote conversion, tombstones, pending projections and recovery records. |
-| sync-storage.js | Immutable batch/receipt journal, legacy migration, snapshots, account scopes and compaction. |
-| sync-engine.js | Session/membership lifecycle, offline restore, first-connect merge, queue/retry, conflicts and UI callbacks. |
-| supabase-sync.js | Supabase SDK setup, Auth, paginated reads and RPC adapter. |
+| app.js / index.html / style.css | Main DOM controller: game picker and tab routing (`#game/tab`), Pokémon lists and wants, Hunt, Profile, search dialogs, backups, offline downloads. |
+| collection.js | Shared Pokémon target identity, validation, JSON decoding and merge rules. |
+| sync-core.js (facade), sync-state.js, sync-storage.js, sync-engine.js, supabase-sync.js | Offline-first sync of Pokémon wishlists: raw conversion and tombstones, immutable batch/receipt journal, session/membership lifecycle, queue/retry/conflicts, Supabase SDK adapter. |
+| list-sharing.js, social-finds.js | Pokémon list sharing dialogs; finder submissions, owner review, inbox and feedback. |
 | test-auth.js / test-accounts.js | Restricted password-session validation, paired tester status and sample creation/reset UI. |
-| database.js | IndexedDB catalogue snapshot and local-only metadata downloads. |
-| catalog-search.js / shared-catalogue.js | Catalogue discovery/search/Hunt and administrator publication. |
-| catalogue-cache.js | Expiring index requests, revision refresh batches and metadata merge. |
-| images.js / image-policy.js | Scan resolution/cache management and source/language/revision identity. |
-| dextcg-import.js / dextcg-core.js | Import popup and pure CSV parsing/matching/planning. |
-| social-finds.js | Viewer submissions, owner review, inbox and feedback UI. |
-| sw.js | Offline shell v26 including Lorcana metadata, cached pinned SDK graph and image request lookup. |
+| catalog-api.js | Validated client for the catalogue read RPCs (`catalog_search`, `catalog_cards_by_ids`, `catalog_subjects`, …). |
+| catalog-pokemon.js / catalog-pokemon-read.js | TCGdex card/set → `catalog_import_set` records (pure); catalogue index/cards → the shapes the Pokémon screens use (card keeps its TCGdex ID as `id`, catalogue ID as `uuid`). |
+| catalog-lorcana.js / catalog-admin.js | LorcanaJSON → per-set import batches (pure); the Card database administration panel. |
+| catalog-pack.js | Catalogue packs (pure): validation, import planning, record conversion, `buildPack` (PTCG-database), `buildDexPack` (DexTCG export) and the TCGCSV matching/enrichment logic. Used by the browser and by `scripts/`. |
+| shared-catalogue.js | Pokémon catalogue index/search/Hunt client, language catalogues, and the administrator importers (TCGdex per language, pack upload with retries and resume). |
+| catalog-search.js, catalogue-cache.js | Catalogue discovery/search over the index; expiring index requests, revision refresh batches, metadata merge. |
+| model.js, database.js | Local catalogue model (species parsing, filtering, matching) and IndexedDB snapshot for local-only/offline metadata. |
+| images.js / image-policy.js | Scan resolution/cache management; source/language/revision identity of image URLs. |
+| pokemon-collection.js / pokemon-collection-core.js | Pokémon Collection tab; core holds finish mapping, import planning (`planOwned`, skip reasons, idle rows), backup v2 and exports (pure). |
+| dextcg-core.js / dextcg-import.js | DexTCG CSV parsing and matching (pure): English by set name + number + name, other languages by set code/alias + number narrowed by printed total, plus the older-set fallbacks; popup for the wishlist import. |
+| collection-sharing.js | Collection picker, create, rename and sharing dialogs shared by both games (elements found by id prefix). |
+| lorcana.js / lorcana-core.js / lorcana-storage.js / lorcana-collections.js / lorcana-catalogue.js | Lorcana collection screen, Dreamborn CSV exchange and backups, scoped snapshots, collection list cache, revision-keyed catalogue snapshot. |
+| lorcana-lists.js / lorcana-wishlists.js / lorcana-hunt.js | Lorcana wishlists (screen and RPC helpers) and Hunt. |
+| data/lorcana-en.json / scripts/update-lorcana.mjs | Bundled English Lorcana snapshot for local-only mode and its refresh utility. |
+| sw.js | Offline shell (`dex-hunt-shell-vNN`, advanced by the version script) including cached pinned SDK graph and image request lookup. |
+| scripts/ | `serve.mjs` dev server, `bump-version.mjs`, `check-static.mjs`, `test-unit.mjs`, `test-database.mjs` (+ per-domain SQL suites), `build-catalogue-pack.mjs`, `build-dextcg-pack.mjs`, `audit-sync.mjs`. |
 
-The main DOM controller remains substantial. Domain extraction makes identity, imports, storage and cache policies independently testable. Step 2 now has a restricted test identity and sample lifecycle; steps 3–4 remain planned. Their contracts are in [data contracts](DATA_CONTRACTS.md).
+Pure logic is kept out of DOM controllers (`*-core.js`, `catalog-pack.js`, `dextcg-core.js`) so it is unit-tested directly; controllers are tested with a small fake DOM. The main controller `app.js` remains substantial; the game-specific screens were added as separate modules.
 
 ## Identity and quantities
 
-Lorcana owned inventory is separate from the Pokémon contracts below. Migration 011 provides private revisioned snapshots and operation receipts, with member reads and owner-only writes. It reuses list membership without changing Pokémon wants. See [Lorcana contracts](DATA_CONTRACTS.md#lorcana-inventory) and the [feature guide](LORCANA.md). Shared inventory edits require a connection; recent scoped snapshots and bundled metadata support offline reading. Lorcana images are linked and are not included in the shell or the Pokémon wanted-image downloader. Migration 012 adds the multi-game `catalog` schema alongside these contracts (see the [data model](DATA_MODEL.md)); it is populated by the administrator screens and not yet read by the player-facing views.
+**Database identity.** Everything is keyed by internal UUIDs. A card is one language-specific printing; provider IDs (`externalId`) are attributes, with old IDs kept resolvable through `catalog.card_alias`. The Pokémon screens still pass the TCGdex card ID where wants, offline queues and backups need a stable external identity, and the server resolves it. Lorcana backups keep `lorcana:lorcanajson:en:N` IDs, mapped through aliases.
 
-Species wants use list UUID plus National Pokédex number. Exact wants use list UUID, stable card ID, language and variant. Existing English TCGdex IDs remain unchanged; language defaults to en and standard means Any finish. One target has one red Need or orange Upgrade priority and 0–999 outstanding copies. A card matching both species and exact targets presents distinct actions.
+**Pokémon wants.** Species wants use list UUID plus National Pokédex number. Exact wants use list UUID, stable card ID, language and variant. One target has one priority (Need = red, Upgrade = orange) and 0–999 outstanding copies; `standard` variant means Any finish. A card matching both species and exact targets presents distinct actions. In the database these are `wishlist.want` rows (mode `need`/`upgrade`, quantity, subject or card target) behind the legacy-named RPCs.
 
-Rows at zero quantity remain tombstones with priority/quantity versions. Raw snapshots preserve them; visible projections hide them. Priority edits use expected versions, quantity deltas use stable operation UUIDs, and dependencies carry an acknowledged priority version to later edits. First-connect/JSON merges prefer red and maximum quantities; CSV imports retain existing outstanding priority and maximum quantities. CSV re-import can therefore restore copies collected since the export.
+**Lorcana and collections.** Owned copies are `collection.item` rows (card + finish + quantity, 0–9999), editable by owners and readable by viewers; `collection_adjust_item` is additive and idempotent per operation, `collection_set_items` sets or replaces against a loaded revision (a concurrent edit fails with a serialization error). Lorcana wishlist wants may target a card, a subject (character), a trait (ink, card type, subtype) or a set, with modes need / upgrade / collect. See the [Lorcana guide](LORCANA.md).
+
+Rows at zero quantity remain tombstones with priority/quantity versions. Raw snapshots preserve them; visible projections hide them. Priority edits use expected versions, quantity deltas use stable operation UUIDs, and dependencies carry an acknowledged priority version to later edits. First-connect/JSON merges prefer red and maximum quantities; CSV imports retain existing outstanding priority and maximum quantities.
 
 ## Session, offline and sync flow
 
@@ -52,11 +57,22 @@ The server is the authorization authority. Offline caches cannot learn about imm
 
 Configured search uses authenticated SQL over the shared catalogue (`catalog_search`, `catalog_index`). Hunt (`catalogue_hunt`) intersects requested lists with current membership and joins species/exact wants to the catalogue's cards. Normal configured search does not fetch upstream metadata. The index request expires after 60 seconds; visible online polling and foreground/search detect revision changes. Saved card IDs refresh in batches of 500 through `catalog_cards_by_external_ids`, then Hunt is invalidated. Metadata is shared, not private wishlist data.
 
-Catalogue administration is separate from list ownership. The importer downloads all details in an English physical-set manifest, then publishes atomically after server consistency checks. It excludes Pocket. The server records source tcgdex, language en and imageRevision, retains disappeared cards as sourceListed false, and does not delete old wishlist references. Source consistency checks are not independent provenance verification.
+Catalogue administration is separate from list ownership (role `catalog_admin` in `accounts.app_role`). All publication goes through one RPC, `catalog_import_set(game, provider, language, set, cards, expected_ids)`, which is atomic per set (up to 3,000 cards), idempotent, never deletes (cards that disappear upstream become `source_listed = false`) and resolves rarities through `rarity_alias(provider, raw)` before falling back to a new *unreviewed* tier. Sources feeding it:
+
+| Provider | Languages | Path |
+| --- | --- | --- |
+| `tcgdex` | en, ja, zh-cn, zh-tw, ko, fr, de, es, it, pt, nl | Browser importer in Profile (`shared-catalogue.js`): downloads every card of a set's manifest, then publishes; Pocket sets excluded. Must run where `api.tcgdex.net` is reachable. |
+| `ptcgdb` | ja, zh-tw | **Pack** built offline from the open PTCG-database by `scripts/build-catalogue-pack.mjs`, uploaded in Profile. |
+| `dextcg` | any | **Pack** built offline from a DexTCG export and an import report by `scripts/build-dextcg-pack.mjs`; optional `--tcgcsv` completes sets from TCGplayer's dump, `--supplement` adds small gap sets. |
+| `lorcanajson` | en | LorcanaJSON file chosen in the Card database administration panel (`catalog-lorcana.js`). |
+
+A pack (`pokedex-hunt-catalogue-pack` v1) is validated again in the browser (`catalog-pack.js`), planned against the sets already in the catalogue (another provider's set is never replaced; a supplement is the one exception) and published set by set with three retries. Each language is a separate catalogue: its own sets and cards with its own names; species names stay English. IDs of non-English cards carry a language prefix in their aliases so they cannot collide.
+
+Configured Pokémon search and the Collection tab read the catalogue only through RPCs (`catalog_index`, `catalog_search`, `collection_search`); the index carries each set's provider and aliases so import matching can use them. The server records the provider, language and `imageRevision` of what it publishes. Source consistency checks are not independent provenance verification.
 
 Offline downloads gather wanted metadata across all accessible lists and imported sets, independently of Hunt exclusions. They do not download the entire global catalogue. Image binaries remain at source URLs and in browser caches. URL memories/pending requests distinguish source, language, URL and image revision; revision query parameters prevent stale scan reuse. URL memories expire after 30 days, cap at 5,000, and Profile can clear downloaded image caches. Image binaries otherwise rely on browser storage management.
 
-CSV stays on-device; configured matching/saving needs a connection. Supported English rows must resolve uniquely; unsupported locales and ambiguous rows are reported. After selected-list pending sync finishes, an owner-only RPC validates catalogue identities and merges the complete CSV batch atomically. JSON v1/v2 imports use shared validation; configured replacement is one local batch of normal operations, not one server transaction. Backups exclude membership, invitations, notification drafts, catalogue metadata and scans.
+CSV stays on-device; configured matching/saving needs a connection. The **wishlist import** resolves English rows uniquely (set by name, card by number and name), and an owner-only RPC validates catalogue identities and merges the complete batch atomically. The **owned-copies import** (`dextcg-core.js` → `pokemon-collection-core.js`) reads the Quantity column across languages (set code or alias, then number narrowed by printed total, then the documented older-set fallbacks), plans per card finish (set or add, finish mode match/strict/ignore) and saves changed finishes in blocks of 5,000 with `collection_set_items` against the previewed revision; rows that cannot be matched are reported, never guessed. JSON v1/v2 imports use shared validation; configured replacement is one local batch of normal operations, not one server transaction. Backups exclude membership, invitations, notification drafts, catalogue metadata and scans.
 
 Viewers can report a wanted copy without changing wants. Owner acceptance atomically updates the selected target and report outcome. Co-owner retries return the first decision. The inbox polls while visible and clears on account change. Social actions need a connection; drafts are not durably queued. Reopening Found creates a new submission identity, so it is not a durable retry after a decided report. See [social finds](SOCIAL_FINDS.md).
 
@@ -76,7 +92,7 @@ Since migrations 024 and 025 the data lives in the `wishlist`, `collection`, `ca
 
 The want functions take the same parent/membership locks and shared operation/list advisory locks as before (migration 009), now on the new tables; CSV and social acceptance use the same list-write locking. A trigger protects the final owner even during Auth-user deletion; deleting the parent list can still cascade. Legacy `create_shopping_list` was removed in migration 025; `create_family_list` has the same rules.
 
-SQL accepts authenticated users with the required membership, not specifically Google identities. The UI exposes Google and a dedicated email/password test login. Password authentication is validated against the private tester registry on an ephemeral client before its session reaches the app. Switching uses explicit sign-out/sign-in; normal SDK session propagation across tabs remains. Invitations require confirmed email. Browser configuration contains only public URL/publishable key. Apply migrations 001–011 in order; never leave a deployment at the historical public schema 001. See [setup](SUPABASE_SETUP.md).
+SQL accepts authenticated users with the required membership, not specifically Google identities. The UI exposes Google and a dedicated email/password test login. Password authentication is validated against the private tester registry on an ephemeral client before its session reaches the app. Switching uses explicit sign-out/sign-in; normal SDK session propagation across tabs remains. Invitations require confirmed email. Browser configuration contains only public URL/publishable key. Apply migrations 001–031 in order; never leave a deployment at the historical public schema 001. See [setup](SUPABASE_SETUP.md).
 
 Migration 010 creates no accounts automatically. An operator pairs a fresh Auth user with an existing authorized tester. Sample creation/reset requires an active pair and the current run UUID; it selects an existing English Pokémon card and replaces only registered sample lists with new UUIDs. Ordinary owner/viewer memberships drive both directions of Hunt finds. Old queues/receipts cannot target the fresh lists. `list_my_lists_v3` includes a server-controlled sample flag; legacy local wants are never claimed by samples. See [test account lifecycle and acceptance](TEST_ACCOUNT.md).
 
@@ -92,8 +108,9 @@ Migration 010 creates no accounts automatically. An operator pairs a fresh Auth 
 | collection-v2 suffix | Atomic local-only collection snapshot, with legacy wants/extras fallback. |
 | Supabase SDK storage | Persistent Auth session, managed by SDK; local-scope sign-out. |
 | IndexedDB pokedex-hunt-v1 | Shared metadata snapshot and catalogue revision, no private list IDs/wants. |
+| Lorcana and collection caches | `localStorage`: per-account collection lists and recently read collection snapshots (seven-day expiry, hidden on sign-out), selected collection and Lorcana Hunt wishlist choice. Cache Storage: the revision-keyed Lorcana catalogue snapshot. |
 | dex-hunt-image-urls-v3 | Shared successful URL memories keyed by metadata identity; 30-day/5,000-entry retention. |
-| Cache Storage | Shell v25, SDK runtime v1, image v3/v2 fallback. Old shell versions removed on activation. |
+| Cache Storage | App shell (`dex-hunt-shell-vNN`), SDK runtime v1, images v3 with v2 fallback. Old shell versions are removed on activation. |
 | Preferences and memory | Device CSV finish preference; per-account session Hunt exclusions, transient search/social dialogs. |
 
 Replay markers and server ledgers intentionally grow; deleting them without an operation-expiry protocol can break retry safety. [Remediation](AUDIT_REMEDIATION.md) records compaction measurements and remaining operational limits. User JSON exports remain the portable recovery mechanism; persistent-storage permission only reduces eviction risk.

@@ -1,10 +1,11 @@
-import {catalogueRpc} from './supabase-sync.js?v=0.13.19';
-import {getIn,pool,speciesNames} from './database.js?v=0.13.19';
-import {isPocketSet,setCode} from './model.js?v=0.13.19';
-import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.13.19';
-import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.13.19';
-import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.13.19';
-import {validatePack,planPackImport,packCardRecord,packSetRecord} from './catalog-pack.js?v=0.13.19';
+import {catalogueRpc} from './supabase-sync.js?v=0.14.4';
+import {getIn,pool,speciesNames} from './database.js?v=0.14.4';
+import {isPocketSet,setCode} from './model.js?v=0.14.4';
+import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.14.4';
+import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.14.4';
+import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.14.4';
+import {validatePack,planPackImport,packCardRecord,packSetRecord} from './catalog-pack.js?v=0.14.4';
+import {validateSupplement,applySupplement} from './catalog-images.js?v=0.14.4';
 
 // Languages TCGdex publishes (and the database has seeded). Only English feeds the wishlist screens; the others are for collections.
 export const CATALOGUE_LANGUAGES={en:'English',ja:'日本語 (Japanese)','zh-cn':'简体中文 (Simplified Chinese)','zh-tw':'繁體中文 (Traditional Chinese)',ko:'한국어 (Korean)',fr:'Français',de:'Deutsch',es:'Español',it:'Italiano',pt:'Português',nl:'Nederlands'};
@@ -143,9 +144,9 @@ export async function importCataloguePack(pack,report,stopped=()=>false,{refresh
 
 export function setupCatalogueAdmin({onImported=()=>{}}={}){
  const $=id=>document.getElementById(id);let userId=null,epoch=0,sets=[],running=false,stop=false,language=CATALOG_LANGUAGE;
- const skippedHere=new Set();let pendingPack=null;
+ const skippedHere=new Set();let pendingPack=null,pendingImages=null;
  const status=message=>{$('catalogueAdminStatus').textContent=message};
- const buttons=()=>{$('checkCatalogueSets').disabled=running;$('catalogueLanguage').disabled=running;$('cataloguePackChoose').disabled=running;$('cataloguePackRun').disabled=running||!pendingPack;for(const id of ['importMissingSets','importCatalogueSet','refreshAllSets','catalogueSet'])$(id).disabled=running||!sets.length;$('stopCatalogueImport').hidden=!running};
+ const buttons=()=>{$('checkCatalogueSets').disabled=running;$('catalogueLanguage').disabled=running;$('cataloguePackChoose').disabled=running;$('cataloguePackRun').disabled=running||!pendingPack;$('catalogueImagesChoose').disabled=running;$('catalogueImagesRun').disabled=running||!pendingImages;for(const id of ['importMissingSets','importCatalogueSet','refreshAllSets','catalogueSet'])$(id).disabled=running||!sets.length;$('stopCatalogueImport').hidden=!running};
  $('catalogueLanguage').innerHTML=Object.entries(CATALOGUE_LANGUAGES).map(([code,name])=>`<option value="${code}">${name}</option>`).join('');
  buttons();
  const skipKey=id=>language+':'+id;
@@ -199,6 +200,29 @@ export function setupCatalogueAdmin({onImported=()=>{}}={}){
    status(summary);pendingPack=result.failures.length||result.stopped?pack:null;
    try{await onImported()}catch(error){status(summary+' Could not refresh this device: '+error.message)}
   }catch(error){status('Pack import could not finish: '+error.message)}finally{running=false;buttons()}
+ };
+ // ---- image supplements: a second source of card images (scripts/build-image-supplement.mjs); only cards without an image are filled
+ $('catalogueImagesChoose').onclick=()=>{$('catalogueImagesFile').value='';$('catalogueImagesFile').click()};
+ $('catalogueImagesFile').onchange=async()=>{
+  const file=$('catalogueImagesFile').files[0];pendingImages=null;buttons();if(!file)return;
+  try{
+   if(file.size>60*1024*1024)throw Error('Choose a file smaller than 60 MB.');
+   const supplement=JSON.parse(await file.text()),summary=validateSupplement(supplement);
+   const info=await sharedCatalogueIndex(true,supplement.language);if(!info.admin)throw Error('Catalogue administrator required.');
+   pendingImages=supplement;buttons();
+   status(`${languageName(supplement.language)} image supplement: ${summary.images.toLocaleString('en')} images for ${summary.sets} sets. Cards that already have an image are never changed. Click Add images to publish.`);
+  }catch(error){status('This image supplement cannot be used: '+error.message)}
+ };
+ $('catalogueImagesRun').onclick=async()=>{
+  if(running||!pendingImages)return;
+  running=true;stop=false;buttons();const supplement=pendingImages;
+  try{
+   const result=await applySupplement(supplement,catalogueRpc,{report:status,stopped:()=>stop});
+   clearCatalogueIndex();
+   const summary=`${result.stopped?'Stopped. ':''}${result.updated.toLocaleString('en')} images added, ${result.alreadyHadImage.toLocaleString('en')} cards already had one, ${result.unmatched.toLocaleString('en')} numbers matched no card. ${result.failures.length} sets failed.${result.failures.length?' '+result.failures.slice(0,6).map(f=>`${f.id}: ${f.message}`).join(' | ')+' Choose the same file and add again: finished cards are skipped.':''}`;
+   status(summary);pendingImages=result.failures.length||result.stopped?supplement:null;
+   try{await onImported()}catch(error){status(summary+' Could not refresh this device: '+error.message)}
+  }catch(error){status('Adding images could not finish: '+error.message)}finally{running=false;buttons()}
  };
  return async user=>{
   const id=user?.id||null;if(id===userId)return;userId=id;const token=++epoch;stop=true;sets=[];clearCatalogueIndex();$('catalogueAdminPanel').hidden=true;

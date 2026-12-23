@@ -1,14 +1,14 @@
-# Lorcana collection support
+# Lorcana support
 
-Implemented locally in 0.12.0 and moved onto the database collections in the unreleased 0.13.0 work. Not deployed.
+Disney Lorcana runs on the shared multi-game database: English catalogue, shareable collections, wishlists with Need / Upgrade / Collect, Hunt and Dreamborn exchange. First released as a collection in 0.12.0; moved onto the database in 0.13.x (collections 022, wishlists 026/027, Hunt 028).
 
 ## Use the collection
 
-Choose **Disney Lorcana** in Card game and open the **Collection** tab. Both games share four tabs: Collection (the cards you own), Manage lists (wishlists), Hunt and Profile. For Lorcana, Hunt shows a "coming soon" note until it moves onto wishlists; for Pokémon, Collection shows one until Pokémon collections exist. Signed-in people work in **collections**: pick one in the Collection menu, create a new one with **New collection**, and use **Share…** to rename it and control who can see it. A collection is independent of your Pokémon wishlists. Owners edit counts; viewers can browse and export. Choose All cards to start adding copies, or filter by owned/missing, set, name, number or ink color. Regular and foil quantities are independent. Distinct printings remain distinct, including reprints and special rarities.
+Choose **Disney Lorcana** in Card game and open the **Collection** tab. Both games share four tabs: Collection (the cards you own), Manage lists (wishlists), Hunt and Profile. Signed-in people work in **collections**: pick one in the Collection menu, create a new one with **New collection**, and use **Share…** to rename it and control who can see it. A collection is not tied to a game, so the same collection also appears in the Pokémon Collection tab, which shows only its own game's cards. Owners edit counts; viewers can browse and export. Choose All cards to start adding copies, or filter by owned/missing, set, name, number or ink color. Regular and foil quantities are independent. Distinct printings remain distinct, including reprints and special rarities.
 
 ## Wishlists
 
-Open **Manage lists** with Disney Lorcana selected. A Lorcana wishlist belongs to Lorcana only (Pokémon lists never show here) and says what you are looking for. Create one with **New wishlist**, optionally comparing it with one of your collections, and use **Settings & sharing…** to rename it, invite people as Owner or Viewer by email, or delete it. Owners edit together; viewers can read it and, once Hunt arrives for Lorcana, report a card they found.
+Open **Manage lists** with Disney Lorcana selected. A Lorcana wishlist belongs to Lorcana only (Pokémon lists never show here) and says what you are looking for. Create one with **New wishlist**, optionally comparing it with one of your collections, and use **Settings & sharing…** to rename it, invite people as Owner or Viewer by email, or delete it. Owners edit together; viewers can read it and report a card they found through Hunt.
 
 **Add to wishlist** offers four kinds of wants, each with an optional finish (any, regular only or foil only):
 
@@ -35,7 +35,7 @@ Open **Hunt** with Disney Lorcana selected. It lists the cards your wishlists ar
 
 Hunt needs a connection and an account. Copies held in decks or binders are not subtracted yet.
 
-Lorcana is English-only owned inventory in this release. Pokémon wishlist priorities do not automatically add or remove owned Lorcana copies. Switch back to Pokémon for its existing workflows.
+Lorcana is English-only. Pokémon wishlist priorities do not automatically add or remove owned Lorcana copies; the two games only share the collection and wishlist infrastructure.
 
 ## Dreamborn CSV exchange
 
@@ -78,11 +78,12 @@ Publishing never deletes: printings missing from a file are marked retired, so o
 
 ## Rollout and validation
 
-1. Apply [migration 022](../supabase/migrations/202612210022_collection_sharing_snapshot.sql) after 012–021 (collection sharing functions and the catalogue snapshot). Publish the Lorcana sets first (Profile → Card database administration) if you have not.
-2. Deploy all assets and hard-reload (the service worker cache is `dex-hunt-shell-v30`); close older tabs.
-3. Sign in, open Lorcana, create a collection, add cards, reload and check the counts persist. Preview the supplied CSV, confirm 55 matched rows/120 copies, import, repeat and verify unchanged totals. Export the CSV and inspect Dreamborn's preview before confirming any real collection import there.
-4. Share the collection with a second account as Viewer: it should appear in their menu as view-only with editing disabled. Invite an email without an account and check it is claimed at sign-in. Verify offline reload, regular/foil quantities and phone layout. Switching to Pokémon must behave as before.
+Lorcana needs migrations 011–029 of the chain in [SUPABASE_SETUP.md](SUPABASE_SETUP.md) (collections 022, wishlists 026–027, Hunt 028), the Lorcana sets published from **Card database administration**, and a hard reload of the app (the service-worker cache name advances with every version). A quick acceptance pass on a phone:
 
-Local validation: unit tests cover the supplied-file round trip, parsing, invalid/ambiguous inputs, zero/duplicate handling, unknown IDs, retired records, scoped snapshots, stale reads, account switching, the collection picker, the revision-keyed catalogue cache and backup ID mapping. The isolated SQL suite (60 checks across the catalogue, accounts, collections, wishlists and sharing) passes. Static checks pass, and a local-only browser smoke test loaded the 17 bundled sets without page errors; the sharing dialog was rendered and checked visually.
+1. Sign in, open Lorcana, create a collection, add cards, reload and check the counts persist.
+2. Preview the supplied CSV (`test/fixtures/lorcana-starter-decks.csv`), confirm 55 matched rows / 120 copies, import, repeat and verify unchanged totals. Export the CSV and inspect Dreamborn's preview before confirming any real import there.
+3. Share the collection with a second account as Viewer: it should appear in their menu as view-only with editing disabled. Invite an e-mail without an account and check it is claimed at sign-in.
+4. Create a wishlist linked to the collection, add a card, a character and a set, and check Hunt: Need shows what is still missing, Collect shows what the collection lacks, **Got it** adds a copy and a viewer's **I found one** reaches the owner's inbox.
+5. Verify offline reload of a recently opened collection, regular/foil quantities and the phone layout. Switching to Pokémon must behave as before.
 
-Not yet performed: signed-in acceptance against the hosted Supabase project (the sign-in flow is Google-only), a Dreamborn-side import preview, and live deployment.
+Local validation: unit tests cover the supplied-file round trip, parsing, invalid/ambiguous inputs, zero/duplicate handling, retired records, scoped snapshots, stale reads, account switching, the collection picker, the revision-keyed catalogue cache, backup ID mapping, wishlists and Hunt; the isolated SQL suite covers catalogue, accounts, collections, wishlists, Hunt and sharing. Not performed: signed-in acceptance on a phone of the newest screens and a Dreamborn-side import preview.

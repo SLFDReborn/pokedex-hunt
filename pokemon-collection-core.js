@@ -1,7 +1,7 @@
 // Pure helpers for the Pokémon Collection tab: cards with their owned copies, finish handling, the import plan for DexTCG exports and
 // backups, and the CSV/JSON exports. No DOM and no network, so everything here is unit tested directly.
-import {normalizeImage} from './model.js?v=0.13.19';
-import {importedQuantity, MAX_OWNED} from './lorcana-core.js?v=0.13.19';
+import {normalizeImage} from './model.js?v=0.14.4';
+import {importedQuantity, MAX_OWNED} from './lorcana-core.js?v=0.14.4';
 
 export const FINISH_ORDER = ['normal', 'reverse', 'holo', 'first_edition', 'w_promo'];
 export const FINISH_LABEL = {normal: 'Regular', reverse: 'Reverse holo', holo: 'Holo', first_edition: '1st edition', w_promo: 'W promo'};
@@ -22,9 +22,35 @@ export function collectionCard(raw) {
   for (const [finish, quantity] of Object.entries(raw.owned || {})) if (Number.isInteger(quantity) && quantity > 0) owned[finish] = quantity;
   return {uuid: raw.id, id: String(raw.externalId), language: String(raw.language || 'en'), name: raw.name, number: String(raw.collectorNumber ?? ''), setUuid: raw.setId, setId: String(raw.setExternalId ?? ''),
     setCode: String(raw.setCode ?? ''), setName: String(raw.setName ?? ''), rarity: raw.rarity?.label || '', image: normalizeImage(raw.imageUrl), sourceListed: raw.sourceListed !== false,
-    finishes: cardFinishes({finishes: raw.finishes || []}), owned};
+    finishes: cardFinishes({finishes: raw.finishes || []}), owned, traits: Array.isArray(raw.traits) ? raw.traits : [], subjects: Array.isArray(raw.subjects) ? raw.subjects : [],
+    attributes: raw.attributes && typeof raw.attributes === 'object' ? raw.attributes : {}, illustrator: raw.illustrator || ''};
 }
 export const ownedCopies = card => Object.values(card.owned).reduce((total, quantity) => total + quantity, 0);
+
+// The details shown in the card popup, from what the catalogue already sent with the card.
+export function cardFacts(card, languageName = code => code) {
+  const labels = type => (card.traits || []).filter(trait => trait.type === type).map(trait => trait.label).join(', ');
+  const species = (card.subjects || []).filter(subject => subject.kind === 'species').map(subject => `${subject.name} #${subject.code}`).join(', ');
+  const attributes = card.attributes || {};
+  return [['Set', card.setName + (card.setCode ? ` (${card.setCode})` : '')], ['Number', card.number], ['Language', languageName(card.language)], ['Rarity', card.rarity],
+    ['Card type', labels('card_kind')], ['Energy type', labels('pokemon_type')], ['Stage', labels('stage')], ['Rule box', labels('rule_box')], ['Trainer type', labels('trainer_kind')],
+    ['Pokémon', species], ['HP', attributes.hp], ['Evolves from', attributes.evolveFrom], ['Regulation', attributes.regulationMark], ['Illustrator', card.illustrator]]
+    .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '');
+}
+
+// Filters for browsing every language at once: sets stay separate (each belongs to one language), while rarity tiers and trait IDs are shared.
+// Set options carry their language when more than one is merged, so equally named sets can be told apart.
+export function mergeIndexes(indexes, languageLabel = code => code) {
+  const multi = indexes.length > 1, tiers = new Map(), kinds = new Map(), types = new Map(), sets = [];
+  for (const index of indexes) {
+    for (const set of index.sets || []) sets.push({...set, label: set.name + (set.code ? ' · ' + set.code : '') + (multi ? ` [${languageLabel(index.language || set.language)}]` : '')});
+    for (const tier of index.rarityTiers || []) if (!tiers.has(tier.code)) tiers.set(tier.code, tier);
+    for (const kind of index.cardKinds || []) if (!kinds.has(kind.code)) kinds.set(kind.code, kind);
+    for (const type of index.cardTypes || []) if (!types.has(type.code)) types.set(type.code, type);
+  }
+  sets.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || a.name.localeCompare(b.name));
+  return {sets, rarityTiers: [...tiers.values()], cardKinds: [...kinds.values()], cardTypes: [...types.values()], multi};
+}
 
 // DexTCG finish labels → catalogue finish codes. "standard" is the card's regular printing: normal, else holo for holo-only cards.
 // Plain printings with a different name (Unlimited, Shadowless, stamps) count as the regular finish; special holo patterns (Cosmos Holo,

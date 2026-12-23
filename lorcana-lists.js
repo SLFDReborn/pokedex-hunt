@@ -1,4 +1,4 @@
-import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.13.19';
+import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.14.4';
 
 const SELECTED_KEY=userId=>`dex-hunt-lorcana-list-v1:${userId}`;
 
@@ -34,11 +34,12 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue}) {
     $('lorcanaListCollection').innerHTML=collectionOptions(list?.collectionId||'');
     $('lorcanaListCollection').disabled=!owner()||!online()||busy;
     $('lorcanaListAdd').disabled=!editable();
+    $('lorcanaListEdit').disabled=!signedIn;
     $('lorcanaListRefresh').disabled=!signedIn||!online()||busy;
     $('lorcanaListLoaded').textContent=signedIn&&loadedAt?`Last loaded ${loadedAt.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}. Use Refresh to see changes other people made.`:'';
-    $('lorcanaListAccess').textContent=!signedIn?'':!list?'Create a wishlist to start collecting wants. You can share it with family later.'
-      :list.permission==='owner'?(list.collectionId?`Hunt compares this wishlist with ${collectionName(list.collectionId)}.`:'Link a collection to hide cards you already own and to use Collect.')
-      :'View only: the owners of this wishlist edit it. You can report a card you found in Hunt.';
+    $('lorcanaListName').textContent=!signedIn?'Not signed in':list?.name||(lists.length?'Loading…':'No wishlist yet');
+    $('lorcanaListAccess').textContent=!signedIn?'':!list?(lists.length?'':'Create one to start collecting wants.')
+      :list.permission==='owner'?(list.collectionId?`Hunt compares it with ${collectionName(list.collectionId)}`:'No collection linked'):'View only';
   }
   function renderWants(){
     const holder=$('lorcanaWants');
@@ -307,6 +308,26 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue}) {
 
   window.addEventListener('online',()=>{if(active&&!loaded)refresh();});
   window.addEventListener('offline',()=>{if(active){render();status('Offline. Connect to open or edit your Lorcana wishlists.');}});
+  $('lorcanaListEdit').onclick=()=>$('lorcanaListManageDialog').showModal();
+
+  // ---- adding a card from the card popup (Database and Collection tabs): the wishlists you own, and the add itself
+  async function addTargets(){
+    if(!cloud())throw Error('Sign in under Profile to use wishlists.');
+    if(!online())throw Error('Connect to add cards to a wishlist.');
+    const owned=(await loadLists(rpc)).filter(l=>l.permission==='owner');
+    return {lists:owned.map(l=>({id:l.id,name:l.name,detail:''})),selectedId:owned.find(l=>l.id===selectedId)?.id||owned[0]?.id||null,
+      modes:modesFor('card').map(code=>({code,label:MODE_LABEL[code]})),note:'Create a wishlist under Lists first.'};
+  }
+  async function addCard(listId,card,mode){
+    if(!cloud()||!online())throw Error('Connect to add cards to a wishlist.');
+    const target={kind:'card',id:card.id,finish:null},full=await loadList(rpc,listId);
+    if(full.permission!=='owner')throw Error('Only the owners of a wishlist can add to it.');
+    const existing=full.wants.find(w=>{const t=wantTarget(w);return t.kind==='card'&&t.id===card.id&&!t.finish&&w.mode===mode;});
+    if(existing)return `${card.name} is already on ${full.name} as ${MODE_LABEL[mode]}. Change the amount under Lists.`;
+    await saveWant(rpc,full,target,mode,1);
+    if(listId===selectedId)await reloadList();
+    return `${card.name} added to ${full.name} as ${MODE_LABEL[mode]}.`;
+  }
   function contextChanged(){
     const next=getAccount();
     if(accountKey(next)===accountKey(account)){account=next;return false;}
@@ -316,5 +337,5 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue}) {
   }
   // Coming back to the screen keeps what is loaded; Refresh (or a change of account) fetches again.
   function setActive(value){active=value;const started=contextChanged();if(active&&!started){if(loaded)render();else refresh();}}
-  return {contextChanged,setActive};
+  return {contextChanged,setActive,addTargets,addCard};
 }

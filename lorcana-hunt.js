@@ -1,4 +1,6 @@
-import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind} from './lorcana-wishlists.js?v=0.13.19';
+import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind} from './lorcana-wishlists.js?v=0.14.4';
+import {createMultiSelect} from './multiselect.js?v=0.14.4';
+import {autoLoadMore} from './auto-more.js?v=0.14.4';
 
 const SELECTION_KEY=userId=>`dex-hunt-lorcana-hunt-lists-v1:${userId}`;
 
@@ -15,9 +17,14 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
   const status=message=>{$('lorcanaHuntStatus').textContent=message;};
   const thumb=url=>typeof url==='string'&&url.startsWith('https://')?`<img src="${esc(url)}" alt="" loading="lazy" decoding="async">`:'<span class="lorcana-thumb" aria-hidden="true"></span>';
   const listOf=id=>lists.find(l=>l.id===id);
+  const listSelect=createMultiSelect($('lorcanaHuntLists'),{label:'Hunting in',noun:'wishlists',onChange:ids=>{
+    selected=ids;
+    try{localStorage.setItem(SELECTION_KEY(account.userId),JSON.stringify([...selected]));}catch{}
+    refresh(true);
+  }});
 
   function renderLists(){
-    $('lorcanaHuntLists').innerHTML=lists.length?lists.map(l=>`<label class="lorcana-hunt-list"><input type="checkbox" data-list="${esc(l.id)}"${selected.has(l.id)?' checked':''}${busy?' disabled':''}> ${esc(l.name)}${l.permission==='owner'?'':' (view only)'}</label>`).join(''):'';
+    listSelect.setOptions(lists.map(l=>({id:l.id,label:l.name,detail:l.permission==='owner'?'Owner':'View only'})),selected);
   }
   function renderInbox(){
     const holder=$('lorcanaHuntInbox');
@@ -73,19 +80,14 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
         selected=new Set(lists.filter(l=>!Array.isArray(saved)||saved.includes(l.id)).map(l=>l.id));
       }
       if(!await fetchAll(token))return;
-      loaded=true;status(lists.length?'':'Create a Lorcana wishlist first, under Manage lists.');
+      loaded=true;status(lists.length?'':'Create a Lorcana wishlist first, under Lists.');
     }catch(error){if(current(token)){loaded=false;status(`Could not load Hunt. ${error.message}`);}}
     finally{if(current(token)){busy=false;limit=60;render();}}
   }
   $('lorcanaHuntRefresh').onclick=()=>refresh();
-  $('lorcanaHuntLists').addEventListener('change',event=>{
-    const box=event.target.closest('[data-list]');if(!box)return;
-    if(box.checked)selected.add(box.dataset.list);else selected.delete(box.dataset.list);
-    try{localStorage.setItem(SELECTION_KEY(account.userId),JSON.stringify([...selected]));}catch{}
-    refresh(true);
-  });
   for(const id of ['lorcanaHuntSearch','lorcanaHuntSet','lorcanaHuntMode'])$(id).addEventListener(id==='lorcanaHuntSearch'?'input':'change',()=>{limit=60;renderGrid();});
   $('lorcanaHuntMore').onclick=()=>{limit+=60;renderGrid();};
+  autoLoadMore($('lorcanaHuntMore'),()=>{limit+=60;renderGrid();});
 
   async function act(work,done){
     if(busy)return;busy=true;render();

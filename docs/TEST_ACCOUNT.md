@@ -1,5 +1,7 @@
 # Restricted test account and sample wishlists
 
+> Written for 0.11.0. Since migration 024 the sample lists are ordinary `wishlist.list` rows (the registry in `private.test_pairs` / `private.test_sample_lists` was re-pointed, list IDs unchanged) and the functions keep their names. Only Pokémon sample wishlists exist; the tester pair still works the same way.
+
 ## Release plan and decisions
 
 Step 2 uses an administrator-created, confirmed Supabase email/password identity paired with one authorized tester's existing Google UUID. There is no signup, impersonation, embedded credential or administrator key in the app. Switching means signing out, then using Google or the test credentials. Supabase sessions still synchronize across tabs; use a separate browser profile to keep both identities open simultaneously.

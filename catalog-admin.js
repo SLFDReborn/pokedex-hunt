@@ -1,5 +1,5 @@
-import {catalogueRpc} from './supabase-sync.js?v=0.13.19';
-import {buildLorcanaCatalogueImport} from './catalog-lorcana.js?v=0.13.19';
+import {catalogueRpc} from './supabase-sync.js?v=0.14.4';
+import {buildLorcanaCatalogueImport} from './catalog-lorcana.js?v=0.14.4';
 
 const TIERS = ['common', 'uncommon', 'rare', 'premium', 'secret', 'promo', 'unknown'];
 const MAX_FILE_BYTES = 40 * 1024 * 1024;
@@ -30,7 +30,7 @@ export async function publishBatches(plan, batches, {rpc = catalogueRpc, report 
   return {published, failures, counts, warnings: [...warnings], stopped: stopped()};
 }
 
-export function setupCatalogDatabaseAdmin({fetchBundled = async () => { const response = await fetch('./data/lorcana-en.json?v=0.13.19'); return response.ok ? response.json() : {cards: []}; }} = {}) {
+export function setupCatalogDatabaseAdmin({fetchBundled = async () => { const response = await fetch('./data/lorcana-en.json?v=0.14.4'); return response.ok ? response.json() : {cards: []}; }} = {}) {
   const $ = id => document.getElementById(id);
   let userId = null, epoch = 0, plan = null, info = null, running = false, stop = false;
   const status = message => { $('catalogAdminStatus').textContent = message; };

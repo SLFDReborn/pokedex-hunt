@@ -1,10 +1,10 @@
-# DexTCG CSV import (0.10.0)
+# DexTCG CSV import
 
-> **Two imports.** This page describes the wishlist import (Manage lists), which reads *missing* copies. Since 0.13.8 the **Collection** tab also imports the copies you *own*; see [Importing owned copies](#importing-owned-copies-collection-tab-since-0138) at the end.
+> **Two imports.** This page describes the wishlist import (Manage lists), which reads *missing* copies, and the owned-copies import (Collection tab, since 0.13.8; see [Importing owned copies](#importing-owned-copies-collection-tab-since-0138)), which reads the Quantity column. The wishlist-import sections below keep their original wording (0.9–0.10); where they mention "migrations 001–009" or Japanese rows being skipped, the current rules are the ones in the owned-copies section and in the [project guide](PROJECT_GUIDE.md).
 
 ## Enable and use
 
-Apply `supabase/migrations/202612160008_dextcg_import.sql` once after the previous migrations, then reload the app. This adds an owner-only merge function; it requires no new tables or keys. For the current 0.10.0 client, also apply migration 009 after 008; its shared write locking covers CSV imports. Codex has not applied either migration to your live project.
+The wishlist import needs migration 008 (an owner-only merge function; no new tables or keys) and the later shared write locking of migration 009; both are part of the normal chain in [SUPABASE_SETUP.md](SUPABASE_SETUP.md) and the function now runs on the `wishlist` schema.
 
 In **Manage lists → Cards**, choose a list you own and click **Import DexTCG CSV**. Select one or several files, choose Need or Upgrade for new wants, and choose whether to **Ignore variants — accept any finish**. Click **Preview import**, review the rows and their skip reasons, then click **Import matched cards**. Use **Skipped rows only** to see unsupported/unmatched entries and **Download overview** to retain the report. The overview keeps the CSV variant and shows the separate **Import as** target.
 

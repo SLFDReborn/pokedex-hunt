@@ -15,6 +15,7 @@ import {testWishlistFinds} from './test-wishlist-finds-database.mjs';
 import {testCutover, testCleanup} from './test-cutover-database.mjs';
 import {testWishlistGames} from './test-wishlist-games-database.mjs';
 import {testLorcanaHunt} from './test-lorcana-hunt-database.mjs';
+import {testCatalogImages} from './test-catalog-images-database.mjs';
 import EmbeddedPostgres from 'embedded-postgres';
 import {Client} from 'pg';
 import assert from 'node:assert/strict';
@@ -213,6 +214,7 @@ try {
   await testCleanup({admin,actor,check,alice,bob,outsider,applyCleanup:async()=>admin.query(await readFile(join('supabase/migrations',cleanup),'utf8'))});
   await testWishlistGames({admin,actor,check,alice,bob,claire,outsider,applyGames:async()=>admin.query(await readFile(join('supabase/migrations',games),'utf8')),applyImages:async()=>admin.query(await readFile(join('supabase/migrations',images),'utf8'))});
   await testLorcanaHunt({admin,actor,check,alice,bob,claire,outsider,applyHunt:async()=>admin.query(await readFile(join('supabase/migrations',huntMigration),'utf8'))});
+    await testCatalogImages({admin,actor,check,alice,bob});
   console.log(`${passed} PostgreSQL integration checks passed. Temporary data: ${directory}`);
 } finally {
   if (admin) { await admin.query('rollback').catch(() => {}); await admin.end(); }

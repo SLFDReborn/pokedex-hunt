@@ -1,23 +1,11 @@
-# Shared English catalogue (0.10.0)
+# Shared catalogue and administration
 
-Supabase holds one shared copy of the English physical-card metadata. List wants and permissions remain private and unchanged. Existing TCGdex card IDs are preserved; lists do not gain foreign keys that could invalidate older wants.
+Supabase holds one shared copy of the card metadata of every game and language (see [DATA_MODEL.md](DATA_MODEL.md)). List wants and permissions remain private. This page covers the **Pokémon** catalogue administration; Lorcana sets are published from a LorcanaJSON file (see [LORCANA.md](LORCANA.md#updating-the-card-database-administrators)). Sources at a glance: TCGdex (browser importer, per language), PTCG-database pack (older Japanese), DexTCG-built packs completed from TCGCSV (gaps), PokéAPI (species names). Card IDs of TCGdex are preserved as `externalId`; wants reference the catalogue's internal IDs.
 
 ## Enable on your existing project
 
-1. In Supabase's SQL Editor, run `supabase/migrations/202612130006_shared_catalogue.sql` once, after migrations 001–005. It adds tables and RPCs; it does not rewrite your lists. For the current client, continue the ordered chain through migration 009; apply only missing migrations.
-2. Grant your existing Google account catalogue administration using the SQL below. Replace the example email with the exact email you use to sign in. The account must have signed into the app already.
-
-```sql
-insert into private.catalogue_admins (user_id)
-select id from auth.users where lower(email) = lower('you@example.com')
-on conflict (user_id) do nothing;
-
--- Confirm that exactly the intended account has access.
-select u.id, u.email
-from private.catalogue_admins a join auth.users u on u.id = a.user_id;
-```
-
-From migration 013 onwards roles live in `accounts.app_role`. Use this instead (the old statement without `on conflict` also still works, because `private.catalogue_admins` became a compatibility view, but `on conflict` cannot be used on a view):
+1. In Supabase's SQL Editor, apply the migration chain (see [SUPABASE_SETUP.md](SUPABASE_SETUP.md)); the catalogue arrived in migration 006 and became the multi-game `catalog` schema in 012. Apply only missing migrations.
+2. Grant your Google account catalogue administration. Replace the example email with the exact email you use to sign in; the account must have signed into the app already. Roles live in `accounts.app_role` (migration 013).
 
 ```sql
 insert into accounts.app_role (user_id, role, granted_by)
@@ -27,11 +15,13 @@ on conflict (user_id, role) do nothing;
 select u.id, u.email, r.role from accounts.app_role r join auth.users u on u.id = r.user_id;
 ```
 
+(`private.catalogue_admins` is a compatibility view; the old `insert into private.catalogue_admins …` statement still works but cannot use `on conflict`.)
+
 3. Reload the updated app, sign in, and open **Profile → Shared catalogue administration**.
 4. Choose **Check for sets**. For a small first import, select one familiar set and choose **Import / refresh selected**. Then choose **Import missing sets** to import the rest.
 5. Keep the page open and the device awake. The initial import fetches every English physical card from TCGdex with four concurrent requests, so it can take a long time. No API secret is needed. Stop or close the page when necessary; checking for sets and importing missing sets skips sets already published.
 
-The user previously confirmed the shared catalogue works; this guide remains the setup procedure for a new project. Codex has not checked or changed the deployed schema during the audit. Apply only missing migrations. If migration 006 or the import is missing, online discovery is unavailable and existing saved metadata is retained.
+The user previously confirmed the shared catalogue works; this guide remains the setup procedure for a new project. If the importer or the migrations are missing, online discovery is unavailable and existing saved metadata is retained.
 
 To remove catalogue administration:
 
@@ -39,8 +29,6 @@ To remove catalogue administration:
 delete from accounts.app_role
 where role = 'catalog_admin' and user_id in (select id from auth.users where lower(email) = lower('you@example.com'));
 ```
-
-(Before migration 013 the equivalent is `delete from private.catalogue_admins where user_id in (…)`, which also still works afterwards.)
 
 List owners are **not** automatically catalogue administrators. Only a project operator with SQL access can assign this separate role. The app always uses the existing publishable key and signed-in session. No service-role key belongs in `config.js`.
 
@@ -67,9 +55,21 @@ List owners are **not** automatically catalogue administrators. Only a project o
   - A set the catalogue already holds (by ID, code, alias, or for English by name) is skipped, so nothing is duplicated if a source adds it later.
   - **Supplements (since 0.13.18).** `--supplement "ja:Set name|en:Other set"` builds, for sets a source already has, a small extra set from only those cards of your export that the report says could not be matched (“not found”, “not guessed”). A supplement is imported next to the existing set instead of being skipped, and the DexTCG import uses it only for cards the original set cannot match. Use it for what a source genuinely lacks (30th Celebration's basic energies, a set TCGdex lists but cannot supply). Supplements are not completed from TCGplayer, except English ones.
   - **Complete sets with `--tcgcsv` (since 0.13.17).** Add `--tcgcsv` (and optionally `--cache <dir>`) to the command. For English and Japanese sets the script looks up the matching TCGplayer group on [TCGCSV](https://tcgcsv.com) (a daily dump of TCGplayer's catalogue; browsers cannot call it, hence the script) and uses **all** its numbered cards, with rarity, type and an image link. A group is only used when most of your export's cards for that set are found in it (same number, related name, compatible printed total); otherwise, or when TCGplayer has no numbers for the set, the set stays export-only. Cards from your export that the group lacks are kept. Variant products (Mirror Holofoil and similar) are folded into the base card; finishes are unknown, so all three are offered. Simplified Chinese has no such source and stays export-only. Images are hotlinks to TCGplayer.
+- **Image supplements (since 0.14.2).** Many TCGdex cards have no image: about 70% of the Japanese catalogue (most sets before Scarlet & Violet) and 7% of the English one (trainer kits, promos, Pocket B2a…). `node scripts/build-image-supplement.mjs --language ja|en --out images-ja.json [--cache <folder>]` finds those cards through the TCGdex API and looks each one up in a second source: **TCGplayer** product photos from TCGCSV and, for English, **pokemontcg.io** (`images.pokemontcg.io/<set>/<number>.png`, set matched by name and release date, every URL checked before it is kept). A TCGplayer group is chosen in three steps, always checked against the card numbers: (1) its abbreviation is the set code (a wrong official total is tolerated when the group holds at least 90% of the wanted numbers); (2) otherwise the group published within two weeks of the set's release that holds at least half of the wanted numbers, with the same printed total and, for Latin names, a shared word, and never a group that another TCGdex set owns by abbreviation (`SM4p` may borrow `SM4+`); (3) when one group holds several decks (trainer kits), a card is matched by number **and** name; (4) vintage Japanese sets whose cards have no printed numbers (Pokémon Card Game, Neo, VS, PCG3) use the TCGplayer group of about the same size published near the release date (the window widens to 400 days because TCGplayer's dates are sometimes a month or a year off) and match each Pokémon card by species (from its Pokédex number), HP, type and stage, using rarity only to narrow a choice; a card is only matched when exactly one product fits, a group is only accepted when at least half of the set's Pokémon match, and trainers and energies (Japanese names) stay without an image. Run it from a network that reaches `api.tcgdex.net` and `tcgcsv.com` (TCGCSV needs a User-Agent; set `NODE_USE_ENV_PROXY=1` behind a proxy). Upload the file under Profile → Shared catalogue administration → Image supplement. It calls `catalog_set_images` (migration 033) per set and **only fills cards that have no image**, so TCGdex artwork is never replaced. Results on 2026-12-23: Japanese 9,034 of 9,351 missing images (97%), English 1,467 of 1,788 (82%). Still without: trainers and energies of the numberless vintage Japanese sets, English `exu`, Pokémon Pocket sets, promos and a few McDonald's sets. Images are hotlinks, not stored by us; the card popup asks for the large version (`_in_1000x1000.jpg`, `_hires.png`) and falls back to the stored one.
 - **Sets TCGdex lists without cards.** TCGdex lists a few sets (for example Jumbo cards, Sample, W Promotional, Radiant Collection) that have no cards in its data. The check reports them as “no cards at TCGdex” instead of offering them again, and an import that meets one records a note, not a failure.
 - **What TCGdex does not have.** Products such as Energies, Half Decks, Battle Academy decks, some Trainer Kits and the newest McDonald’s sets are not in TCGdex. A DexTCG import names them in its preview as sets that are not in the catalogue; they cannot be added through this importer.
-- Failures are shown in the admin panel and do not stop the rest of a batch. Successful publications are recorded in `private.catalogue_imports` with administrator, count, and timestamp. Interrupted/failed downloads are not published or recorded as successful.
+- Failures are shown in the admin panel and do not stop the rest of a batch. Successful publications are recorded in `catalog.import_run` (provider, language, scope, status, cards added/updated, warnings, time); a set whose transaction rolled back leaves no row, so the panel's status text is the only trace of that failure. Interrupted/failed downloads are not published or recorded as successful.
+
+## Checking catalogue health (SQL editor, read-only)
+
+| Script | Shows |
+| --- | --- |
+| `supabase/scripts/validate_catalogue.sql` | What the shared catalogue really holds, which sets are incomplete or empty, failed import runs and quality problems. |
+| `supabase/scripts/validate_catalogue_languages.sql` | Per language, every set (id, code, name, stored/listed cards, release), so codes can be compared with a DexTCG export. |
+| `supabase/scripts/check_pack_import.sql` | What a pack put into the database, by provider; the XY/BW/DP-era sets and their DexTCG aliases. |
+| `supabase/scripts/check_set_by_name.sql` | Where a set is: every set matching a name pattern, in any language and provider, with its card count. Edit the pattern on the first line. |
+
+Paste the result back into a conversation to diagnose an import problem. The DexTCG import preview's **Download report** is the companion for the owned-copies side: it lists every row with its result, and its "set not found" rows are the input of `build-dextcg-pack.mjs`.
 
 ## Normal app behavior
 
@@ -81,7 +81,7 @@ Catalogue metadata can be read by any signed-in account. Hunt RPCs use the calle
 
 **Download / update offline cards** saves metadata for wants across all accessible lists and all imported sets. It does not download the entire global catalogue to every browser. **Save wanted images for offline use** first updates that metadata and then caches scans across those lists. Card images continue to load from their source URLs; image binaries are not stored in Supabase. Offline Hunt uses saved metadata and persisted list snapshots. With a restored SDK session, saved access lasts seven days after verification; open/link each selectable list online first. Membership is rechecked before queued writes are sent. Exact targets may have a text-only fallback when their metadata is missing.
 
-While signed in, online and visible, the app checks catalogue revision roughly every 60 seconds and on foreground/search. A changed revision refreshes saved card IDs in batches of 500 through `catalogue_cards_by_ids` and invalidates Hunt metadata. Image requests/remembered URLs include source, language, URL and revision, so corrected scans supersede older cached assets. URL memories expire after 30 days and are capped at 5,000; Profile can clear downloaded images without clearing wants or metadata.
+While signed in, online and visible, the app checks catalogue revision roughly every 60 seconds and on foreground/search. A changed revision refreshes saved card IDs in batches of 500 through `catalog_cards_by_external_ids` and invalidates Hunt metadata. Image requests/remembered URLs include source, language, URL and revision, so corrected scans supersede older cached assets. URL memories expire after 30 days and are capped at 5,000; Profile can clear downloaded images without clearing wants or metadata.
 
 Unconfigured local-only installations retain their existing direct-download path. Collection export/import formats and quantity semantics are unchanged.
 

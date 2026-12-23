@@ -66,7 +66,7 @@ test('Hunt shows the cards the wishlists look for, with Got it for owners and I 
  assert.match(grid,/<select data-finish/);
  assert.equal((grid.match(/<select data-finish/g)||[]).length,1);
  assert.match(h.node('lorcanaHuntResults').textContent,/2 cards to look for/);
- assert.match(h.node('lorcanaHuntLists').innerHTML,/data-list="1111[^"]*" checked/);
+ assert.match(h.node('lorcanaHuntLists').innerHTML,/All 2 wishlists/);
  assert.match(h.node('lorcanaHuntSet').innerHTML,/Set 1/);
  h.node('lorcanaHuntMode').value='collect';h.node('lorcanaHuntMode').change();
  assert.match(h.node('lorcanaHuntResults').textContent,/1 cards to look for/);
@@ -99,7 +99,9 @@ test('owners accept or decline found cards and senders acknowledge feedback; unc
  h.node('lorcanaHuntInbox').click(inboxClick('decline'));await flush();assert.equal(h.names('wishlist_review_find')[1][1].p_decision,'declined');
  h.node('lorcanaHuntInbox').click(inboxClick('seen','f2'));await flush();assert.deepEqual(h.names('wishlist_read_find_feedback')[0][1],{p_id:'f2'});
  const before=h.names('wishlist_hunt').length;
- h.node('lorcanaHuntLists').change({target:{closest:()=>({checked:false,dataset:{list:L2}})}});await flush();
+ h.node('lorcanaHuntLists').click({target:{closest:s=>s==='[data-ms-toggle]'?{}:null}});
+ assert.match(h.node('lorcanaHuntLists').innerHTML,/data-ms-id="1111[^"]*" checked/);
+ h.node('lorcanaHuntLists').change({target:{closest:s=>s==='[data-ms-id]'?{checked:false,dataset:{msId:L2}}:null}});await flush();
  assert.equal(h.names('wishlist_hunt').length,before+1);assert.deepEqual(h.names('wishlist_hunt').at(-1)[1].p_list_ids,[L1]);
  assert.deepEqual(JSON.parse(h.values.get('dex-hunt-lorcana-hunt-lists-v1:a')),[L1]);
 });

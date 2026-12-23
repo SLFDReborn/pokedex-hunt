@@ -1,8 +1,10 @@
-# Hunt finds and feedback (0.10.0)
+# Hunt finds and feedback
+
+> Written for 0.8–0.10. Since migration 024 the reports live in `wishlist.find` (the old `hunt_finds` table is gone) behind the same function names, finds also work for Need, Upgrade and Collect wants, and Lorcana has its own inbox (`wishlist_find_inbox(game)`); accepting a find adds the card to the linked collection when the owner can edit it (see [LORCANA.md](LORCANA.md)). Behaviour and rules below still apply.
 
 ## Enable
 
-Run `supabase/migrations/202612150007_social_finds.sql` once in the Supabase SQL Editor, after migrations 001–006. Reload the updated app. No new keys, notification service, or catalogue re-import are needed. For the current client, continue the migration chain through 009, which serializes owner review with other want writes. Codex has not applied migrations to your live project.
+Part of the normal migration chain ([SUPABASE_SETUP.md](SUPABASE_SETUP.md)): migration 007 introduced finds, 009 serializes owner review with other want writes, 020/024 moved them to the new schema. No new keys, notification service, or catalogue re-import are needed.
 
 ## Flow
 

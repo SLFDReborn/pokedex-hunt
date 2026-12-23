@@ -1,8 +1,8 @@
 # Data contracts and next-feature boundaries
 
-These decisions guide roadmap steps 2–4. Release 0.10.0 established reusable modules and metadata fields. Release 0.11.0 implements the restricted test identity. Release 0.12.0 adds separate English Lorcana inventory; additional Pokémon providers and multilingual catalogue support remain planned.
+These decisions guided the roadmap steps for the test identity, an additional provider and languages (all delivered in 0.11–0.13). Release 0.10.0 established reusable modules and metadata fields; 0.11.0 added the restricted test identity; 0.12.0 added Lorcana; 0.13.x delivered the additional provider and multilingual catalogue ([CHANGELOG.md](CHANGELOG.md)).
 
-> The database layout proposed in [DATA_MODEL.md](DATA_MODEL.md) (shared multi-game catalogue, collection, wishlist and accounts schemas) supersedes the Pokémon/Lorcana table separation described below once implemented.
+> The database layout of [DATA_MODEL.md](DATA_MODEL.md) (shared multi-game catalogue, collection, wishlist and accounts schemas) is implemented and has **replaced** the Pokémon/Lorcana table separation described below: Lorcana inventory is now `collection.item`, migration 011's private snapshot tables are gone (migration 025), and Pokémon and Lorcana IDs live in one catalogue. The client-side contracts (operation UUIDs, expected versions, tombstones, scoped snapshots) remain valid for Pokémon wishlists. Treat this page as design history for those contracts; for the current structure read [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Lorcana inventory
 

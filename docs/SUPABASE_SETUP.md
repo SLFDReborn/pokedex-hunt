@@ -1,10 +1,10 @@
-# Supabase setup for private family lists
+# Supabase setup
 
-The current 0.12.0 app uses Google through Supabase Auth, optional restricted test-account password sign-in, and migrations 001–011. Database shopping lists are private: only members can read their wants and Lorcana inventory. Owners can create multiple lists, manage equal co-owners or viewers, rename lists, change markers, remove access, and cancel pending invitations. Viewers can report Pokémon finds for owner review and read Lorcana inventory. Dedicated test identities are restricted to their registered sample lists.
+The app uses Google through Supabase Auth, an optional restricted test-account password sign-in, and migrations 001–033 (apply them in order, by hand, in the SQL editor; never edit an applied migration). Lists and collections are private: only members can read them. Owners create multiple lists and collections, manage equal co-owners or viewers, rename them, change markers, remove access and cancel pending invitations. Viewers can read and report finds for owner review. Dedicated test identities are restricted to their registered sample lists. Catalogue data (cards, sets) is shared and readable by every signed-in account; only catalogue administrators publish it.
 
-For Lorcana, apply [migration 011](../supabase/migrations/202612210011_lorcana_inventory.sql) after 010, then publish the 0.12.0 static app including `data/lorcana-en.json`. No catalogue seeding or additional credentials are needed. Inventory remains empty until an owner explicitly imports or records copies. The migration has only been tested in an isolated local database, not applied to your hosted project. See the [Lorcana guide](LORCANA.md).
+**Where a fresh project starts.** Apply the whole chain below in order (it takes a few minutes), assign the first list owner and the first catalogue administrator (section 4 and the [shared catalogue guide](SHARED_CATALOGUE.md)), publish the Lorcana sets (Profile → Card database administration) and import the Pokémon sets (Profile → Shared catalogue administration). **Where the live project is:** migrations through 031 have been applied by David; check `select * from catalog.provider;` (should list `tcgdex`, `lorcanajson`, `ptcgdb`, `dextcg`) when in doubt. Lorcana needs no extra credentials; see the [Lorcana guide](LORCANA.md).
 
-This guide describes repository setup, not an inventory of your deployed migrations. The shared catalogue was previously reported working by the user; later migration installation must be checked in your project. See the [architecture](ARCHITECTURE.md) and [audit](ARCHITECTURE_AUDIT.md) for implementation details and historical findings; the [remediation record](AUDIT_REMEDIATION.md) describes the fixes.
+This guide describes repository setup, not an inventory of your deployed migrations: check what is installed before applying missing files. See the [architecture](ARCHITECTURE.md), the [data model](DATA_MODEL.md) and, for history, the [audit](ARCHITECTURE_AUDIT.md) and [remediation record](AUDIT_REMEDIATION.md).
 
 The browser receives only the public Supabase URL and publishable key. Keep the Google client secret, Supabase secret/service-role keys, database password, and all other provisioning credentials out of this repository.
 
@@ -74,6 +74,12 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 30. `supabase/migrations/202612210030_catalog_pack_provider.sql`
 
 31. `supabase/migrations/202612210031_dextcg_provider.sql`
+32. `supabase/migrations/202612210032_browse_all_languages.sql`
+33. `supabase/migrations/202612210033_catalog_set_images.sql`
+
+Migration 033 adds `catalog_set_images`, which lets a catalogue administrator fill in missing card images of an existing set from a second source (never overwriting an existing image; only https links on `tcgplayer-cdn.tcgplayer.com` or `images.pokemontcg.io`). It adds one function and changes no table, so it is additive and safe to apply before or after the client deploy: apply it after 032.
+
+Migration 032 lets `collection_search` browse all languages at once (null language), lists sets oldest first in card-number order, makes the text search find Lorcana franchises and subject names in any language, and adds `releaseDate`, `franchise`, `kind` and `subtypes` to each card of `catalog_snapshot`. It replaces both functions in place (same signatures and grants), is additive and safe to apply before or after the client deploy, but the new client expects it: apply it after 031 (before or together with the matching release).
 
 Migration 031 adds the `dextcg` provider for sets built from a DexTCG export (see [the shared catalogue guide](SHARED_CATALOGUE.md)). It is a single insert; apply it after 030 and before uploading those packs.
 

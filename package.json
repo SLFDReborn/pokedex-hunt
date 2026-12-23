@@ -1,6 +1,6 @@
 {
   "name": "pokedex-hunt",
-  "version": "0.13.19",
+  "version": "0.14.4",
   "private": true,
   "type": "module",
   "scripts": {

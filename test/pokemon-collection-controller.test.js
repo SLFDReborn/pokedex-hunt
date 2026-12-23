@@ -7,7 +7,7 @@ const U1='11111111-1111-4111-8111-111111111111',U2='22222222-2222-4222-8222-2222
 const COL_A='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',COL_V='cccccccc-cccc-4ccc-8ccc-cccccccccccc',SET_UUID='99999999-9999-4999-8999-999999999999';
 const payload=(id,external,name,finishes,owned)=>({id,externalId:external,name,collectorNumber:'7',setId:SET_UUID,setExternalId:'sv1',setCode:'SVI',setName:'Scarlet & Violet',rarity:{label:'Rare',tier:'rare'},imageUrl:null,finishes,owned});
 const search={revision:3,permission:'owner',total:2,summary:{copies:6,cards:2},cards:[payload(U1,'sv1-7','Pikachu',['normal','reverse'],{normal:2,reverse:1}),payload(U2,'sv1-8','Raichu',['holo'],{holo:3})]};
-const index={sets:[{id:'sv1',uuid:SET_UUID,name:'Scarlet & Violet',code:'SVI',date:'2023-03-31'}],rarityTiers:[{code:'rare',label:'Rare'}],cardKinds:[{id:5,code:'energy',label:'Energy'}]};
+const index={sets:[{id:'sv1',uuid:SET_UUID,name:'Scarlet & Violet',code:'SVI',date:'2023-03-31'}],rarityTiers:[{code:'rare',label:'Rare'}],cardKinds:[{id:5,code:'energy',label:'Energy'}],cardTypes:[{id:7,code:'fire',label:'Fire'}]};
 const collections=[{id:COL_A,name:'Family',permission:'owner',revision:1},{id:COL_V,name:'Shared',permission:'viewer',revision:1}];
 
 function harness(t,{account={userId:'a'},handlers={},catalogue={}}={}){
@@ -34,50 +34,58 @@ function harness(t,{account={userId:'a'},handlers={},catalogue={}}={}){
  const rpc=(name,args)=>{calls.push([name,args]);const handler=handlers[name]||defaults[name];if(!handler)return Promise.reject(Error('unexpected '+name));try{return Promise.resolve(handler(args));}catch(error){return Promise.reject(error);}};
  const pika={uuid:U1,id:'sv1-7',name:'Pikachu',localId:'7',setId:'sv1',variants:{normal:true,reverse:true}};
  const cat={index:async()=>index,searchCards:async()=>({total:1,cards:[pika]}),cardsByExternalIds:async ids=>ids.includes('sv1-7')?[pika]:[],...catalogue};
- const controller=setupPokemonCollection({getAccount:()=>state.account,notify:()=>{},rpc,catalogue:cat});
+ const detail={view:null,open(view){this.view=view;},update(view){this.view=view;}};
+ const controller=setupPokemonCollection({getAccount:()=>state.account,notify:()=>{},rpc,catalogue:cat,cardDetail:detail});
  const names=n=>calls.filter(c=>c[0]===n);
- return {node,calls,names,state,controller,values,downloads};
+ return {node,calls,names,state,controller,values,downloads,detail};
 }
-const delta=(amount,{card=U1,finish='normal'}={})=>({target:{closest:s=>s==='[data-delta]'?{dataset:{delta:String(amount)},closest:inner=>inner==='[data-finish]'?{dataset:{finish}}:inner==='[data-card]'?{dataset:{card}}:null}:null}});
-const typed=(value,{card=U1,finish='normal'}={})=>({target:{closest:s=>s==='input'?{value,closest:inner=>inner==='[data-finish]'?{dataset:{finish}}:inner==='[data-card]'?{dataset:{card}}:null}:null}});
+const tile=(card=U1)=>({target:{closest:s=>s==='[data-card]'?{dataset:{card}}:null}});
 const csvFile=text=>({name:'owned.csv',size:text.length,arrayBuffer:async()=>new TextEncoder().encode(text).buffer});
 const CSV='Locale;Set;Id;Number;Name;Quantity;Folder Quantity;Variant\r\nInternational;Scarlet & Violet;sv1-7;7;Pikachu;3;4;Standard\r\nInternational;Scarlet & Violet;sv1-7;7;Pikachu;1;4;Reverse Holo\r\n';
 
-test('the collection loads page by page from the database with its filters, summary and per-finish copies',async t=>{
+test('the Database tab lists every card page by page, in every language, with filters; the Collection tab lists only owned cards',async t=>{
  const h=harness(t);h.controller.setActive(true);await flush();
  assert.equal(h.node('pcolPicker').hidden,false);assert.match(h.node('pcolCollection').innerHTML,/value="aaaa[^"]*" selected/);assert.match(h.node('pcolCollection').innerHTML,/Shared \(view only\)/);
  const first=h.names('collection_search')[0][1];
- assert.deepEqual([first.p_collection_id,first.p_game,first.p_ownership,first.p_set_ids,first.p_limit,first.p_offset],[COL_A,'pokemon','owned',null,24,0]);
- assert.equal(h.node('pcolSummary').textContent,'6 owned copies · 2 cards');assert.match(h.node('pcolResults').textContent,/2 cards owned/);
+ assert.deepEqual([first.p_collection_id,first.p_game,first.p_language,first.p_ownership,first.p_set_ids,first.p_limit,first.p_offset],[COL_A,'pokemon',null,'all',null,48,0]);
+ assert.equal(h.node('pcolName').textContent,'Family');assert.equal(h.node('pcolSummary').textContent,'6 copies · 2 cards');assert.match(h.node('pcolResults').textContent,/2 cards in the catalogue/);
  const grid=h.node('pcolGrid').innerHTML;
- assert.match(grid,/Pikachu/);assert.match(grid,/Reverse holo/);assert.match(grid,/value="2"/);assert.equal((grid.match(/data-finish="/g)||[]).length,3);
- assert.match(h.node('pcolSet').innerHTML,/Scarlet &amp; Violet · SVI/);assert.match(h.node('pcolKind').innerHTML,/Energy/);
- h.node('pcolSet').value='sv1';h.node('pcolKind').value='energy';h.node('pcolRarity').value='rare';h.node('pcolFilter').value='all';h.node('pcolSet').change();await flush();
+ assert.match(grid,/Pikachu/);assert.match(grid,/3 copies owned/);assert.match(grid,/browse-card owned/);assert.doesNotMatch(grid,/data-finish|type="number"/);
+ assert.match(h.node('pcolSet').innerHTML,/value="99999999[^"]*">Scarlet &amp; Violet · SVI/);assert.match(h.node('pcolKind').innerHTML,/Energy/);assert.match(h.node('pcolType').innerHTML,/Fire/);
+ h.node('pcolSet').value=SET_UUID;h.node('pcolKind').value='energy';h.node('pcolType').value='fire';h.node('pcolRarity').value='rare';h.node('pcolFilter').value='missing';h.node('pcolSet').change();await flush();
  const filtered=h.names('collection_search').at(-1)[1];
- assert.deepEqual([filtered.p_set_ids,filtered.p_trait_ids,filtered.p_rarity_tiers,filtered.p_ownership],[[SET_UUID],[5],['rare'],'all']);
- assert.match(h.node('pcolResults').textContent,/in the catalogue/);
+ assert.deepEqual([filtered.p_set_ids,filtered.p_trait_ids,filtered.p_rarity_tiers,filtered.p_ownership],[[SET_UUID],[5,7],['rare'],'missing']);
  h.node('pcolMore').onclick();await flush();assert.equal(h.names('collection_search').at(-1)[1].p_offset,2);
+ // The Collection tab only asks for owned cards, whatever the ownership filter says.
+ h.controller.setMode('collection');await flush();
+ assert.equal(h.names('collection_search').at(-1)[1].p_ownership,'owned');assert.match(h.node('pcolResults').textContent,/cards owned/);
 });
 
-test('plus, minus and typed counts are additive adjustments that update the tile and the summary; viewers cannot edit',async t=>{
+test('copies are changed in the card popup as additive adjustments; viewers cannot edit; the card leaves the Collection tab once its last copy is removed',async t=>{
  const h=harness(t,{handlers:{collection_adjust_item:args=>({cardId:args.p_card_id,finish:args.p_finish,quantity:args.p_finish==='normal'?3:4,version:1})}});
  h.controller.setActive(true);await flush();
- h.node('pcolGrid').click(delta(1));await flush();
+ h.node('pcolGrid').click(tile());
+ assert.equal(h.detail.view.title,'Pikachu');assert.equal(h.detail.view.editable,true);assert.deepEqual(h.detail.view.finishes.map(f=>[f.code,f.quantity]),[['normal',2],['reverse',1]]);
+ await h.detail.view.adjust('normal',1);await flush();
  const [,args]=h.names('collection_adjust_item')[0];
  assert.deepEqual([args.p_collection_id,args.p_card_id,args.p_finish,args.p_quantity_delta],[COL_A,U1,'normal',1]);assert.match(args.p_operation_id,/^[0-9a-f-]{36}$/);
- assert.equal(h.node('pcolSummary').textContent,'7 owned copies · 2 cards');assert.equal(h.node('pcolStatus').textContent,'Saved.');
- h.node('pcolGrid').change(typed('4',{finish:'reverse'}));await flush();
- assert.equal(h.names('collection_adjust_item')[1][1].p_quantity_delta,3);
- h.node('pcolGrid').change(typed('-2'));await flush();assert.equal(h.names('collection_adjust_item').length,2);assert.match(h.node('pcolStatus').textContent,/whole number/);
- // A viewer's tiles are disabled and nothing is sent.
+ assert.equal(h.node('pcolSummary').textContent,'7 copies · 2 cards');assert.equal(h.detail.view.finishes[0].quantity,3);assert.match(h.node('pcolGrid').innerHTML,/4 copies owned/);
+ // A viewer's popup is read only and nothing is sent.
  const viewer=harness(t,{handlers:{collection_list_mine:()=>[collections[1]],collection_search:()=>({...search,permission:'viewer'})}});
- viewer.controller.setActive(true);await flush();
- assert.match(viewer.node('pcolGrid').innerHTML,/disabled/);assert.equal(viewer.node('pcolImport').disabled,true);assert.match(viewer.node('pcolStatus').textContent,/View only/);
- viewer.node('pcolGrid').click(delta(1));await flush();assert.equal(viewer.names('collection_adjust_item').length,0);
- // A failed save keeps the old count and says so.
+ viewer.controller.setActive(true);await flush();viewer.node('pcolGrid').click(tile());
+ assert.equal(viewer.detail.view.editable,false);assert.match(viewer.detail.view.note,/View only/);assert.equal(viewer.node('pcolImport').disabled,true);
+ await viewer.detail.view.adjust('normal',1);assert.equal(viewer.names('collection_adjust_item').length,0);
+ // A failed save keeps the old count and says so in the popup.
  const failing=harness(t,{handlers:{collection_adjust_item:()=>{throw Error('Boom');}}});
- failing.controller.setActive(true);await flush();failing.node('pcolGrid').click(delta(1));await flush();
- assert.match(failing.node('pcolStatus').textContent,/Could not save. Boom/);assert.equal(failing.node('pcolSummary').textContent,'6 owned copies · 2 cards');
+ failing.controller.setActive(true);await flush();failing.node('pcolGrid').click(tile());await failing.detail.view.adjust('normal',1);await flush();
+ assert.match(failing.detail.view.note,/Could not save. Boom/);assert.equal(failing.node('pcolSummary').textContent,'6 copies · 2 cards');
+ // Removing every copy: both finishes drop to zero and the card disappears from the Collection tab when the popup closes.
+ const removing=harness(t,{handlers:{collection_adjust_item:args=>({cardId:args.p_card_id,finish:args.p_finish,quantity:0,version:2})}});
+ removing.controller.setMode('collection');removing.controller.setActive(true);await flush();removing.node('pcolGrid').click(tile());
+ await removing.detail.view.remove();await flush();
+ assert.deepEqual(removing.names('collection_adjust_item').map(c=>[c[1].p_finish,c[1].p_quantity_delta]),[['normal',-2],['reverse',-1]]);
+ assert.match(removing.node('pcolGrid').innerHTML,/Pikachu/);removing.detail.view.onClose();
+ assert.doesNotMatch(removing.node('pcolGrid').innerHTML,/Pikachu/);assert.match(removing.node('pcolGrid').innerHTML,/Raichu/);assert.match(removing.node('pcolResults').textContent,/1 cards owned/);
 });
 
 test('a DexTCG export is previewed with before and after counts and imported against the loaded revision',async t=>{
@@ -139,21 +147,23 @@ test('a big import is saved in blocks of 5,000, shows a capped table, and report
  assert.match(failed.node('pcolImportStatus').textContent,/Timeout.*5,000 of 12,000 card finishes were already saved/);
 });
 
-test('a second language shows a language picker, reloads the filters for it and searches that language',async t=>{
+test('with several languages every language is shown by default, one can be chosen, and the filters follow',async t=>{
  const jaIndex={...index,sets:[{id:'SV2a',uuid:'88888888-8888-4888-8888-888888888888',name:'ポケモンカード151',code:'SV2a',date:'2023'}]};
  const h=harness(t,{catalogue:{languages:async()=>['en','ja'],languageName:code=>({en:'English',ja:'Japanese'}[code]||code),index:async lang=>lang==='ja'?jaIndex:index}});
  h.controller.setActive(true);await flush();
- assert.equal(h.node('pcolLanguageRow').hidden,false);assert.match(h.node('pcolLanguage').innerHTML,/value="ja"/);
- assert.equal(h.names('collection_search')[0][1].p_language,'en');
- h.node('pcolSet').value='sv1';
+ assert.equal(h.node('pcolLanguage').hidden,false);assert.match(h.node('pcolLanguage').innerHTML,/All languages/);assert.match(h.node('pcolLanguage').innerHTML,/value="ja"/);
+ assert.equal(h.names('collection_search')[0][1].p_language,null);
+ assert.match(h.node('pcolSet').innerHTML,/Scarlet &amp; Violet · SVI \[English\]/);assert.match(h.node('pcolSet').innerHTML,/ポケモンカード151 · SV2a \[Japanese\]/);
+ assert.match(h.node('pcolGrid').innerHTML,/lang-badge">EN</);
+ h.node('pcolSet').value=SET_UUID;
  h.node('pcolLanguage').value='ja';await h.node('pcolLanguage').change();await flush();
  const last=h.names('collection_search').at(-1)[1];
  assert.deepEqual([last.p_language,last.p_set_ids],['ja',null]);
- assert.match(h.node('pcolSet').innerHTML,/ポケモンカード151/);assert.doesNotMatch(h.node('pcolSet').innerHTML,/Scarlet/);assert.match(h.node('pcolResults').textContent,/Japanese/);
- assert.equal(h.values.get('dex-hunt-pokemon-collection-language-v1'),'ja');
- // Export covers every language.
+ assert.match(h.node('pcolSet').innerHTML,/ポケモンカード151/);assert.doesNotMatch(h.node('pcolSet').innerHTML,/Scarlet/);
+ assert.equal(h.values.get('dex-hunt-pokemon-collection-language-v2'),'ja');
+ // Export covers every language in one pass.
  h.node('pcolBackup').onclick();await flush();
- assert.deepEqual([...new Set(h.names('collection_search').slice(-2).map(c=>c[1].p_language))].sort(),['en','ja']);
+ assert.equal(h.names('collection_search').at(-1)[1].p_language,null);
 });
 
 test('exports read every owned card from the database, and signed-out or local visitors are pointed to sign in',async t=>{
@@ -164,7 +174,7 @@ test('exports read every owned card from the database, and signed-out or local v
  assert.equal(h.names('collection_search').at(-1)[1].p_limit,500);
  h.node('pcolExport').onclick();await flush();assert.match(await h.downloads.at(-1).text(),/Set code,Set,Number/);
  const out=harness(t,{account:null});out.controller.setActive(true);await flush();
- assert.equal(out.calls.length,0);assert.match(out.node('pcolStatus').textContent,/Sign in/);assert.match(out.node('pcolGrid').innerHTML,/Sign in to open/);
+ assert.equal(out.calls.length,0);assert.match(out.node('pcolStatus').textContent,/Sign in/);assert.match(out.node('pcolGrid').innerHTML,/Sign in under Profile/);
  const local=harness(t,{account:{local:true}});local.controller.setActive(true);await flush();
  assert.equal(local.calls.length,0);assert.match(local.node('pcolStatus').textContent,/need an account/);
  // Coming back to the tab keeps what was loaded; Refresh reloads.

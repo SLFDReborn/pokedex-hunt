@@ -1,6 +1,6 @@
 // Adapts the multi-game catalogue read RPCs to the card, set and index shapes the Pokémon screens already use.
 // Cards keep their TCGdex ID as `id` because wants, offline queues and backups still refer to that ID; the catalogue ID is kept as `uuid`.
-import {MAX_DEX, normalizeImage} from './model.js?v=0.13.19';
+import {MAX_DEX, normalizeImage} from './model.js?v=0.14.4';
 
 export const CATALOG_LANGUAGE = 'en';
 const CATEGORY = {pokemon: 'Pokemon', trainer: 'Trainer', energy: 'Energy'};
@@ -36,9 +36,11 @@ export function pokemonIndexFromCatalog(raw) {
   const rarities = raw.rarities || [];
   const tiers = [...new Set([...rarities].sort((a, b) => a.rank - b.rank).map(rarity => rarity.tier))].map(code => ({code, label: TIER_LABEL[code] || code}));
   const kinds = (raw.traits || []).find(type => type.type === 'card_kind')?.traits || [];
+  const types = (raw.traits || []).find(type => type.type === 'pokemon_type')?.traits || [];
   return {admin: Boolean(raw.admin), language, revision: raw.revision, cardCount: Number(raw.cardCount) || 0,
     sets: (raw.sets || []).map(set => pokemonSetFromCatalog(set, language)), species: raw.subjects?.species || {},
-    rarityTiers: tiers, cardKinds: kinds.map(kind => ({id: kind.id, code: kind.code, label: kind.label}))};
+    rarityTiers: tiers, cardKinds: kinds.map(kind => ({id: kind.id, code: kind.code, label: kind.label})),
+    cardTypes: types.map(type => ({id: type.id, code: type.code, label: type.label}))};
 }
 
 // query uses the keys the Pokémon screens already send: p_pokemon, p_set_ids (TCGdex set IDs) and p_number, plus the new

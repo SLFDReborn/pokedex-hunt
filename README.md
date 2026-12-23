@@ -1,47 +1,51 @@
-# Pokédex Hunt
+# TCG Hunt
 
-Pokédex Hunt is a mobile-first, installable companion for Pokémon wishlists and English Lorcana collections. Pokémon keeps red missing-species wants and orange upgrade wants, shared hunts and offline downloads. Lorcana tracks owned copies separately for regular and foil printings.
+A mobile-first, installable companion for **Pokémon** and **Disney Lorcana** collectors: shared wishlists, a shopping "Hunt" mode, owned collections per finish, several card languages, and imports from DexTCG and Dreamborn. Static web app (no build step) on GitHub Pages with a Supabase backend. Version **0.14.0**.
 
-Unreleased, version 0.13.8: migrations 012–029 and a **Card database administration** panel lay the foundation for one multi-game, multilingual data model ([data model](docs/DATA_MODEL.md)): catalogue, accounts/profiles, a catalogue read API, and `wishlist` and `collection` schemas with need / upgrade / collect modes. Administrators can publish new Lorcana sets from a LorcanaJSON file; the Pokémon importer fills the same catalogue. The Lorcana screens read that catalogue and use shareable collections, **and now shareable Lorcana wishlists** (cards, characters, sets and inks, as Need, Upgrade or Collect); Pokémon card search reads the catalogue too with rarity and card-type filters. Migration 024 is the **cut-over** (lists, sharing, wants, finds and Hunt run on the new tables behind unchanged function names) and migration 025 **deletes the legacy tables**; read [the setup guide](docs/SUPABASE_SETUP.md) before applying either. **Lorcana Hunt** (migration 028) lists the cards your wishlists still look for; owners tap Got it to add them to the collection and viewers report finds. The Pokémon **Collection** tab (migration 029) tracks owned copies per finish in the same shareable collections, imports DexTCG exports as copies owned (set or add) and exports a spreadsheet or backup.
+> **New here? Read the [project guide](docs/PROJECT_GUIDE.md).** It covers how the app is built, how to run and change it, the current state of the database, and the pitfalls already met.
 
-Version 0.12.1 fixes a misleading list-members error during cached/offline startup and resume. Sharing controls wait for verified online owner access and member loading retries after reconnection, including when the selected list stays the same. No new database migration is required. All 64 unit tests and static checks pass; phone/browser acceptance and deployment remain outstanding.
+## What it does
 
-Version 0.12.0 adds a **Card game** selector and Lorcana inventory under the selected list. Browse 3,556 English printings, edit owned counts, preview Dreamborn CSV imports, export mapped cards for Dreamborn and keep complete JSON backups. The supplied starter-deck CSV resolves all 55 rows and 120 copies in round-trip tests. Shared inventory uses existing owner/viewer memberships and migration 011. Promo/special-printing Dreamborn mappings remain unverified and are explicitly reported; see the [Lorcana guide](docs/LORCANA.md). Live deployment and Dreamborn's own import preview have not been performed.
+- **Pokémon** — Need / Upgrade wants for species and exact cards, Hunt across all your lists by set, finds reported by viewers, a Collection tab with copies per finish, DexTCG imports (wishlist and owned copies), Japanese, Chinese and other card languages.
+- **Disney Lorcana** — Collection (regular/foil), wishlists of cards, characters, sets and inks (Need / Upgrade / Collect), Hunt, Dreamborn import and export.
+- **Both** — Google sign-in, owner/viewer sharing, "I found one" notifications, offline use, backups, and an administrator-managed shared card catalogue (TCGdex, PTCG-database, packs, LorcanaJSON).
 
-Version 0.11.0 adds a restricted email/password test identity and two resettable sample wishlists with opposite owner/viewer roles. An administrator pairs the dedicated account with an authorized Google user; Profile then offers sample creation/reset and signed-out test login. Both accounts use the normal Hunt notifications, decisions and feedback. See [test account setup and acceptance](docs/TEST_ACCOUNT.md). No second Google account is required.
+The full tour, including how every screen looks, is in the [feature guide](docs/FEATURES.md).
 
-The audit fixes from 0.10.0 remain in place: scoped recovery, offline snapshots, concurrent-tab queues, quantity-preserving merges and catalogue/image refresh. CSV imports still default to **Ignore variants — accept any finish**. See the [remediation record](docs/AUDIT_REMEDIATION.md).
+## Documentation
 
-**Import DexTCG CSV** in Manage lists → Cards lets you preview one or several exports, import missing copies (Folder Quantity minus Quantity), choose how to handle finishes, and review/download skipped rows. Japanese, Chinese and other unsupported locales are skipped. Re-imports preserve existing status and the larger quantity. Existing finish-specific wants remain until cleared; a [manual list reset script](supabase/scripts/reset_list_card_wants.sql) is included for a fresh import. See [cleanup instructions](docs/DEXTCG_IMPORT.md#clear-old-card-wants-and-re-import).
-
-**Upgrade:** apply migration 011 after 001–010 if it is not installed yet, then deploy/reload the 0.12.1 app, including `data/lorcana-en.json`. Export important collections, finish pending sync and close older tabs before upgrading. Test Auth user creation and pairing are separate administrator steps. No migration, account provisioning or deployment has been performed on your live project. See [Supabase setup](docs/SUPABASE_SETUP.md) and [test account setup](docs/TEST_ACCOUNT.md).
-
-The shared English Pokémon catalogue remains in Supabase. Exact-card search is independent of your wants, and Hunt joins cards to selected accessible lists. Catalogue administrators can import and refresh English sets from Profile. Existing lists, permissions, card IDs, quantities, and v2 backups remain compatible.
-
-New Pokémon card searches require an internet connection. Matching metadata is saved on the device; Profile can download wanted cards across all accessible collections for offline use. Images remain separately cached. Normal configured Pokémon searches use Supabase, while TCGdex metadata downloads run only in the administrator importer. Unconfigured local-only installations retain direct downloads. Use Profile to export/import the selected Pokémon wishlist, including quantities and exact cards. Lorcana uses bundled metadata, separate inventory backups and online shared writes; recently downloaded inventory remains readable offline.
-
-**Offline use:** a restored sign-in session can reopen saved lists for seven days after membership verification. Open and link each selectable list online first; download matching metadata/scans for offline Hunt. Access is checked again before queued writes reach Supabase. Sign-out hides private views but does not erase browser data. New Pokémon searches, DexTCG matching/saving and social notifications require a connection. Shared Lorcana inventory edits and imports also require a connection; they are not queued offline.
-
-List creation, naming, abbreviations and invitations are managed in dialogs from Manage lists. Profile shows the Google account name, owned/viewed list overview, backups and database tools.
-
-Hunt includes all owned and view-only lists by default. Uncheck lists in step 1 to exclude their matches and markers, or choose Include all lists to restore them. Exclusions last for the current page session and are separate for each account. Found opens a chooser when several list/target combinations match. Owned targets update directly; viewed targets open a notification composer. The Hunt inbox covers every accessible list, independently of these filters. Notifications refresh while the app is open; this release does not send email or operating-system push alerts.
+| Read | For |
+| --- | --- |
+| [Project guide](docs/PROJECT_GUIDE.md) | Start here: stack, repository map, workflow, current state, gotchas, glossary |
+| [Features](docs/FEATURES.md) | Every feature and the visual language |
+| [Changelog](docs/CHANGELOG.md) | What changed in each version |
+| [Roadmap](docs/ROADMAP.md) | Open work, ideas, known limits |
+| [Architecture](docs/ARCHITECTURE.md) | Modules, sync, offline, security boundaries |
+| [Data model](docs/DATA_MODEL.md) | Database design and per-migration implementation status |
+| [Supabase setup](docs/SUPABASE_SETUP.md) | Project setup, migration order, cut-over |
+| [Shared catalogue](docs/SHARED_CATALOGUE.md) | Catalogue administration, languages, packs and data sources |
+| [DexTCG import](docs/DEXTCG_IMPORT.md) · [Lorcana](docs/LORCANA.md) · [Social finds](docs/SOCIAL_FINDS.md) · [Test account](docs/TEST_ACCOUNT.md) | Feature-specific guides |
+| [Data contracts](docs/DATA_CONTRACTS.md) · [Audit](docs/ARCHITECTURE_AUDIT.md) · [Remediation](docs/AUDIT_REMEDIATION.md) | Historical design and audit records |
+| [Third-party notices](THIRD_PARTY_NOTICES.md) | Data sources and licences |
 
 ## Local development
 
-Node 20 or newer runs the development server and unit tests. There are no bundled runtime npm dependencies; a configured browser loads the pinned Supabase client from jsDelivr. The optional SQL suite uses development-only PostgreSQL packages installed with `npm ci`.
+Node 20 or newer runs the development server and tests. There are no bundled runtime npm dependencies; a configured browser loads the pinned Supabase client from jsDelivr. The SQL suite uses development-only PostgreSQL packages installed with `npm ci`.
 
 ```sh
-npm test
-npm run check
-npm start
+npm start              # http://127.0.0.1:4173/
+npm run check          # static checks
+npm test               # unit tests
+npm run test:db        # isolated PostgreSQL integration tests (npm ci first)
+npm run version:set -- 0.14.1
 ```
 
-Open `http://127.0.0.1:4173/`. GitHub Pages still serves the static files from the repository root; no build step was added.
-
-`npm run test:audit` runs focused sync regressions. For actual SQL checks, run `npm ci` followed by `npm run test:db`: the harness creates a fresh loopback-only PostgreSQL database under `.tmp`, tests the full migration chain and concurrent writes, then stops the server. It never uses the app configuration or contacts Supabase. Browser/OAuth/deployed PostgREST acceptance remains with the user.
+GitHub Pages serves the repository root as is. `npm run test:db` creates a throw-away loopback-only PostgreSQL under `.tmp`, runs the whole migration chain and concurrency checks, and never contacts Supabase.
 
 ## Supabase
 
-Follow [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md). The schema migrations are in `supabase/migrations/`, and browser configuration contains only the public project URL and publishable key. Never put a secret/service-role key, database password, Google client secret, or provisioning credential in this repository.
+Follow [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md). Schema migrations are in `supabase/migrations/` (001–032) and are applied by hand in the SQL editor, in order, never edited once applied. The browser configuration (`config.js`) contains only the public project URL and publishable key. Never put a secret or service-role key, a database password, a Google client secret or any provisioning credential in this repository.
 
-The [architecture reference](docs/ARCHITECTURE.md) covers modules, schema, permissions, data flows and offline storage. The [audit report](docs/ARCHITECTURE_AUDIT.md) preserves the original findings; the [remediation record](docs/AUDIT_REMEDIATION.md) and [data contracts](docs/DATA_CONTRACTS.md) describe their resolution and future-feature boundaries. The next-feature plan is maintained in [docs/ROADMAP.md](docs/ROADMAP.md).
+## Status
+
+Unreleased personal project, deployed by the owner. Automated checks pass (144 unit tests, static checks, 93 PostgreSQL checks). Phone/browser acceptance of the newest screens remains with the owner. See the [roadmap](docs/ROADMAP.md) for what is open.

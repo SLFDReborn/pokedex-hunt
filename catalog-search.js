@@ -1,7 +1,7 @@
-import {get,pool,speciesNames} from './database.js?v=0.13.19';
-import {normalizeCard,setCode,isPocketSet,setSeriesCode} from './model.js?v=0.13.19';
-import {isSupabaseConfigured} from './supabase-sync.js?v=0.13.19';
-import {sharedCatalogueIndex,searchSharedCards} from './shared-catalogue.js?v=0.13.19';
+import {get,pool,speciesNames} from './database.js?v=0.14.4';
+import {normalizeCard,setCode,isPocketSet,setSeriesCode} from './model.js?v=0.14.4';
+import {isSupabaseConfigured} from './supabase-sync.js?v=0.14.4';
+import {sharedCatalogueIndex,searchSharedCards} from './shared-catalogue.js?v=0.14.4';
 
 export const fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 let indexPromise;

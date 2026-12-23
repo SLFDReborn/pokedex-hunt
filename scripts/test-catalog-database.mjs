@@ -232,7 +232,10 @@ export async function testCatalog({admin, actor, check, alice, bob}) {
   assert.deepEqual([snapshot.game, snapshot.language, snapshot.revision, snapshot.cards.length], ['lorcana', 'en', revision, 2]);
   const mickeyCard = snapshot.cards.find(card => card.externalId === '1');
   assert.deepEqual({...mickeyCard, id: typeof mickeyCard.id}, {id: 'string', externalId: '1', name: 'Mickey Mouse - True Friend', setCode: '1', setName: 'The First Chapter', setExternalId: '1',
-   number: '1', identifier: null, image: 'https://example.test/a.jpg', rarity: 'Common', rarityTier: 'common', ink: ['Amber', 'Steel'], finishes: ['normal', 'foil'], dreamborn: '1/1', sourceListed: true});
+   releaseDate: '2023-09-01', number: '1', identifier: null, image: 'https://example.test/a.jpg', rarity: 'Common', rarityTier: 'common', ink: ['Amber', 'Steel'],
+   franchise: ['Mickey & Friends'], kind: 'Character', subtypes: ['Hero', 'Storyborn'], finishes: ['normal', 'foil'], dreamborn: '1/1', sourceListed: true});
+  const songCard = snapshot.cards.find(card => card.externalId === '2');
+  assert.deepEqual([songCard.franchise, songCard.kind, songCard.subtypes, songCard.releaseDate], [[], 'Action', ['Song'], '2023-09-01']);
   const setId = (await one("select id from catalog.card_set where provider_id='lorcanajson' and external_id='1'")).id;
   assert.equal((await actor(bob, "select public.catalog_snapshot('lorcana','en',$1) data", [[setId]]))[0].data.cards.length, 2);
   assert.equal((await actor(bob, "select public.catalog_snapshot('lorcana','en',$1) data", [[randomUUID()]]))[0].data.cards.length, 0);

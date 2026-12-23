@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalogueFromSnapshot,loadLorcanaCatalogue} from '../lorcana-catalogue.js';
+import {catalogueFromSnapshot,loadLorcanaCatalogue,sortLorcanaCards,matchesLorcanaQuery,lorcanaFilterOptions,lorcanaFacts} from '../lorcana-catalogue.js';
 import {storeCollections,readCollections,chooseCollection,fetchCollectionSnapshot,saveCollectionSnapshot,validCollections} from '../lorcana-collections.js';
 import {validateEntries,previewDreamborn,exportDreamborn,mergeInventory} from '../lorcana-core.js';
 
@@ -11,12 +11,31 @@ const raw=[
 const snapshot=(revision=5)=>({game:'lorcana',language:'en',revision,generatedOn:'2026-12-21T10:00:00Z',cards:raw});
 const memoryStore=()=>{const map=new Map();return {map,read:async key=>map.has(key)?JSON.parse(JSON.stringify(map.get(key))):null,write:async(key,value)=>{map.set(key,JSON.parse(JSON.stringify(value)));}};};
 
+test('cards browse oldest set first then by card number, and the search also finds franchise, ink and character',()=>{
+ const card=(id,setCode,number,extra={})=>({id,name:'Card '+id,setCode,setName:'Set '+setCode,number,identifier:'',color:'',franchise:[],subtypes:[],kind:'',rarity:'Common',rarityTier:'common',...extra});
+ const sets=[{code:'2',releaseDate:'2023-11-17'},{code:'1',releaseDate:'2023-08-18'},{code:'D23',releaseDate:'2023-08-01'},{code:'3'}];
+ const sorted=sortLorcanaCards([card('a','2','1'),card('b','1','10'),card('c','1','2'),card('d','3','1'),card('e','D23','5')],sets);
+ assert.deepEqual(sorted.map(c=>c.id),['e','c','b','a','d']);
+ const elsa=card('x','1','3',{name:'Elsa - Snow Queen',color:'Sapphire',franchise:['Frozen'],kind:'Character',subtypes:['Floodborn']});
+ for(const query of ['elsa','frozen','sapphire','floodborn','CHARACTER','',' snow '])assert.equal(matchesLorcanaQuery(elsa,query),true,query);
+ assert.equal(matchesLorcanaQuery(elsa,'moana'),false);
+ const options=lorcanaFilterOptions({sets,cards:[elsa,card('y','2','1',{color:'Amber-Steel',rarity:'Rare',rarityTier:'rare'})]});
+ assert.deepEqual([options.sets.map(s=>s.code),options.inks,options.rarities],[['2','1'],['Amber','Sapphire','Steel'],['Common','Rare']]);
+});
+
+test('popup facts combine the snapshot with the full card when it is available',()=>{
+ const card={setName:'First',setCode:'1',identifier:'1/204',number:'1',rarity:'Rare',color:'Amber-Steel',franchise:['Frozen'],kind:'Character',subtypes:[]};
+ assert.deepEqual(lorcanaFacts(card).map(([label])=>label),['Set','Number','Rarity','Ink','Card type','Franchise']);
+ const facts=Object.fromEntries(lorcanaFacts(card,{illustrator:'A. Artist',attributes:{cost:4,inkwell:true,text:'Sing'},traits:[{type:'subtype',label:'Hero'}]}));
+ assert.deepEqual([facts.Ink,facts.Cost,facts.Inkable,facts.Subtype,facts.Illustrator,facts.Text],['Amber / Steel',4,'Yes','Hero','A. Artist','Sing']);
+});
+
 test('database snapshot becomes the shape the collection screen browses',()=>{
  const catalogue=catalogueFromSnapshot(snapshot());
  assert.deepEqual([catalogue.source,catalogue.language,catalogue.revision,catalogue.generatedOn,catalogue.cards.length],['database','en',5,'2026-12-21T10:00:00Z',2]);
  const [ariel,tendril]=catalogue.cards;
  assert.deepEqual(ariel,{id:ID1,externalId:'1',legacyId:'lorcana:lorcanajson:en:1',source:'lorcanajson',language:'en',name:'Ariel - On Human Legs',setCode:'1',setName:'The First Chapter',number:'1',
-  identifier:'1/204 • EN • 1',image:'https://example.test/a.jpg',rarity:'Uncommon',color:'Amber-Steel',variants:['normal','foil'],dreamborn:{setNumber:'1',cardNumber:'1'},sourceListed:true});
+  identifier:'1/204 • EN • 1',image:'https://example.test/a.jpg',rarity:'Uncommon',rarityTier:'',color:'Amber-Steel',franchise:[],kind:'',subtypes:[],variants:['normal','foil'],dreamborn:{setNumber:'1',cardNumber:'1'},sourceListed:true});
  assert.deepEqual([tendril.image,tendril.color,tendril.dreamborn,tendril.sourceListed,tendril.identifier,tendril.number],[null,'',null,false,'','Vh']);
  for(const bad of [{...snapshot(),game:'pokemon'},{...snapshot(),language:'fr'},{...snapshot(),cards:'x'},{...snapshot(),revision:'abc'},{...snapshot(),cards:[{...raw[0],id:'nope'}]},{...snapshot(),cards:[{...raw[0],name:''}]}])
   assert.throws(()=>catalogueFromSnapshot(bad),/Lorcana/);
@@ -27,9 +46,9 @@ test('the catalogue is downloaded once per dataset revision and survives a bad c
  const store=memoryStore(),calls=[];
  const rpc=revision=>async(name)=>{calls.push(name);if(name==='catalog_info')return {revisions:[{game:'lorcana',language:'en',revision}]};return snapshot(revision);};
  assert.equal((await loadLorcanaCatalogue({rpc:rpc(5),store})).revision,5);
- assert.deepEqual(calls,['catalog_info','catalog_snapshot']);assert.equal(store.map.get('lorcana:en').revision,5);
+ assert.deepEqual(calls,['catalog_info','catalog_snapshot']);assert.equal(store.map.get('lorcana:en:v2').revision,5);
  calls.length=0;await loadLorcanaCatalogue({rpc:rpc(5),store});assert.deepEqual(calls,['catalog_info']);
- calls.length=0;assert.equal((await loadLorcanaCatalogue({rpc:rpc(6),store})).revision,6);assert.deepEqual(calls,['catalog_info','catalog_snapshot']);assert.equal(store.map.get('lorcana:en').revision,6);
+ calls.length=0;assert.equal((await loadLorcanaCatalogue({rpc:rpc(6),store})).revision,6);assert.deepEqual(calls,['catalog_info','catalog_snapshot']);assert.equal(store.map.get('lorcana:en:v2').revision,6);
  calls.length=0;assert.equal((await loadLorcanaCatalogue({rpc:rpc(6),store,online:false})).revision,6);assert.deepEqual(calls,[]);
  assert.equal((await loadLorcanaCatalogue({rpc:async()=>{throw Error('network');},store})).revision,6);
  await assert.rejects(loadLorcanaCatalogue({rpc:rpc(1),store:memoryStore(),online:false}),/Connect once/);

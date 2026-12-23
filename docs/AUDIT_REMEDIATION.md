@@ -1,5 +1,7 @@
 # Audit remediation — 0.10.0
 
+> Historical record of the 0.10.0 audit fixes. The sync, offline and test-harness contracts it describes are still in force; table names and storage details have since moved (see [ARCHITECTURE.md](ARCHITECTURE.md) and [DATA_MODEL.md](DATA_MODEL.md)).
+
 Implemented locally on 2026-12-19. This closes the repository work for A01–A06 and R01–R04 from the [historical architecture audit](ARCHITECTURE_AUDIT.md). Migration 009 has been executed in an isolated PostgreSQL test database, **not in the live Supabase project**. Browser, OAuth and deployed PostgREST acceptance remain unverified.
 
 ## Findings and changes
