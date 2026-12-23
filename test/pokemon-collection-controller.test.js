@@ -107,9 +107,11 @@ test('import conflicts, unknown backups and finish handling are reported instead
  // Finish handling: a label the catalogue does not know is skipped, unless finishes are ignored.
  const odd=harness(t);odd.controller.setActive(true);await flush();odd.node('pcolImport').onclick();
  odd.node('pcolImportFiles').files=[csvFile(CSV.replace('Reverse Holo','Trick or Trade 2023'))];await odd.node('pcolImportPreview').onclick();await flush();
- assert.match(odd.node('pcolImportSummary').textContent,/1 skipped/);assert.match(odd.node('pcolImportRows').innerHTML,/not recognised/);
+ assert.match(odd.node('pcolImportSummary').textContent,/1 card finishes to update/);assert.match(odd.node('pcolImportSummary').textContent,/1 rows use an approximated finish/);assert.match(odd.node('pcolImportRows').innerHTML,/Approximated: Finish “trick or trade 2023” is not recognised; counted as regular/);
+ odd.node('pcolImportFinish').value='strict';odd.node('pcolImportFinish').onchange();
+ assert.match(odd.node('pcolImportSummary').textContent,/1 owned rows could not be imported/);assert.match(odd.node('pcolImportSummary').textContent,/Not imported because: Finish “trick or trade #” is not recognised/);assert.match(odd.node('pcolImportRows').innerHTML,/not recognised/);
  odd.node('pcolImportFinish').value='ignore';odd.node('pcolImportFinish').onchange();
- assert.match(odd.node('pcolImportSummary').textContent,/0 skipped/);
+ assert.match(odd.node('pcolImportSummary').textContent,/0 owned rows could not be imported/);
  const backup={name:'backup.json',size:100,text:async()=>JSON.stringify({format:'pokedex-hunt-pokemon-collection',version:1,language:'en',entries:[{cardId:'sv1-7',finish:'normal',quantity:2},{cardId:'zz9-1',finish:'normal',quantity:1}]})};
  odd.node('pcolImportFiles').files=[backup];await odd.node('pcolImportPreview').onclick();await flush();
  assert.match(odd.node('pcolImportRows').innerHTML,/Not in the catalogue yet/);

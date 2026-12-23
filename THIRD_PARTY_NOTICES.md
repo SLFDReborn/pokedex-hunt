@@ -20,6 +20,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 Older Japanese (and Traditional Chinese) Pokémon sets that TCGdex does not carry can be added from the open [PTCG-database](https://github.com/type-null/PTCG-database) project through a catalogue pack (see docs/SHARED_CATALOGUE.md). Its card data is derived from pokemon-card.com; the project's own work is under the MIT licence (Copyright (c) type-null). Card names, artwork and images remain the property of The Pokémon Company and their respective owners; images are linked, not copied. The pack and its data are for personal, non-commercial use.
 
+## TCGCSV
+
+The optional `--tcgcsv` mode of `scripts/build-dextcg-pack.mjs` reads product listings from [TCGCSV](https://tcgcsv.com), a public daily export of TCGplayer's catalogue, to complete catalogue packs (see docs/SHARED_CATALOGUE.md). Data and images belong to TCGplayer and The Pokémon Company; images are linked, not copied. The script identifies itself with a custom User-Agent and spaces its requests. Packs are for personal, non-commercial use.
+
 ## LorcanaJSON
 
 English Lorcana metadata in `data/lorcana-en.json` is normalized from [LorcanaJSON](https://lorcanajson.org/), using its [English catalogue](https://lorcanajson.org/files/current/en/allCards.json). Names and artwork remain the property of Disney and their respective owners; this is an unofficial collector tool. Images are linked using upstream URLs, not distributed in this repository. Dreamborn.ink is an independent service; CSV exchange does not imply affiliation.

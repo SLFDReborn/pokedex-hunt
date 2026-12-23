@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {collectionCard,ownedCopies,finishFromLabel,planOwned,dexCandidates,backupCandidates,backupKey,encodeBackup,decodeBackup,exportCollectionCsv,exportImportReport,cardFinishes,missingSets,missingLanguages} from '../pokemon-collection-core.js';
+import {collectionCard,ownedCopies,finishFromLabel,planOwned,dexCandidates,backupCandidates,backupKey,encodeBackup,decodeBackup,exportCollectionCsv,exportImportReport,cardFinishes,missingSets,missingLanguages,skipReasons} from '../pokemon-collection-core.js';
 import {resolveDexRows} from '../dextcg-core.js';
 
 const U1='11111111-1111-4111-8111-111111111111',U2='22222222-2222-4222-8222-222222222222',U3='33333333-3333-4333-8333-333333333333';
@@ -19,8 +19,11 @@ test('DexTCG finish labels map to catalogue finishes, with standard meaning the 
  assert.deepEqual(finishFromLabel('standard',both),{finish:'normal'});
  assert.deepEqual(finishFromLabel('standard',holoOnly),{finish:'holo'});
  assert.deepEqual(finishFromLabel('Reverse Holo',both),{finish:'reverse'});
- assert.match(finishFromLabel('holo',both).reason,/not listed in the holo finish/);
- assert.match(finishFromLabel('Trick or Trade 2023',both).reason,/not recognised/);
+ assert.match(finishFromLabel('holo',both,'strict').reason,/not listed in the holo finish/);
+ assert.match(finishFromLabel('Trick or Trade 2023',both,'strict').reason,/not recognised/);
+ // The default keeps the copy: a finish the catalogue does not list, or a special edition, counts as the regular finish and says so.
+ assert.deepEqual(finishFromLabel('holo',both),{finish:'normal',approx:'This card is not listed in the holo finish; counted as regular.'});
+ assert.deepEqual(finishFromLabel('Pokémon TCG Gym',both),{finish:'normal',approx:'Finish “Pokémon TCG Gym” is not recognised; counted as regular.'});
  assert.deepEqual(finishFromLabel('Trick or Trade 2023',both,'ignore'),{finish:'normal'});
  assert.deepEqual(finishFromLabel('1st edition',{finishes:['first_edition']}),{finish:'first_edition'});
 });
@@ -32,12 +35,17 @@ test('the import plan sets or adds counts, keeps the largest of repeated rows an
  const c1=card(U1,'sv1-1',['normal','reverse']),c2=card(U2,'sv1-2',['holo']);
  const rows=[row(1,'standard',2,c1),row(2,'reverse holo',1,c1),row(3,'standard',3,c1,{file:'folder.csv'}),row(4,'standard',1,c2),row(5,'trick or trade 2023',1,c1),row(6,'standard',1,null),row(7,'standard',1,c1,{reason:'Placeholder'})];
  const existing=new Map([[`${U1}|normal`,3],[`${U2}|holo`,1]]);
- const set=planOwned(rows,{existing,mode:'set'});
+ const set=planOwned(rows,{existing,mode:'set',finishMode:'strict'});
  assert.deepEqual(set.entries,[{cardId:U1,finish:'reverse',quantity:1}]);
  assert.deepEqual(set.rows.map(r=>r.status),['duplicate','ready','unchanged','unchanged','skipped','skipped','skipped']);
  assert.match(set.rows[0].reason,/larger count is kept/);assert.match(set.rows[4].reason,/not recognised/);assert.match(set.rows[5].reason,/not found in the catalogue/);
- assert.deepEqual(set.counts,{ready:1,unchanged:2,duplicate:1,skipped:3});
- const add=planOwned(rows,{existing,mode:'add'});
+ assert.deepEqual(set.counts,{ready:1,unchanged:2,duplicate:1,skipped:3,idle:0,problems:3,approximated:0});
+ assert.deepEqual(skipReasons(set.rows).map(r=>r.count),[1,1,1]);
+ // By default the special-edition copy is kept as a regular copy (3 owned + 1 more) and flagged.
+ const kept=planOwned(rows,{existing,mode:'set'});
+ assert.deepEqual([kept.entries,kept.rows[4].status,kept.rows[4].approx],[[{cardId:U1,finish:'normal',quantity:4},{cardId:U1,finish:'reverse',quantity:1}],'ready','Finish “trick or trade 2023” is not recognised; counted as regular.']);
+ assert.equal(kept.counts.approximated,1);
+ const add=planOwned(rows,{existing,mode:'add',finishMode:'strict'});
  assert.deepEqual(add.entries.map(e=>[e.finish,e.quantity]),[['normal',6],['reverse',1],['holo',2]]);
  assert.deepEqual(add.rows[3],{...add.rows[3],before:1,after:2,status:'ready'});
 });
@@ -130,6 +138,17 @@ test('sets missing from the catalogue are named with their row counts, and place
  const rows=await resolveDexRows([file('o.csv',csv)],{owned:true,catalogue:{sets:[{id:'sv1',name:'Scarlet & Violet'}]},loadSet:async()=>[pika]});
  assert.match(rows[0].reason,/Placeholder row: a card in the folder that you do not own/);
  assert.deepEqual(missingSets(planOwned(dexCandidates(rows)).rows),[{name:'Crystal Guardians',rows:1},{name:'Delta Reign',rows:1}]);
+});
+
+test('an English card whose name differs between DexTCG and the catalogue still matches when its number is unique in the set, and says so',async()=>{
+ const HEAD='Type;Locale;Set;Id;Number;Name;Variant;Quantity;Folder Quantity\r\n';
+ const csv=HEAD+['collection;International;Rising Rivals;pl2-16;16/111;Bronzong 四;Normal;1','collection;International;Rising Rivals;pl2-17;17/111;Golem;Normal;1','collection;International;Rising Rivals;pl2-18;18/111;Unknown;Normal;1'].map(row=>row+';').join('\r\n');
+ const c=(uuid,number,name)=>({uuid,id:uuid,localId:number,name,setId:'pl2',variants:{normal:true}});
+ const rows=await resolveDexRows([file('o.csv',csv)],{owned:true,catalogue:{sets:[{id:'pl2',name:'Rising Rivals'}]},loadSet:async()=>[c('u1','16','Bronzong 4'),c('u2','17','Golem'),c('u3','18','Other'),c('u4','18','Other twin')]});
+ assert.deepEqual(rows.map(r=>[r.status,r.catalogueCard?.uuid||'']),[['matched','u1'],['matched','u2'],['matched','u3']].map((x,i)=>i===2?['skipped','']:x));
+ assert.match(rows[0].approx,/Matched by number: the catalogue calls this card “Bronzong 4”/);assert.equal(rows[1].approx,undefined);
+ const plan=planOwned(dexCandidates(rows));
+ assert.match(plan.rows[0].approx,/Matched by number/);assert.equal(plan.counts.approximated,1);
 });
 
 test('the spreadsheet export neutralises formulas and keeps one row per finish',()=>{

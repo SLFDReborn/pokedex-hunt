@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {PACK_PROVIDER, packCardRecord, packSetRecord, buildPack} from '../catalog-pack.js';
+import {PACK_PROVIDER, packCardRecord, packSetRecord, buildPack, buildDexPack} from '../catalog-pack.js';
 import {pokemonIndexFromCatalog, pokemonCardFromCatalog} from '../catalog-pokemon-read.js';
 
 // Exercises migration 030: a pack set is imported under its own provider in a language TCGdex also has, with Japanese rarities and set aliases.
@@ -47,5 +47,19 @@ export async function testCatalogPack({admin, actor, check, alice, bob}) {
   const mine = (await actor(bob, "select public.collection_search($1,'pokemon','ja','owned') d", [col.id]))[0].d;
   assert.deepEqual([mine.cards.length, mine.cards[0].owned, mine.summary], [1, {holo: 2}, {copies: 2, cards: 1}]);
   assert.equal((await actor(bob, "select public.collection_search($1,'pokemon','en','owned') d", [col.id]))[0].d.cards.length, 0);
+ });
+
+ await check('a DexTCG-built set imports under its own provider in any language, reuses English rarities and is found again by its code and number', async () => {
+  const dex = buildDexPack({language: 'zh-cn', rows: [
+   {language: 'zh-cn', set: 'Gem Pack Vol. 6', id: 'scn_gem6-1', number: '1/80', name: 'Exeggcute', rarity: 'Rare'},
+   {language: 'zh-cn', set: 'Gem Pack Vol. 6', id: 'scn_gem6-2', number: '2/80', name: 'Volbeat', rarity: 'No Rarity'}]});
+  const dset = dex.sets[0];
+  const result = (await actor(alice, 'select public.catalog_import_set($1,$2,$3,$4,$5,$6) data', ['pokemon', 'dextcg', 'zh-cn', JSON.stringify(packSetRecord(dset)), JSON.stringify(dset.cards.map(card => packCardRecord(card, {}, 'zh-cn', 'dextcg'))), dset.cards.map(card => card.externalId)]))[0].data;
+  assert.deepEqual([result.added, result.updated], [2, 0]);
+  const cards = (await admin.query("select c.external_id, c.collector_number, r.label, c.attributes from catalog.card c left join catalog.rarity r on r.id = c.rarity_id where c.provider_id = 'dextcg' order by 1")).rows;
+  assert.deepEqual(cards.map(c => [c.external_id, c.collector_number, c.label, c.attributes.setTotal]), [['scn_gem6-1', '1', 'Rare', '80'], ['scn_gem6-2', '2', null, '80']]);
+  const index = pokemonIndexFromCatalog((await actor(bob, "select public.catalog_index('pokemon','zh-cn') data"))[0].data);
+  assert.deepEqual([index.sets[0].id, index.sets[0].providerId, index.sets[0].aliases, index.sets[0].name], ['dex:zh-cn:gem6', 'dextcg', ['gem6'], 'Gem Pack Vol. 6']);
+  assert.deepEqual((await actor(bob, "select public.catalog_search('pokemon','zh-cn','volbeat') data"))[0].data.cards.map(c => c.externalId), ['scn_gem6-2']);
  });
 }

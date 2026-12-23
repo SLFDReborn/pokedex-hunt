@@ -1,7 +1,7 @@
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.12';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.13.12';
-import {resolveDexRows} from './dextcg-core.js?v=0.13.12';
-import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages} from './pokemon-collection-core.js?v=0.13.12';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.13.19';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.13.19';
+import {resolveDexRows} from './dextcg-core.js?v=0.13.19';
+import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages,skipReasons,isIdleRow} from './pokemon-collection-core.js?v=0.13.19';
 
 const PAGE = 24, EXPORT_PAGE = 500, SAVE_CHUNK = 5000, ROWS_SHOWN = 1000, MAX_ROWS = 200000, MAX_JSON_BYTES = 40 * 1024 * 1024;
 const OWNERSHIP_TEXT = {owned: 'owned', all: 'in the catalogue', missing: 'not owned yet'};
@@ -196,7 +196,7 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
   function closeImport() { imp = null; if (importDialog().open) importDialog().close(); $('pcolImportFiles').value = ''; $('pcolImportRows').replaceChildren(); }
   const importValid = () => !!imp && !!context && imp.context.key === context.key && editable();
   const importMode = () => $('pcolImportMode').value === 'add' ? 'add' : 'set';
-  const importFinishMode = () => $('pcolImportFinish').value === 'ignore' ? 'ignore' : 'match';
+  const importFinishMode = () => ['ignore', 'strict'].includes($('pcolImportFinish').value) ? $('pcolImportFinish').value : 'match';
   function renderImport() {
     const plan = imp?.plan;
     $('pcolImportPreview').disabled = !imp || imp.busy;
@@ -208,14 +208,16 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue}) {
     const c = plan.counts, gaps = missingSets(plan.rows), noLanguage = missingLanguages(plan.rows);
     const gapText = (gaps.length ? ` ${gaps.length} set${gaps.length === 1 ? ' is' : 's are'} not in the catalogue yet (${gaps.slice(0, 8).map(set => `${set.name}: ${set.rows}`).join(', ')}${gaps.length > 8 ? ', …' : ''}). A catalogue administrator can add them under Profile → Shared catalogue administration; then preview again.` : '')
       + (noLanguage.length ? ` No catalogue yet for ${noLanguage.map(entry => `${entry.locale} (${entry.rows} rows)`).join(', ')}: an administrator can import those languages under Profile → Shared catalogue administration.` : '');
-    $('pcolImportSummary').textContent = `${plan.entries.length} card finishes to update · ${c.unchanged} already owned in this quantity · ${c.duplicate} repeated rows · ${c.skipped} skipped. ${importMode() === 'add' ? 'Counts are added to the copies you own, so importing the same file twice adds them twice.' : 'Counts replace the owned quantity of the cards in the file; other cards stay as they are, and repeating the import changes nothing.'}${gapText}`;
+    const why = skipReasons(plan.rows), whyText = why.length ? ` Not imported because: ${why.map(item => `${item.reason.replace(/\.$/, '')} (${item.count})`).join('; ')}.` : '';
+    $('pcolImportSummary').textContent = `${plan.entries.length} card finishes to update · ${c.unchanged} already owned in this quantity · ${c.duplicate} repeated rows · ${c.problems} owned rows could not be imported · ${c.idle} rows without copies owned (nothing to import).${c.approximated ? ` ${c.approximated} rows use an approximated finish (see Result).` : ''} ${importMode() === 'add' ? 'Counts are added to the copies you own, so importing the same file twice adds them twice.' : 'Counts replace the owned quantity of the cards in the file; other cards stay as they are, and repeating the import changes nothing.'}${whyText}${gapText}`;
     $('pcolImportRows').innerHTML = importRowsHtml(plan.rows);
     $('pcolImportApply').textContent = `Import ${plan.entries.length} card finishes`;
   }
   // Big files produce tens of thousands of rows; the table shows the rows that need attention first and the first changes, and the report has every row.
   function importRowsHtml(allRows) {
-    const rank = {skipped: 0, duplicate: 1, ready: 2, unchanged: 3}, sorted = allRows.length > ROWS_SHOWN ? [...allRows].sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4)) : allRows;
-    const html = sorted.slice(0, ROWS_SHOWN).map(row => `<tr><td>${esc(row.file)}${row.line ? ' · ' + row.line : ''}</td><td>${esc(row.name || '—')}${row.number ? ' #' + esc(row.number) : ''}</td><td>${esc(row.set || '—')}${row.language && row.language !== 'en' ? ' [' + esc(row.language) + ']' : ''}</td><td>${esc(row.variant || (row.finish ? finishLabel(row.finish) : '—'))}</td><td>${row.status === 'skipped' || row.status === 'duplicate' ? '—' : esc(row.before)}</td><td>${esc(row.quantity ?? '—')}</td><td>${row.status === 'ready' ? esc(row.after) : '—'}</td><td>${esc(row.status === 'ready' ? 'Ready' : row.reason)}</td></tr>`).join('');
+    const problem = row => row.status === 'skipped' && !isIdleRow(row), rank = row => problem(row) ? 0 : isIdleRow(row) ? 5 : {duplicate: 1, ready: 2, unchanged: 3}[row.status] ?? 4;
+    const sorted = allRows.length > ROWS_SHOWN ? [...allRows].sort((a, b) => rank(a) - rank(b)) : allRows;
+    const html = sorted.slice(0, ROWS_SHOWN).map(row => `<tr><td>${esc(row.file)}${row.line ? ' · ' + row.line : ''}</td><td>${esc(row.name || '—')}${row.number ? ' #' + esc(row.number) : ''}</td><td>${esc(row.set || '—')}${row.language && row.language !== 'en' ? ' [' + esc(row.language) + ']' : ''}</td><td>${esc(row.variant || (row.finish ? finishLabel(row.finish) : '—'))}</td><td>${row.status === 'skipped' || row.status === 'duplicate' ? '—' : esc(row.before)}</td><td>${esc(row.quantity ?? '—')}</td><td>${row.status === 'ready' ? esc(row.after) : '—'}</td><td>${esc(row.status === 'ready' ? (row.approx ? 'Approximated: ' + row.approx : 'Ready') : row.reason)}</td></tr>`).join('');
     return allRows.length > ROWS_SHOWN ? html + `<tr><td colspan="8">Showing ${ROWS_SHOWN.toLocaleString('en')} of ${allRows.length.toLocaleString('en')} rows (skipped rows first). Download the report for every row.</td></tr>` : html;
   }
   const replan = () => { if (imp?.candidates) imp.plan = planOwned(imp.candidates, {existing: imp.existing, mode: importMode(), finishMode: importFinishMode()}); renderImport(); };

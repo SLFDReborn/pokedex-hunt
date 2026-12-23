@@ -1,7 +1,7 @@
 // Pure helpers for the Pokémon Collection tab: cards with their owned copies, finish handling, the import plan for DexTCG exports and
 // backups, and the CSV/JSON exports. No DOM and no network, so everything here is unit tested directly.
-import {normalizeImage} from './model.js?v=0.13.12';
-import {importedQuantity, MAX_OWNED} from './lorcana-core.js?v=0.13.12';
+import {normalizeImage} from './model.js?v=0.13.19';
+import {importedQuantity, MAX_OWNED} from './lorcana-core.js?v=0.13.19';
 
 export const FINISH_ORDER = ['normal', 'reverse', 'holo', 'first_edition', 'w_promo'];
 export const FINISH_LABEL = {normal: 'Regular', reverse: 'Reverse holo', holo: 'Holo', first_edition: '1st edition', w_promo: 'W promo'};
@@ -29,20 +29,34 @@ export const ownedCopies = card => Object.values(card.owned).reduce((total, quan
 // DexTCG finish labels → catalogue finish codes. "standard" is the card's regular printing: normal, else holo for holo-only cards.
 // Plain printings with a different name (Unlimited, Shadowless, stamps) count as the regular finish; special holo patterns (Cosmos Holo,
 // Poké Ball Holo, …) are holo when the card has that finish, otherwise reverse holo, otherwise regular.
+// finishMode: "match" (default) counts a copy as the card's regular finish when the catalogue does not list its finish or the label is a special
+// edition (Gym stamp, 25th Anniversary…), and says so; "strict" skips such copies; "ignore" counts every copy as the regular finish.
 export function finishFromLabel(label, card, finishMode = 'match') {
   const finishes = cardFinishes(card), key = fold(label);
   const regular = finishes.includes('normal') ? 'normal' : finishes.includes('holo') ? 'holo' : finishes[0] || null;
-  const asRegular = () => regular ? {finish: regular} : {reason: 'This card has no finish in the catalogue.'};
+  const asRegular = approx => regular ? (approx ? {finish: regular, approx} : {finish: regular}) : {reason: 'This card has no finish in the catalogue.'};
   if (finishMode === 'ignore' || !key || /^(standard|normal|regular|nonholo|unlimited|shadowless|expansionstamp)/.test(key)) return asRegular();
+  const approximate = reason => finishMode === 'strict' ? {reason} : asRegular(`${reason.replace(/\.$/, '')}; counted as ${regular ? finishLabel(regular).toLowerCase() : 'regular'}.`);
   const strict = key.startsWith('1stedition') ? 'first_edition' : key.startsWith('reverse') ? 'reverse' : ['holo', 'rareholo', 'holofoil', 'foil'].includes(key) ? 'holo' : /^w(promo|stamp)/.test(key) ? 'w_promo' : null;
-  if (strict) return finishes.includes(strict) ? {finish: strict} : {reason: `This card is not listed in the ${finishLabel(strict).toLowerCase()} finish.`};
+  if (strict) return finishes.includes(strict) ? {finish: strict} : approximate(`This card is not listed in the ${finishLabel(strict).toLowerCase()} finish.`);
   if (/holo|foil/.test(key)) return finishes.includes('holo') ? {finish: 'holo'} : finishes.includes('reverse') ? {finish: 'reverse'} : asRegular();
-  return {reason: `Finish “${label}” is not recognised. Choose “Ignore finishes” to count it as the card’s regular finish.`};
+  return approximate(`Finish “${label}” is not recognised.`);
+}
+
+// Rows that were never meant to import (no copies owned, folder placeholders, deck rows) are not problems; everything else skipped is.
+export const isIdleRow = row => row.status === 'skipped' && /^(Quantity is 0|Placeholder row|Rows of type)/.test(row.reason || '');
+export function skipReasons(rows, limit = 6) {
+  const groups = new Map();
+  for (const row of rows) if (row.status === 'skipped' && !isIdleRow(row)) {
+    const reason = String(row.reason || 'Unknown').replace(/ cop(y|ies)/g, '').replace(/\d+/g, '#');
+    groups.set(reason, (groups.get(reason) || 0) + 1);
+  }
+  return [...groups].map(([reason, count]) => ({reason, count})).sort((a, b) => b.count - a.count).slice(0, limit);
 }
 
 export const dexCandidates = rows => rows.map(row => ({file: row.file, line: row.line, name: row.name, number: row.number, set: row.set, variant: row.variant, quantity: row.quantity,
   language: row.language || 'en', locale: row.locale, sourceSet: String(row.sourceId || '').slice(0, String(row.sourceId || '').lastIndexOf('-')),
-  card: row.status === 'matched' ? row.catalogueCard : null, reason: row.status === 'skipped' ? row.reason : ''}));
+  card: row.status === 'matched' ? row.catalogueCard : null, reason: row.status === 'skipped' ? row.reason : '', approx: row.approx || ''}));
 
 // Candidates need {name, number, set, quantity, card|null, reason} plus either `variant` (a DexTCG label) or `finish` (a catalogue code).
 // existing: Map "cardUuid|finish" → copies owned now. mode "set" makes owned = the file's count; "add" adds to what is owned.
@@ -52,7 +66,7 @@ export function planOwned(candidates, {existing = new Map(), mode = 'set', finis
     if (!row.card) { row.status = 'skipped'; row.reason = 'Card not found in the catalogue.'; continue; }
     const resolved = row.finish ? (cardFinishes(row.card).includes(row.finish) ? {finish: row.finish} : {reason: `This card is not listed in the ${finishLabel(row.finish).toLowerCase()} finish.`})
       : finishFromLabel(row.variant, row.card, finishMode);
-    if (resolved.reason) { row.status = 'skipped'; row.reason = resolved.reason; } else row.finish = resolved.finish;
+    if (resolved.reason) { row.status = 'skipped'; row.reason = resolved.reason; } else { row.finish = resolved.finish; const notes = [row.approx, resolved.approx].filter(Boolean).join(' '); if (notes) row.approx = notes; }
   }
   // The same card and finish in several files (a collection and its folders) repeats the owned count: keep the largest, never the sum.
   const best = new Map();
@@ -74,8 +88,9 @@ export function planOwned(candidates, {existing = new Map(), mode = 'set', finis
     for (const row of total.rows) { row.before = before; row.after = after; row.status = after === before ? 'unchanged' : 'ready'; row.reason = after === before ? 'Already owned in this quantity.' : ''; }
     if (after !== before) entries.push({cardId: total.cardId, finish: total.finish, quantity: after});
   }
-  const count = status => rows.filter(row => row.status === status).length;
-  return {rows, entries, counts: {ready: count('ready'), unchanged: count('unchanged'), duplicate: count('duplicate'), skipped: count('skipped')}};
+  const count = status => rows.filter(row => row.status === status).length, idle = rows.filter(isIdleRow).length;
+  return {rows, entries, counts: {ready: count('ready'), unchanged: count('unchanged'), duplicate: count('duplicate'), skipped: count('skipped'), idle, problems: count('skipped') - idle,
+    approximated: rows.filter(row => row.approx && (row.status === 'ready' || row.status === 'unchanged')).length}};
 }
 
 // Sets named in the file that the catalogue does not have yet, with how many rows each affects, most affected first.
@@ -130,5 +145,5 @@ export const exportCollectionCsv = cards => '\uFEFF' + 'Language,Set code,Set,Nu
   Object.entries(card.owned).sort((a, b) => FINISH_ORDER.indexOf(a[0]) - FINISH_ORDER.indexOf(b[0])).map(([finish, quantity]) =>
     [card.language || 'en', card.setCode, card.setName, card.number, card.name, card.rarity, finishLabel(finish), quantity, card.id].map(csvCell).join(','))).join('\r\n') + '\r\n';
 export const exportImportReport = rows => '\uFEFF' + 'File,Row,Language,Card,Set,Number,Finish in file,Finish used,Owned now,In file,After import,Result\r\n' + rows.map(row =>
-  [row.file, row.line, row.language || 'en', row.name, row.set, row.number, row.variant || '', row.finish ? finishLabel(row.finish) : '', row.before ?? '', row.quantity ?? '', row.after ?? '', row.reason || (row.status === 'ready' ? 'Ready' : row.status)]
+  [row.file, row.line, row.language || 'en', row.name, row.set, row.number, row.variant || '', row.finish ? finishLabel(row.finish) : '', row.before ?? '', row.quantity ?? '', row.after ?? '', row.reason || (row.status === 'ready' || row.status === 'unchanged' ? (row.approx ? 'Approximated: ' + row.approx : row.status === 'ready' ? 'Ready' : row.status) : row.status)]
     .map(csvCell).join(',')).join('\r\n');

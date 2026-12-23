@@ -73,6 +73,10 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 29. `supabase/migrations/202612210029_collection_search.sql`
 30. `supabase/migrations/202612210030_catalog_pack_provider.sql`
 
+31. `supabase/migrations/202612210031_dextcg_provider.sql`
+
+Migration 031 adds the `dextcg` provider for sets built from a DexTCG export (see [the shared catalogue guide](SHARED_CATALOGUE.md)). It is a single insert; apply it after 030 and before uploading those packs.
+
 Migration 030 adds the second Pokémon data source: the `ptcgdb` provider, Japanese rarity symbols with their tiers, and the provider of each set in `catalog_index` (the admin panel uses it so a catalogue pack never overwrites a TCGdex set). It is additive and quick; apply it after 029 and deploy 0.13.12 with it. Then build a catalogue pack and upload it as described in [the shared catalogue guide](SHARED_CATALOGUE.md).
 
 Migration 029 adds the Pokémon Collection tab: `collection_search` browses one game's catalogue against a collection (owned, not owned or all cards, with set, name or Pokédex number, card number, card type and rarity filters, the copies owned per finish and a summary), and `collection_get` now names the game of every item so each screen only works with its own game's cards. It replaces one function and adds one, so it is quick and safe; apply it after 028 and deploy 0.13.8 with it. Deploy the app and the migration together: the 0.13.8 Lorcana screen sends only the changed finishes instead of replacing the whole collection, which is what keeps Pokémon copies in the same collection safe.

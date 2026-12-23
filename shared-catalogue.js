@@ -1,10 +1,10 @@
-import {catalogueRpc} from './supabase-sync.js?v=0.13.12';
-import {getIn,pool,speciesNames} from './database.js?v=0.13.12';
-import {isPocketSet,setCode} from './model.js?v=0.13.12';
-import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.13.12';
-import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.13.12';
-import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.13.12';
-import {validatePack,planPackImport,packCardRecord,packSetRecord} from './catalog-pack.js?v=0.13.12';
+import {catalogueRpc} from './supabase-sync.js?v=0.13.19';
+import {getIn,pool,speciesNames} from './database.js?v=0.13.19';
+import {isPocketSet,setCode} from './model.js?v=0.13.19';
+import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.13.19';
+import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.13.19';
+import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.13.19';
+import {validatePack,planPackImport,packCardRecord,packSetRecord} from './catalog-pack.js?v=0.13.19';
 
 // Languages TCGdex publishes (and the database has seeded). Only English feeds the wishlist screens; the others are for collections.
 export const CATALOGUE_LANGUAGES={en:'English',ja:'日本語 (Japanese)','zh-cn':'简体中文 (Simplified Chinese)','zh-tw':'繁體中文 (Traditional Chinese)',ko:'한국어 (Korean)',fr:'Français',de:'Deutsch',es:'Español',it:'Italiano',pt:'Português',nl:'Nederlands'};
@@ -114,25 +114,27 @@ export async function importCatalogueSets(sets,report,stopped=()=>false,language
 }
 
 // Catalogue packs (see catalog-pack.js): sets of a second data source, uploaded as one file. Sets another provider already holds are skipped.
-export async function previewCataloguePack(pack){
+export async function previewCataloguePack(pack,{refresh=false}={}){
  const summary=validatePack(pack),info=await sharedCatalogueIndex(true,pack.language);
  if(!info.admin)throw Error('Catalogue administrator required.');
- const plan=planPackImport(pack,info.sets);
+ const plan=planPackImport(pack,info.sets,{refresh});
  return {...summary,language:pack.language,importing:plan.importing,skipped:plan.skipped,importingCards:plan.importing.reduce((total,set)=>total+set.cards.length,0)};
 }
-export async function importCataloguePack(pack,report,stopped=()=>false){
- const plan=await previewCataloguePack(pack),language=pack.language;
+// A set is published in one request. A dropped connection or a busy API should not cost the set, so each is tried a few times.
+const withRetries=async(work,tries=3)=>{for(let attempt=1;;attempt++){try{return await work()}catch(error){if(attempt>=tries||/administrator|invalid|unknown|mismatch|incomplete/i.test(error?.message||''))throw error;await new Promise(resolve=>setTimeout(resolve,1500*attempt))}}};
+export async function importCataloguePack(pack,report,stopped=()=>false,{refresh=false}={}){
+ const plan=await previewCataloguePack(pack,{refresh}),language=pack.language;
  if(!plan.importing.length)return {completed:0,failures:[],skipped:plan.skipped,stopped:false};
  report('Refreshing Pokémon names…');
  let names;
  try{names=await speciesNames()}catch(error){throw Error(error?.name==='TypeError'?'Could not reach pokeapi.co for the Pokémon names ('+error.message+'). Try again when it is reachable.':error.message)}
- await catalogueRpc('catalog_seed_species',{p_game:POKEMON_GAME,p_species:names});
+ await withRetries(()=>catalogueRpc('catalog_seed_species',{p_game:POKEMON_GAME,p_species:names}));
  let completed=0;const failures=[];
  for(const set of plan.importing){
   if(stopped())break;
   report(`${completed+failures.length+1}/${plan.importing.length}: publishing ${set.name} (${set.cards.length} cards)…`);
   try{
-   await catalogueRpc('catalog_import_set',{p_game:POKEMON_GAME,p_provider:pack.provider,p_language:language,p_set:packSetRecord(set),p_cards:set.cards.map(card=>packCardRecord(card,names,language)),p_expected_ids:set.cards.map(card=>card.externalId)});
+   await withRetries(()=>catalogueRpc('catalog_import_set',{p_game:POKEMON_GAME,p_provider:pack.provider,p_language:language,p_set:packSetRecord(set),p_cards:set.cards.map(card=>packCardRecord(card,names,language,pack.provider)),p_expected_ids:set.cards.map(card=>card.externalId)}));
    completed++;clearCatalogueIndex();
   }catch(error){failures.push({id:set.externalId,name:set.name,message:error.message})}
  }
@@ -182,18 +184,19 @@ export function setupCatalogueAdmin({onImported=()=>{}}={}){
   try{
    if(file.size>120*1024*1024)throw Error('Choose a pack smaller than 120 MB.');
    status('Reading the pack…');
-   const pack=JSON.parse(await file.text()),plan=await previewCataloguePack(pack);
+   const pack=JSON.parse(await file.text()),refresh=$('cataloguePackRefresh').checked,plan=await previewCataloguePack(pack,{refresh});
    pendingPack=pack;buttons();
-   status(`${languageName(pack.language)} pack: ${plan.sets} sets, ${plan.cards.toLocaleString('en')} cards. ${plan.importing.length} sets (${plan.importingCards.toLocaleString('en')} cards) would be imported${plan.skipped.length?`; ${plan.skipped.length} are skipped because the catalogue already has them (${plan.skipped.slice(0,5).map(set=>set.name).join(', ')}${plan.skipped.length>5?', …':''})`:''}. Click Import pack to publish.`);
+   const own=plan.skipped.filter(set=>set.own).length,others=plan.skipped.length-own;
+   status(`${languageName(pack.language)} pack: ${plan.sets} sets, ${plan.cards.toLocaleString('en')} cards. ${plan.importing.length} sets (${plan.importingCards.toLocaleString('en')} cards) would be imported${own?`; ${own} were already imported from this pack`:''}${others?`; ${others} are skipped because the catalogue already has them (${plan.skipped.filter(set=>!set.own).slice(0,5).map(set=>set.name).join(', ')}${others>5?', …':''})`:''}. Click Import pack to publish.`);
   }catch(error){status('This pack cannot be used: '+error.message)}
  };
  $('cataloguePackRun').onclick=async()=>{
   if(running||!pendingPack)return;
   running=true;stop=false;buttons();const pack=pendingPack;
   try{
-   const result=await importCataloguePack(pack,status,()=>stop);
-   const summary=`${result.stopped?'Stopped. ':''}${result.completed} sets published from the pack. ${result.failures.length} failed.${result.failures.length?' '+result.failures.map(f=>`${f.name}: ${f.message}`).join(' | '):''}${result.skipped.length?` ${result.skipped.length} already in the catalogue.`:''}`;
-   status(summary);pendingPack=null;
+   const result=await importCataloguePack(pack,status,()=>stop,{refresh:$('cataloguePackRefresh').checked});
+   const summary=`${result.stopped?'Stopped. ':''}${result.completed} sets published from the pack. ${result.failures.length} failed.${result.failures.length?' '+result.failures.slice(0,8).map(f=>`${f.name}: ${f.message}`).join(' | ')+(result.failures.length>8?` | … and ${result.failures.length-8} more`:'')+' Choose the same pack and import again: only the sets that are missing are retried.':''}${result.skipped.length?` ${result.skipped.length} not imported because they are already in the catalogue.`:''}`;
+   status(summary);pendingPack=result.failures.length||result.stopped?pack:null;
    try{await onImported()}catch(error){status(summary+' Could not refresh this device: '+error.message)}
   }catch(error){status('Pack import could not finish: '+error.message)}finally{running=false;buttons()}
  };

@@ -1,4 +1,4 @@
-import {exactKey as key,mergeQuantity} from './collection.js?v=0.13.12';
+import {exactKey as key,mergeQuantity} from './collection.js?v=0.13.19';
 const fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,'and').replace(/[^a-z0-9]/g,'');
 const setName=value=>fold(value).replace(/^ex(?=[a-z])/,'').replace(/blackstar(?=promos)/,'');
 const setId=value=>String(value||'').toLowerCase().replace(/pt/g,'.').replace(/\d+/g,n=>String(Number(n)));
@@ -38,6 +38,7 @@ export const LOCALE_LANGUAGE={international:'en',english:'en',en:'en',enus:'en',
 function prepareRow(record,file,owned=false){
  const v=record.values,row={file,line:record.line,sourceId:v.id,locale:v.locale,set:v.set,number:v.number,name:v.name,variant:v.variant||'standard',language:'en',quantity:0,status:'skipped',reason:record.error||''};
  if(row.reason)return row;
+ if(owned&&v.type&&!['collection','standard'].includes(fold(v.type)))return {...row,reason:`Rows of type “${v.type}” are not counted; the collection rows hold the copies you own.`};
  const language=LOCALE_LANGUAGE[fold(v.locale)];
  if(!language||(!owned&&language!=='en'))return {...row,reason:`Unsupported locale: ${v.locale||'unspecified'}.${owned?'':' English cards only.'}`};
  row.language=language;
@@ -80,7 +81,7 @@ export async function resolveDexRows(files,{catalogue,catalogues={},loadSet,curr
    if(rows.length>limit.rows)throw Error(`Choose at most ${limit.rows.toLocaleString('en')} CSV rows per import.`);
   }catch(error){if(rows.length>limit.rows)throw error;rows.push({file:file.name,line:0,status:'skipped',reason:error.message})}
  }
- const setJobs=new Map(),setChoice=new Map();
+ const setJobs=new Map(),setChoice=new Map(),ambiguous=[];
  const foreignSetCode=sourceId=>fold(sourceId.slice(0,sourceId.lastIndexOf('-')).replace(/^[a-z]{2,4}_/i,''));
  for(const row of rows.filter(row=>row.status==='pending')){
   const lang=row.language,index=lang==='en'?catalogue:catalogues[lang];
@@ -98,30 +99,99 @@ export async function resolveDexRows(files,{catalogue,catalogues={},loadSet,curr
    }
   }
   const candidates=setChoice.get(choiceKey);
+  // Two catalogue sets can share a DexTCG code (Emerald Break is XY6 and XY6-B); the cards then decide which one it is.
+  if(candidates.length>1&&lang!=='en'){row.candidates=candidates.map(set=>({id:set.id,supplement:Boolean(set.supplement)}));ambiguous.push(row);continue}
   if(candidates.length!==1){row.status='skipped';row.reason=candidates.length?`Set matches more than one ${row.locale==='International'?'English':row.locale} set; not guessed.`:`${lang==='en'?'English':row.locale} set not found in the available catalogue.`;continue}
   row.setId=candidates[0].id;
   const jobKey=lang+'\u0000'+row.setId;
   if(!setJobs.has(jobKey))setJobs.set(jobKey,{language:lang,setId:row.setId,rows:[]});
   setJobs.get(jobKey).rows.push(row);
  }
+ // Other languages: the number, narrowed by the printed total ("26/103") when the set mixes several totals (Start Deck 100's 414 and 100 card lists).
+ const cleanNumber=value=>String(value||'').replace(/^0+(?=\d)/,'');
+ const species=new Map(Object.entries(catalogue?.species||{}).map(([code,name])=>[fold(name),Number(code)]));
+ const loaded=new Map();
+ const loadIndexed=async(lang,id)=>{
+  const loadKey=lang+'\u0000'+id;
+  if(!loaded.has(loadKey)){
+   const cards=await loadSet(id,lang),index=new Map();
+   for(const card of cards){const k=lang==='en'?number(card.localId)+'\u0000'+fold(card.name):number(card.localId);index.set(k,[...(index.get(k)||[]),card]);if(lang!=='en'&&card.printedTotal){const t=number(card.localId)+'/'+cleanNumber(card.printedTotal);index.set(t,[...(index.get(t)||[]),card])}}
+   loaded.set(loadKey,{cards,index});
+  }
+  return loaded.get(loadKey);
+ };
+ // Finds the cards of one set that a row can mean, and how it found them (best first): by number and printed total, by number, as a
+ // basic energy of unnumbered energies, or by Pokémon species for old sets whose cards carry no printed number.
+ const FORMS={'east sea':'ひがしのうみ','west sea':'にしのうみ'};
+ const ENERGY={grass:'草',fire:'炎',water:'水',lightning:'雷',psychic:'超',fighting:'闘',darkness:'悪',metal:'鋼'};
+ const PREFIX=/^(?:alolan|galarian|hisuian|paldean|dark|light|team|radiant|shining|mega|primal|origin|m)$|'s$/i;
+ const speciesOf=name=>{
+  const words=String(name||'').split(/\s+/).filter(Boolean);
+  for(let start=0;start<Math.min(words.length,3);start++){
+   if(start&&!words.slice(0,start).every(word=>PREFIX.test(word)))break;
+   for(let length=Math.min(3,words.length-start);length>=1;length--){const found=species.get(fold(words.slice(start,start+length).join(' ')));if(found)return found}
+  }
+  return 0;
+ };
+ const matchInSet=(row,{cards,index},lang)=>{
+  if(lang==='en'){
+   const named=index.get(number(row.number)+'\u0000'+fold(row.name))||[];
+   if(named.length)return {matches:named,kind:'name'};
+   // English names differ between sources ("Bronzong 四", "Basic Grass Energy"); a number that only one card in the set has is still that card.
+   const byNumber=cards.filter(card=>number(card.localId)===number(row.number));
+   return byNumber.length===1?{matches:byNumber,kind:'number',approx:`Matched by number: the catalogue calls this card “${byNumber[0].name}”.`}:{matches:[],kind:'none'};
+  }
+  const total=cleanNumber(String(row.number).split('/')[1]);
+  const exact=total&&index.get(number(row.number)+'/'+total);
+  if(exact?.length)return {matches:exact,kind:'numberTotal'};
+  const plain=index.get(number(row.number));
+  if(plain?.length)return {matches:plain,kind:'number'};
+  const energy=/^basic (\w+) energy$/i.exec(String(row.name).trim()),mark=energy&&ENERGY[energy[1].toLowerCase()];
+  if(mark){
+   const energies=cards.filter(card=>String(card.name).includes('基本'+mark+'エネルギー'));
+   if(energies.length)return {matches:energies,kind:'energy',approx:'Matched as a basic energy: this set lists its energies without a printed number.'};
+  }
+  // Only sets whose cards mostly have no printed number (older Japanese sets) can be matched by Pokémon; elsewhere a missing number stays missing.
+  const dex=species.size&&cards.filter(card=>!/^\d+$/.test(String(card.localId).trim())).length>cards.length/2?speciesOf(row.name):0;
+  if(dex){
+   let own=cards.filter(card=>(card.dexIds||[]).includes(dex));
+   const form=Object.keys(FORMS).find(form=>fold(row.name).includes(fold(form)));
+   if(form&&own.length>1){const narrowed=own.filter(card=>String(card.name).includes(FORMS[form]));if(narrowed.length)own=narrowed}
+   if(own.length)return {matches:own,kind:'species',approx:'Matched by Pokémon: this set has no printed numbers in the catalogue.'};
+  }
+  return {matches:[],kind:'none'};
+ };
+ const RANK={numberTotal:0,number:1,name:1,energy:2,species:3,none:9};
+ // Printings of a card that are listed twice under one number (one per deck) are the same card; the first stands for them.
+ const settle=(row,{matches,approx},lang)=>{
+  if(matches.length>1&&lang!=='en'&&matches.every(card=>fold(card.name)===fold(matches[0].name))){
+   matches=[[...matches].sort((a,b)=>String(a.id).localeCompare(String(b.id)))[0]];
+   approx=approx||'Several identical printings share this number in the set; counted on the first.';
+  }
+  if(matches.length!==1){row.status='skipped';row.reason=matches.length?(lang==='en'?'Multiple cards match this name and number; not guessed.':'Several cards share this number in the set; not guessed.'):(lang==='en'?'Card name and collector number not found together in this English set.':`Card number not found in this ${row.locale} set.`);return}
+  const card=matches[0];row.catalogueCard=card;row.status='matched';if(approx)row.approx=approx;
+  row.card={cardId:card.id,setId:card.setId,collectorNumber:String(card.localId),cardName:card.name,language:lang,variant:row.variant,quantity:row.quantity};
+ };
  let done=0;
  for(const {language:lang,setId:id,rows:batch} of setJobs.values()){
   if(!current())return null;
   progress(`Matching ${++done}/${setJobs.size} sets: ${batch[0].set}…`);
   try{
-   const cards=await loadSet(id,lang),index=new Map();
-   // Other languages: the number, narrowed by the printed total ("26/103") when the set mixes several totals (Start Deck 100's 414 and 100 card lists).
-   const cleanNumber=value=>String(value||'').replace(/^0+(?=\d)/,'');
-   const cardKey=card=>number(card.localId);
-   for(const card of cards){const k=lang==='en'?number(card.localId)+'\u0000'+fold(card.name):cardKey(card);index.set(k,[...(index.get(k)||[]),card]);if(lang!=='en'&&card.printedTotal){const t=cardKey(card)+'/'+cleanNumber(card.printedTotal);index.set(t,[...(index.get(t)||[]),card])}}
-   for(const row of batch){
-    const total=lang==='en'?'':cleanNumber(String(row.number).split('/')[1]);
-    const matches=lang==='en'?(index.get(number(row.number)+'\u0000'+fold(row.name))||[]):((total&&index.get(number(row.number)+'/'+total))||index.get(number(row.number))||[]);
-    if(matches.length!==1){row.status='skipped';row.reason=matches.length?(lang==='en'?'Multiple cards match this name and number; not guessed.':'Several cards share this number in the set; not guessed.'):(lang==='en'?'Card name and collector number not found together in this English set.':`Card number not found in this ${row.locale} set.`);continue}
-    const card=matches[0];row.catalogueCard=card;row.status='matched';
-    row.card={cardId:card.id,setId:card.setId,collectorNumber:String(card.localId),cardName:card.name,language:lang,variant:row.variant,quantity:row.quantity};
-   }
+   const set=await loadIndexed(lang,id);
+   for(const row of batch)settle(row,matchInSet(row,set,lang),lang);
   }catch(error){for(const row of batch){row.status='skipped';row.reason='Could not read this set: '+error.message}}
+ }
+ for(const row of ambiguous){
+  if(!current())return null;
+  try{
+   const tries=[];
+   for(const {id,supplement} of row.candidates)tries.push({id,supplement,found:matchInSet(row,await loadIndexed(row.language,id),row.language)});
+   // A supplement only holds what its set lacks, so a card the set itself has is never moved into the supplement.
+   const hits=tries.filter(entry=>entry.found.matches.length),own=hits.filter(entry=>!entry.supplement),pool=own.length?own:hits;
+   const best=Math.min(...pool.map(entry=>RANK[entry.found.kind])),chosen=pool.filter(entry=>RANK[entry.found.kind]===best);
+   if(chosen.length!==1){row.status='skipped';row.reason=chosen.length?`Set matches more than one ${row.locale} set; not guessed.`:`Card number not found in this ${row.locale} set.`;continue}
+   row.setId=chosen[0].id;settle(row,chosen[0].found,row.language);
+  }catch(error){row.status='skipped';row.reason='Could not read this set: '+error.message}
  }
  return current()?rows:null;
 }
