@@ -1,6 +1,6 @@
 // Adapts the multi-game catalogue read RPCs to the card, set and index shapes the Pokémon screens already use.
 // Cards keep their TCGdex ID as `id` because wants, offline queues and backups still refer to that ID; the catalogue ID is kept as `uuid`.
-import {MAX_DEX, normalizeImage} from './model.js?v=0.14.4';
+import {MAX_DEX, normalizeImage} from './model.js?v=0.15.0';
 
 export const CATALOG_LANGUAGE = 'en';
 const CATEGORY = {pokemon: 'Pokemon', trainer: 'Trainer', energy: 'Energy'};
@@ -20,12 +20,13 @@ export function pokemonCardFromCatalog(card) {
   const kind = (card.traits || []).find(trait => trait.type === 'card_kind');
   const dexIds = [...new Set((card.subjects || []).filter(subject => subject.kind === 'species').map(subject => Number(subject.code)))]
     .filter(number => Number.isInteger(number) && number >= 1 && number <= MAX_DEX);
+  const types = (card.traits || []).filter(trait => trait.type === 'pokemon_type').map(trait => trait.label);
   const variants = {};
   for (const finish of card.finishes || []) if (VARIANT_FLAG[finish]) variants[VARIANT_FLAG[finish]] = true;
   return {id: card.externalId, uuid: card.id, name: card.name, localId: String(card.collectorNumber), setId: card.setExternalId, dexIds,
     rarity: card.rarity?.label || 'Unknown', rarityTier: card.rarity?.tier || 'unknown', image: normalizeImage(card.imageUrl),
     source: 'tcgdex', language: card.language || CATALOG_LANGUAGE, category: CATEGORY[kind?.code] || kind?.label || 'Unknown',
-    variants, illustrator: card.illustrator || null, imageRevision: card.imageRevision || null, sourceListed: card.sourceListed !== false,
+    variants, illustrator: card.illustrator || null, ...(types.length ? {types} : {}), imageRevision: card.imageRevision || null, sourceListed: card.sourceListed !== false,
     ...(card.attributes?.setTotal ? {printedTotal: card.attributes.setTotal} : {})};
 }
 

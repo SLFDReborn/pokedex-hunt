@@ -1,11 +1,11 @@
-import {catalogueRpc} from './supabase-sync.js?v=0.14.4';
-import {getIn,pool,speciesNames} from './database.js?v=0.14.4';
-import {isPocketSet,setCode} from './model.js?v=0.14.4';
-import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.14.4';
-import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.14.4';
-import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.14.4';
-import {validatePack,planPackImport,packCardRecord,packSetRecord} from './catalog-pack.js?v=0.14.4';
-import {validateSupplement,applySupplement} from './catalog-images.js?v=0.14.4';
+import {catalogueRpc} from './supabase-sync.js?v=0.15.0';
+import {getIn,pool,speciesNames} from './database.js?v=0.15.0';
+import {isPocketSet,setCode} from './model.js?v=0.15.0';
+import {createCatalogueIndexCache} from './catalogue-cache.js?v=0.15.0';
+import {POKEMON_GAME,POKEMON_PROVIDER,pokemonCatalogRecord,pokemonCatalogSet} from './catalog-pokemon.js?v=0.15.0';
+import {CATALOG_LANGUAGE,pokemonCardFromCatalog,pokemonIndexFromCatalog,pokemonSearchArguments} from './catalog-pokemon-read.js?v=0.15.0';
+import {validatePack,planPackImport,packCardRecord,packSetRecord} from './catalog-pack.js?v=0.15.0';
+import {validateSupplement,applySupplement} from './catalog-images.js?v=0.15.0';
 
 // Languages TCGdex publishes (and the database has seeded). Only English feeds the wishlist screens; the others are for collections.
 export const CATALOGUE_LANGUAGES={en:'English',ja:'日本語 (Japanese)','zh-cn':'简体中文 (Simplified Chinese)','zh-tw':'繁體中文 (Traditional Chinese)',ko:'한국어 (Korean)',fr:'Français',de:'Deutsch',es:'Español',it:'Italiano',pt:'Português',nl:'Nederlands'};

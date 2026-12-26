@@ -8,7 +8,7 @@
 import {readFileSync, writeFileSync, existsSync, mkdirSync} from 'node:fs';
 import {speciesNames} from '../database.js';
 import {join} from 'node:path';
-import {TCGCSV_CATEGORY, SUPPLEMENT_FORMAT, numberKey, tcgplayerCards, pickTcgplayerGroup, pickGroupByDate, pickProductByName, rankNumberlessGroups, matchVintageCards, tcgplayerCardProducts, pokemontcgSetFor, pokemontcgImageUrl} from '../catalog-images.js';
+import {TCGCSV_CATEGORY, SUPPLEMENT_FORMAT, numberKey, tcgplayerCards, pickTcgplayerGroup, pickGroupByDate, pickProductByName, rankNumberlessGroups, matchVintageCards, nameAgreement, agrees, matchByName, fold as foldName, tcgplayerCardProducts, pokemontcgSetFor, pokemontcgImageUrl} from '../catalog-images.js';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, i, all) => value.startsWith('--') ? [...pairs, [value.slice(2), value.startsWith('--no-') ? true : all[i + 1]]] : pairs, []));
 const {language, out, cache} = args;
@@ -26,7 +26,7 @@ async function getJson(url, key) {
       const value = await response.json();
       if (file) writeFileSync(file, JSON.stringify(value));
       return value;
-    } catch (error) { if (attempt >= 3) throw Error(`${url}: ${error.message}`); await sleep(1500 * attempt); }
+    } catch (error) { if (attempt >= 6) throw Error(`${url}: ${error.message}`); await sleep(3000 * attempt); }
   }
 }
 async function pool(items, limit, job) { let next = 0; await Promise.all(Array.from({length: Math.min(limit, items.length)}, async () => { while (next < items.length) { const i = next++; await job(items[i], i); } })); }
@@ -54,16 +54,45 @@ const fill = (set, group) => {
   for (const card of set.missing) { const url = found.images.get(numberKey(card.localId)); if (url) add(set, card.localId, url); }
   usedGroup.set(set.id, group.groupId);
 };
+// A group is only used when its products are really the set's cards: English cards must carry the card's name, Japanese Pokémon the species
+// (checked on a sample, because Japanese names do not match English products).
+const species = language === 'ja' ? await speciesNames() : {};
+const detailOf = card => getJson(`https://api.tcgdex.net/v2/${language}/cards/${encodeURIComponent(card.id)}`, `tcgdex-${language}-card-${card.id.replace(/[^\w.-]/g, '_')}`);
+const verify = async (set, group) => {
+  const found = productsOf.get(group.groupId);
+  if (language === 'en') return agrees(nameAgreement(set.missing, found));
+  const sample = set.missing.filter((card, i, all) => i % Math.max(1, Math.floor(all.length / 10)) === 0).slice(0, 10);
+  let checked = 0, agreed = 0;
+  for (const card of sample) {
+    const detail = await detailOf(card), name = foldName(species[detail.dexId?.[0]]);
+    if (detail.category !== 'Pokemon' || !name) continue;
+    checked++;
+    if ((found.candidates.get(numberKey(card.localId)) || []).some(product => foldName(product.name).includes(name))) agreed++;
+  }
+  return checked === 0 || agreed / checked >= 0.7;
+};
+const byName = new Set();
 // First pass: the group whose abbreviation is the set's code.
 for (const set of sets) {
   const keys = [set.id, set.abbreviation?.official, set.abbreviation?.normal].map(fold).filter(Boolean);
   const candidates = groups.filter(group => keys.includes(fold(group.abbreviation)));
   for (const group of candidates) await loadGroup(group);
-  const group = pickTcgplayerGroup(set, candidates, candidate => productsOf.get(candidate.groupId), set.missing.map(card => numberKey(card.localId)));
-  if (!group) { unmatchedSets.push(set); continue; }
-  fill(set, group);
-}
-const byAbbreviation = [...supplement.values()].reduce((total, map) => total + map.size, 0);
+  const wanted = set.missing.map(card => numberKey(card.localId));
+  let remaining = candidates, group = null;
+  while (remaining.length) {
+    const pick = pickTcgplayerGroup(set, remaining, candidate => productsOf.get(candidate.groupId), wanted);
+    if (!pick) break;
+    if (await verify(set, pick)) { group = pick; break; }
+    console.log(`  ${set.id}: group "${pick.name}" has the numbers but not the cards, rejected`);
+    remaining = remaining.filter(candidate => candidate !== pick);
+  }
+  if (group) { fill(set, group); continue; }
+  // The products may carry other numbers than TCGdex (Classic Collections): match by card name when most names are found.
+  let named = null;
+  if (language === 'en') for (const candidate of candidates) { const matched = matchByName(set.missing, productsOf.get(candidate.groupId)); if (matched.size >= 0.7 * set.missing.length) { named = {candidate, matched}; break; } }
+  if (named) { for (const [number, url] of named.matched) add(set, number, url); usedGroup.set(set.id, named.candidate.groupId); byName.add(set.id); console.log(`  ${set.id} (${set.name}) → ${named.candidate.name}: by card name, ${named.matched.size}/${set.missing.length}`); continue; }
+  unmatchedSets.push(set);
+}const byAbbreviation = [...supplement.values()].reduce((total, map) => total + map.size, 0);
 console.log(`TCGplayer by abbreviation: ${byAbbreviation} images for ${supplement.size} sets; ${unmatchedSets.length} sets have no group with their code.`);
 // Second pass: groups published around the set's release date that hold most of the wanted numbers. A group that belongs to another TCGdex set by
 // abbreviation is never borrowed (the TCGdex "SM4p" may borrow "SM4+"), and a group claimed by several sets (trainer kits with two decks) is
@@ -74,7 +103,14 @@ for (const set of unmatchedSets) {
   const time = Date.parse(set.releaseDate);
   const near = Number.isFinite(time) ? groups.filter(group => Math.abs(Date.parse(group.publishedOn) - time) <= 14 * 86400000 && (!claimed.has(fold(group.abbreviation)) || fold(set.id).replace(/p$/, '') === fold(group.abbreviation))) : [];
   for (const group of near) await loadGroup(group);
-  const group = pickGroupByDate(set, near, candidate => productsOf.get(candidate.groupId), set.missing.map(card => numberKey(card.localId)));
+  let pool2 = near, group = null;
+  while (pool2.length) {
+    const pick = pickGroupByDate(set, pool2, candidate => productsOf.get(candidate.groupId), set.missing.map(card => numberKey(card.localId)));
+    if (!pick) break;
+    if (await verify(set, pick)) { group = pick; break; }
+    console.log(`  ${set.id}: group "${pick.name}" fits the dates and numbers but not the cards, rejected`);
+    pool2 = pool2.filter(candidate => candidate !== pick);
+  }
   if (group) dated.set(set, group);
 }
 const shared = new Map();
@@ -99,7 +135,6 @@ console.log(`TCGplayer: ${fromTcgplayer} images for ${supplement.size} sets; ${u
 // Third pass (Japanese): vintage sets whose cards have no printed numbers. Pokémon cards are matched to the TCGplayer products by species,
 // HP, type and stage; trainers and energies cannot be matched (their names are Japanese here) and stay without an image.
 if (language === 'ja' && unmatchedSets.length) {
-  const species = await speciesNames();
   const rawProducts = new Map();
   const productsFor = async group => { if (!rawProducts.has(group.groupId)) rawProducts.set(group.groupId, tcgplayerCardProducts((await getJson(`https://tcgcsv.com/tcgplayer/${TCGCSV_CATEGORY[language]}/${group.groupId}/products`, `tcgcsv-${language}-${group.groupId}`)).results)); return rawProducts.get(group.groupId); };
   const left = [];

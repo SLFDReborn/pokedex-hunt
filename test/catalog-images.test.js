@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {numberKey,tcgplayerCards,pickTcgplayerGroup,pickGroupByDate,pickProductByName,tcgplayerCardProducts,rankNumberlessGroups,matchVintageCards,largeImageUrl,pokemontcgSetFor,pokemontcgImageUrl,validateSupplement,applySupplement,SUPPLEMENT_FORMAT} from '../catalog-images.js';
+import {numberKey,tcgplayerCards,pickTcgplayerGroup,pickGroupByDate,pickProductByName,nameAgreement,agrees,matchByName,tcgplayerCardProducts,rankNumberlessGroups,matchVintageCards,largeImageUrl,pokemontcgSetFor,pokemontcgImageUrl,validateSupplement,applySupplement,SUPPLEMENT_FORMAT} from '../catalog-images.js';
 
 const product=(name,number,id)=>({name,imageUrl:`https://tcgplayer-cdn.tcgplayer.com/product/${id}_200w.jpg`,extendedData:number?[{name:'Number',value:number}]:[]});
 
@@ -97,4 +97,16 @@ test('numberless groups are ranked by date and size, with no-rarity printings la
  const ranked=rankNumberlessGroups({releaseDate:'1996-10-20'},groups,group=>new Array(sizes[group.groupId]),100,14).map(group=>group.groupId);
  assert.deepEqual(ranked,[2,1]);
  assert.deepEqual(rankNumberlessGroups({releaseDate:'1996-10-20'},groups,group=>new Array(sizes[group.groupId]),100,400).map(group=>group.groupId),[2,4,1]);
+});
+test('a group is rejected when its numbers exist but its products are other cards; a Classic Collection is matched by name',()=>{
+ const main=tcgplayerCards([product('Greninja ex - 021/128','21/128',1),product('Sylveon ex','1/128',2),product('Espeon','2/128',3),product('Umbreon','3/128',4)]);
+ const classic=tcgplayerCards([product('Charizard','4/102',10),product('Pikachu & Zekrom GX','33/181',11),product('Delcatty','5/109',12),product('Charizard ex','6/102',13)]);
+ const cards=[{localId:'001',name:'Charizard'},{localId:'002',name:'Delcatty'},{localId:'003',name:'Pikachu & Zekrom GX'}];
+ assert.equal(agrees(nameAgreement(cards,main)),false);
+ assert.deepEqual(nameAgreement([{localId:'001',name:'Sylveon ex'},{localId:'002',name:'Espeon'}],main),{checked:2,agreed:2});
+ assert.equal(agrees({checked:0,agreed:0}),false);
+ const named=matchByName(cards,classic);
+ assert.deepEqual([...named.keys()],['001','002','003']);
+ assert.equal(named.get('001'),'https://tcgplayer-cdn.tcgplayer.com/product/10_200w.jpg');
+ assert.equal(matchByName([{localId:'1',name:'Charizard'},{localId:'2',name:'Charizard'}],classic).size,0);
 });

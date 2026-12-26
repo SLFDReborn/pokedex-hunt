@@ -3,11 +3,17 @@
 // open() / update(); everything else (saving, wishlists) stays in the callbacks they supply.
 //
 // view: {key, title, subtitle, image, facts: [[label, value]], finishes: [{code, label, quantity}], editable, saving, note,
+//        versions: [{key, label, copies, current}] (printings with the same art) + openVersion(key),
 //        adjust(code, delta), remove(), wishlist: {load() → {lists: [{id, name, detail}], selectedId, modes: [{code, label}], note}, add(listId, mode) → message} | null, onClose()}
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 export const totalCopies = view => (view?.finishes || []).reduce((sum, finish) => sum + (Number(finish.quantity) || 0), 0);
 export const copiesText = count => count > 0 ? `${count} ${count === 1 ? 'copy' : 'copies'} owned` : 'No copies owned';
+
+export function versionsHtml(versions) {
+  if (!versions || versions.length < 2) return '';
+  return '<h3>' + versions.length + ' versions with this art</h3><div class="version-list">' + versions.map(version => '<button type="button" class="version' + (version.current ? ' current' : '') + '" data-version="' + esc(version.key) + '"' + (version.current ? ' aria-current="true"' : '') + '><strong>' + esc(version.label) + '</strong><small>' + esc(copiesText(version.copies)) + '</small></button>').join('') + '</div>';
+}
 
 export function factsHtml(facts) {
   const rows = (facts || []).filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== '');
@@ -42,6 +48,8 @@ export function setupCardDetail({confirmRemove = message => globalThis.confirm(m
     $('cardDetailTitle').textContent = view.title || '';
     $('cardDetailSub').textContent = view.subtitle || '';
     $('cardDetailImage').innerHTML = view.image ? `<img src="${esc(view.image)}" data-fallback="${esc(view.imageFallback || '')}" alt="${esc(view.title)}" decoding="async">` : '<div class="card-preview">No image available</div>';
+    $('cardDetailVersions').innerHTML = versionsHtml(view.versions);
+    $('cardDetailVersions').hidden = !view.versions || view.versions.length < 2;
     $('cardDetailFacts').innerHTML = factsHtml(view.facts);
     $('cardDetailOwned').innerHTML = ownedHtml(view);
     $('cardDetailRemove').hidden = !(view.editable && totalCopies(view) > 0 && view.remove);
@@ -76,6 +84,10 @@ export function setupCardDetail({confirmRemove = message => globalThis.confirm(m
   $('cardDetailDialog').addEventListener('close', () => { const closed = view; view = null; panel = null; token++; closed?.onClose?.(); });
   $('cardDetailDialog').addEventListener('click', event => { if (event.target === $('cardDetailDialog')) close(); });
 
+  $('cardDetailVersions').addEventListener('click', event => {
+    const button = event.target.closest?.('[data-version]');
+    if (button && view?.openVersion && button.dataset.version !== view.key) view.openVersion(button.dataset.version);
+  });
   $('cardDetailOwned').addEventListener('click', event => {
     const button = event.target.closest('[data-delta]'), row = button?.closest('[data-finish]');
     if (button && row && view?.editable && !view.saving) view.adjust(row.dataset.finish, Number(button.dataset.delta));

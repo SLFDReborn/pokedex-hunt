@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {copiesText,totalCopies,ownedHtml,factsHtml,listPanelHtml} from '../card-detail.js';
+import {copiesText,totalCopies,ownedHtml,factsHtml,listPanelHtml,versionsHtml} from '../card-detail.js';
 import {multiSelectSummary,createMultiSelect} from '../multiselect.js';
+import {energyIcon,inkIcon,inkIcons,pokemonTypeIcons,pokemonTypes,rarityTierOf,passesAny,energyCodesOf,inkCodesOf,ENERGY_TYPES,INK_TYPES} from '../card-filters.js';
 import {mergeIndexes,cardFacts,collectionCard} from '../pokemon-collection-core.js';
 
 test('the popup says how many copies are owned and only lets owners change them',()=>{
@@ -46,4 +47,38 @@ test('Pokémon filters merge across languages and the popup lists the card detai
  const card=collectionCard({id:'11111111-1111-4111-8111-111111111111',externalId:'sv1-7',name:'Pikachu',collectorNumber:'7',language:'ja',setName:'Scarlet',setCode:'SVI',finishes:['normal'],
   traits:[{type:'card_kind',label:'Pokémon'},{type:'pokemon_type',label:'Lightning'},{type:'stage',label:'Basic'}],subjects:[{kind:'species',code:'25',name:'Pikachu'}],attributes:{hp:60},illustrator:'Ken'});
  assert.deepEqual(Object.fromEntries(cardFacts(card,code=>({ja:'Japanese'}[code]))),{Set:'Scarlet (SVI)',Number:'7',Language:'Japanese','Card type':'Pokémon','Energy type':'Lightning',Stage:'Basic','Pokémon':'Pikachu #25',HP:60,Illustrator:'Ken'});
+});
+
+test('the popup lists the versions with the same art and marks the current one',()=>{
+ assert.equal(versionsHtml([{key:'a',label:'One',copies:0,current:true}]),'');
+ const html=versionsHtml([{key:'a',label:'Set 13 · 126/207',copies:2,current:true},{key:'b',label:'Set 13 · 12/P4',copies:0,current:false}]);
+ assert.match(html,/2 versions with this art/);assert.match(html,/data-version="a" aria-current="true"/);assert.match(html,/2 copies owned/);assert.match(html,/data-version="b"[^>]*><strong>Set 13 · 12\/P4<\/strong><small>No copies owned/);
+});
+test('type icons exist for every Pokémon energy type and Lorcana ink, and unknown values give none',()=>{
+ for(const type of ENERGY_TYPES)assert.match(energyIcon(type.label),new RegExp(`aria-label="${type.label}"`));
+ for(const ink of INK_TYPES)assert.match(inkIcon(ink.label),new RegExp(`aria-label="${ink.label}"`));
+ assert.equal(energyIcon('Plasma'),'');assert.equal(inkIcon(''),'');
+ assert.equal((inkIcons('Amber-Steel').match(/type-icon"/g)||[]).length,2);assert.equal(inkIcons(''),'');assert.equal(inkIcons(['Ruby']).includes('Ruby'),true);
+ const fromTraits={traits:[{type:'card_kind',label:'Pokémon'},{type:'pokemon_type',label:'Fire'},{type:'pokemon_type',label:'Water'}]};
+ assert.deepEqual(pokemonTypes(fromTraits),['Fire','Water']);assert.deepEqual(pokemonTypes({types:['Grass']}),['Grass']);
+ assert.equal((pokemonTypeIcons(fromTraits).match(/type-icon"/g)||[]).length,2);assert.equal(pokemonTypeIcons({traits:[]}),'');
+ assert.deepEqual([energyCodesOf(fromTraits),inkCodesOf({color:'Amber-Steel'}),inkCodesOf({ink:['Ruby']})],[['fire','water'],['amber','steel'],['ruby']]);
+});
+
+test('rarity groups come from the catalogue tier or the printed name, and a filter passes a card with any selected value',()=>{
+ assert.deepEqual([{rarityTier:'secret'},{rarity:'Rare Holo'},{rarity:'Common'},{rarity:'Promo'},{rarity:'Weird'},{rarityTier:'unknown',rarity:'Uncommon'},{}].map(rarityTierOf),['secret','rare','common','promo','unknown','uncommon','unknown']);
+ assert.equal(passesAny(new Set(),['x']),true);assert.equal(passesAny(null,['x']),true);
+ assert.equal(passesAny(new Set(['a','b']),['b','c']),true);assert.equal(passesAny(new Set(['a']),['c']),false);assert.equal(passesAny(new Set(['a']),[]),false);
+});
+
+test('a filter multiselect reads Any until something is chosen and offers Clear',()=>{
+ const options=[{id:'f',label:'Fire',icon:'<i>🔥</i>'},{id:'w',label:'Water'}];
+ assert.equal(multiSelectSummary(options,new Set(),'energy types',true),'Any');assert.equal(multiSelectSummary(options,new Set(['w']),'x',true),'Water');assert.equal(multiSelectSummary(options,new Set(['f','w']),'x',true),'2 selected');
+ const root={innerHTML:'',addEventListener(name,fn){this[name]=fn;}},changes=[];
+ const select=createMultiSelect(root,{label:'Energy',filter:true,onChange:ids=>changes.push([...ids]),doc:null});
+ assert.match(root.innerHTML,/disabled/);select.setOptions(options,[]);
+ root.click({target:{closest:s=>s==='[data-ms-toggle]'?{}:null}});
+ assert.match(root.innerHTML,/<i>🔥<\/i>/);assert.match(root.innerHTML,/data-ms-none>Clear/);assert.doesNotMatch(root.innerHTML,/data-ms-all/);
+ root.change({target:{closest:s=>s==='[data-ms-id]'?{checked:true,dataset:{msId:'f'}}:null}});assert.deepEqual(changes,[['f']]);
+ root.click({target:{closest:s=>s==='[data-ms-none]'?{}:null}});assert.deepEqual(changes.at(-1),[]);assert.match(root.innerHTML,/multiselect-value">Any</);
 });

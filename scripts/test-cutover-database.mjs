@@ -158,7 +158,7 @@ export async function testCutover({admin, actor, check, alice, bob, claire, outs
   const all = await hunt(alice, [list2]);
   assert.deepEqual(all.map(card => card.id), ['audit-2', 'qa99-001', 'qa99-002']);
   const reference = (await actor(alice, "select public.catalog_cards_by_external_ids('pokemon','en',$1) data", [['qa99-001']]))[0].data.map(pokemonCardFromCatalog)[0];
-  delete reference.uuid; delete reference.rarityTier;
+  delete reference.uuid; delete reference.rarityTier; delete reference.types; // migration 036 adds the types later
   assert.deepEqual(all.find(card => card.id === 'qa99-001'), reference);
   assert.deepEqual((await hunt(alice, [list2], ['qa99'])).map(card => card.id), ['qa99-001', 'qa99-002']);
   assert.deepEqual((await hunt(alice, [list2], null, '', 1)).map(card => card.id), ['audit-2']);

@@ -1,25 +1,26 @@
-import {setupLorcana} from './lorcana.js?v=0.14.4';
-import {setupCardDetail} from './card-detail.js?v=0.14.4';
-import {createMultiSelect} from './multiselect.js?v=0.14.4';
-import {autoLoadMore} from './auto-more.js?v=0.14.4';
-import {setupLorcanaLists} from './lorcana-lists.js?v=0.14.4';
-import {setupLorcanaHunt} from './lorcana-hunt.js?v=0.14.4';
-import {setupPokemonCollection} from './pokemon-collection.js?v=0.14.4';
-import {imageDisplayUrl} from './image-policy.js?v=0.14.4';
-import {refreshSavedCards,mergeCatalogueMetadata} from './catalogue-cache.js?v=0.14.4';
-import {exactIdentity,exactKey,decodeCollectionBackup,mergeCollection} from './collection.js?v=0.14.4';
-import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.14.4';
-import {demo} from './demo.js?v=0.14.4';
-import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.14.4';
-import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue,clearSavedImages} from './images.js?v=0.14.4';
-import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.14.4';
-import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.14.4';
-import {sharedCatalogueIndex,sharedCardsByIds,searchSharedCards,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex,pokemonCatalogueLanguages,languageName} from './shared-catalogue.js?v=0.14.4';
-import {setupCatalogDatabaseAdmin} from './catalog-admin.js?v=0.14.4';
-import {setupSocialFinds} from './social-finds.js?v=0.14.4';
-import {setupDexImport} from './dextcg-import.js?v=0.14.4';
-import {createSharingLoader} from './list-sharing.js?v=0.14.4';
-import {setupTestAccounts} from './test-accounts.js?v=0.14.4';
+import {setupLorcana} from './lorcana.js?v=0.15.0';
+import {setupCardDetail} from './card-detail.js?v=0.15.0';
+import {createMultiSelect} from './multiselect.js?v=0.15.0';
+import {autoLoadMore} from './auto-more.js?v=0.15.0';
+import {energyIcon,pokemonTypeIcons,ENERGY_TYPES,TIER_OPTIONS,rarityTierOf,passesAny,energyCodesOf} from './card-filters.js?v=0.15.0';
+import {setupLorcanaLists} from './lorcana-lists.js?v=0.15.0';
+import {setupLorcanaHunt} from './lorcana-hunt.js?v=0.15.0';
+import {setupPokemonCollection} from './pokemon-collection.js?v=0.15.0';
+import {imageDisplayUrl} from './image-policy.js?v=0.15.0';
+import {refreshSavedCards,mergeCatalogueMetadata} from './catalogue-cache.js?v=0.15.0';
+import {exactIdentity,exactKey,decodeCollectionBackup,mergeCollection} from './collection.js?v=0.15.0';
+import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.15.0';
+import {demo} from './demo.js?v=0.15.0';
+import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.15.0';
+import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue,clearSavedImages} from './images.js?v=0.15.0';
+import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.15.0';
+import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.15.0';
+import {sharedCatalogueIndex,sharedCardsByIds,searchSharedCards,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex,pokemonCatalogueLanguages,languageName} from './shared-catalogue.js?v=0.15.0';
+import {setupCatalogDatabaseAdmin} from './catalog-admin.js?v=0.15.0';
+import {setupSocialFinds} from './social-finds.js?v=0.15.0';
+import {setupDexImport} from './dextcg-import.js?v=0.15.0';
+import {createSharingLoader} from './list-sharing.js?v=0.15.0';
+import {setupTestAccounts} from './test-accounts.js?v=0.15.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const trustedUrl=s=>{try{const u=new URL(s);return u.protocol==='https:'?u.href:'./icon.svg'}catch{return './icon.svg'}};
@@ -202,9 +203,14 @@ $('backToSets').onclick=()=>setShopStep('sets');
 const onShopLayoutChange=()=>{if(mobileShop.matches&&$('shop').dataset.step==='sets'){$('setList').hidden=false;$('setToggle').textContent='Hide sets';$('setToggle').setAttribute('aria-expanded','true')}};
 if(mobileShop.addEventListener)mobileShop.addEventListener('change',onShopLayoutChange);else mobileShop.addListener?.(onShopLayoutChange);
 function exactMatchesFilters(card,target){
- if(!target||!chosen.has(card.setId))return false;const priority=$('shopPriority').value;if(priority!=='all'&&target.priority!==priority)return false;const rarity=$('rarityFilter').value,rar=String(card.rarity||'').toLowerCase();if(rarity==='bulk'&&!['common','uncommon'].includes(rar))return false;if(rarity==='standard'&&!['common','uncommon','rare','rare holo','holo rare'].includes(rar))return false;const query=$('cardSearch').value.trim().toLowerCase();return !query||[card.name,card.localId,card.id,card.setId].some(value=>String(value).toLowerCase().includes(query));
+ if(!target||!chosen.has(card.setId))return false;const priority=$('shopPriority').value;if(priority!=='all'&&target.priority!==priority)return false;const query=$('cardSearch').value.trim().toLowerCase();return !query||[card.name,card.localId,card.id,card.setId].some(value=>String(value).toLowerCase().includes(query));
 }
 let huntFindBusy=false;
+let huntEnergy=new Set(),huntRarities=new Set();
+const huntEnergySelect=createMultiSelect($('huntEnergy'),{label:'Energy',noun:'energy types',filter:true,onChange:ids=>{huntEnergy=ids;limit=60;renderCards()}});
+const huntRaritySelect=createMultiSelect($('huntRarity'),{label:'Rarity',noun:'rarities',filter:true,onChange:ids=>{huntRarities=ids;limit=60;renderCards()}});
+huntEnergySelect.setOptions(ENERGY_TYPES.map(type=>({id:type.code,label:type.label,icon:energyIcon(type.label)})),huntEnergy);
+huntRaritySelect.setOptions(TIER_OPTIONS.map(tier=>({id:tier.code,label:tier.label})),huntRarities);
 const huntExclusions=new Map();
 function excludedHuntLists(){const account=syncState.user?.id||'local';if(!huntExclusions.has(account))huntExclusions.set(account,new Set());return huntExclusions.get(account)}
 function shoppingTargets({huntOnly=false}={}){
@@ -227,13 +233,13 @@ function results(){
  const exactTargets=new Map();for(const list of lists){const grouped=new Map();for(const target of Object.values(byList[list.listId]?.cards||{})){if(target.quantity<1)continue;if(!grouped.has(target.cardId))grouped.set(target.cardId,[]);grouped.get(target.cardId).push(target)}exactTargets.set(list.listId,grouped)}
  return [...catalogue.values()].map(card=>{
   const markers=[];let activeSpecies=null,activeExact=null;
-  for(const list of lists){const targets=byList[list.listId]||{wants:{},quantities:{},cards:{}},species=matches(card,targets.wants||{},chosen,$('rarityFilter').value,$('shopPriority').value,$('cardSearch').value),exactMatches=(exactTargets.get(list.listId)?.get(card.id)||[]).filter(target=>exactMatchesFilters(card,target));
+  for(const list of lists){const targets=byList[list.listId]||{wants:{},quantities:{},cards:{}},species=matches(card,targets.wants||{},chosen,'all',$('shopPriority').value,$('cardSearch').value),exactMatches=(exactTargets.get(list.listId)?.get(card.id)||[]).filter(target=>exactMatchesFilters(card,target));
    if(species){const quantity=species.matched.reduce((sum,dex)=>sum+(targets.quantities?.[dex]||1),0);markers.push({list,shape:'circle',priority:species.priority,quantity,matched:species.matched});if(list.listId===activeId)activeSpecies=species}
    for(const exactMatch of exactMatches){markers.push({list,shape:'square',priority:exactMatch.priority,quantity:exactMatch.quantity,target:exactMatch});if(list.listId===activeId&&!activeExact)activeExact=exactMatch}
   }
   if(!markers.length)return null;markers.sort((a,b)=>(a.list.permission==='viewer')-(b.list.permission==='viewer')||a.list.name.localeCompare(b.list.name));
   return {...card,markers,matched:activeSpecies?.matched||[],speciesPriority:activeSpecies?.priority||null,exactTarget:activeExact,ownedMatch:markers.some(marker=>marker.list.permission!=='viewer'),priority:markers.some(marker=>marker.priority==='red')?'red':'orange'};
- }).filter(Boolean).sort((a,b)=>Number(b.ownedMatch)-Number(a.ownedMatch)||sortResults(a,b));
+ }).filter(card=>card&&passesAny(huntRarities,[rarityTierOf(card)])&&passesAny(huntEnergy,energyCodesOf(card))).sort((a,b)=>Number(b.ownedMatch)-Number(a.ownedMatch)||sortResults(a,b));
 }
 function targetMarkers(card){return `<div class="list-target-markers">${card.markers.map(marker=>{const viewer=marker.list.permission==='viewer',kind=marker.shape==='circle'?'Pokémon target':'Exact-card target',quantity=marker.quantity>1?`<span class="marker-quantity">×${marker.quantity}</span>`:'';return `<span class="list-target-marker ${marker.shape} ${marker.priority}${viewer?' viewer':''}" title="${esc(marker.list.name)} · ${kind} · ${marker.priority==='red'?'Need':'Upgrade'} ×${marker.quantity}${viewer?' · view only':''}" aria-label="${esc(marker.list.name)}: ${kind}, ${marker.priority==='red'?'need':'upgrade'}, quantity ${marker.quantity}${viewer?', view only':''}">${esc(marker.list.marker||'?')}${quantity}</span>`}).join('')}</div>`}
 const queueImage=createImageQueue(4);
@@ -257,7 +263,7 @@ const previewObserver='IntersectionObserver'in window?new IntersectionObserver(e
 function renderCards(){scheduleSharedHunt();updateShopSummary();const rows=results(),setMap=new Map(db.sets.map(s=>[s.id,s]));let missing=[...new Set(Object.values(shoppingTargets({huntOnly:true}).byList).flatMap(target=>Object.keys(target.wants)))].filter(n=>db.mode==='targeted'&&!db.covered.includes(Number(n))).length;
  const info=configured?(navigator.onLine?'':'Offline · showing saved cards only'):db.mode==='sample'?'Sample catalogue only — download the database in Profile.':missing?`${missing} wants not downloaded yet — update the database.`:'';
  $('resultCount').textContent=(chosen.size?`${rows.length} matching cards · ${chosen.size} selected set${chosen.size===1?'':'s'}`:'Select one or more sets to see cards.')+(info?' · '+info:'');
- $('cardGrid').innerHTML=rows.length?rows.slice(0,limit).map(c=>{const s=setMap.get(c.setId)||{};return `<article class="card ${c.priority==='orange'?'orangeborder':''}">${targetMarkers(c)}<div class="card-preview" data-image-id="${esc(c.id)}" aria-label="${esc(c.name)} card image"><span class="image-note">Loading card image…</span></div><h3>${esc(c.name)}</h3><div class="meta">${esc(s.code||c.setId)} · ${esc(c.localId)}${s.official?'/'+s.official:''} · ${esc(c.rarity)}</div><button class="primary" data-hunt-found="${esc(c.id)}" ${huntFindBusy?'disabled':''}>Found</button></article>`}).join(''):empty(!chosen.size?'Choose a set above.':!shoppingTargets({huntOnly:true}).lists.length?'Include at least one list in step 1.':'No matching cards across the included lists for these filters.');
+ $('cardGrid').innerHTML=rows.length?rows.slice(0,limit).map(c=>{const s=setMap.get(c.setId)||{};return `<article class="card ${c.priority==='orange'?'orangeborder':''}">${targetMarkers(c)}<div class="card-preview" data-image-id="${esc(c.id)}" aria-label="${esc(c.name)} card image"><span class="image-note">Loading card image…</span></div><h3>${esc(c.name)}</h3><div class="meta">${esc(s.code||c.setId)} · ${esc(c.localId)}${s.official?'/'+s.official:''} · ${esc(c.rarity)}</div><div class="card-foot"><span class="foot-note"></span>${pokemonTypeIcons(c)}</div><button class="primary" data-hunt-found="${esc(c.id)}" ${huntFindBusy?'disabled':''}>Found</button></article>`}).join(''):empty(!chosen.size?'Choose a set above.':!shoppingTargets({huntOnly:true}).lists.length?'Include at least one list in step 1.':'No matching cards across the included lists for these filters.');
  $('more').hidden=rows.length<=limit;
  if(previewObserver)previewObserver.disconnect();
  const cards=new Map(rows.slice(0,limit).map(c=>[c.id,c]));
@@ -316,7 +322,7 @@ function renderSync(){
 function render(){const species=Object.keys(wants);$('dbStatus').textContent=configured?`Shared catalogue in Supabase · ${db.cards.length.toLocaleString()} cards saved on this device`:db.mode==='sample'?'Sample catalogue · not complete':`${db.mode==='full'?'Full English catalogue downloaded':'Catalogue for downloaded wants only'} · ${db.sets.length} sets · ${db.cards.length.toLocaleString()} Pokémon cards · ${db.updated?new Date(db.updated).toLocaleString():''}`;renderWants();renderExact();renderSets();renderCards();renderSync();const readOnly=configured&&!editingAllowed();document.querySelectorAll('[data-move],[data-done],[data-more-species],[data-move-exact],[data-more-exact],[data-found-exact],[data-add-exact],#addForm textarea,#addForm button,#importMode,#importFile').forEach(element=>element.disabled=readOnly)}
 for(const id of ['wantSearch','wantFilter'])$(id).addEventListener('input',renderWants);
 $('exactWantSearch').addEventListener('input',renderExact);$('exactWantFilter').addEventListener('input',renderExact);
-$('setSearch').addEventListener('input',renderSets);for(const id of ['cardSearch','rarityFilter','shopPriority'])$(id).addEventListener('input',()=>{limit=60;renderCards()});
+$('setSearch').addEventListener('input',renderSets);for(const id of ['cardSearch','shopPriority'])$(id).addEventListener('input',()=>{limit=60;renderCards()});
 $('clearSets').onclick=()=>{chosen.clear();limit=60;renderSets();renderCards()};
 $('setToggle').onclick=()=>{$('setList').hidden=!$('setList').hidden;$('setToggle').textContent=$('setList').hidden?'Show sets':'Hide sets';$('setToggle').setAttribute('aria-expanded',String(!$('setList').hidden))};
 $('more').onclick=()=>{limit+=60;renderCards()};

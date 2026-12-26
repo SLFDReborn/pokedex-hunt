@@ -336,3 +336,44 @@ details.fold[open]>summary::after{content:"▴"}
 details.fold>:not(summary){margin-top:10px}
 .management details.panel{display:block}
 .profile-counts{margin:0 0 16px}
+
+/* ---- variants: printings with the same art */
+.group-toggle{display:inline-flex;align-items:center;gap:8px;font-size:.88rem;font-weight:600;min-height:44px;cursor:pointer;white-space:nowrap}
+.group-toggle input{width:20px;height:20px;min-height:20px;accent-color:var(--accent)}
+.version-badge{display:inline-block;margin-left:5px;padding:1px 7px;border-radius:5px;background:#e0eaee;color:#285864;font-size:.68rem;font-weight:800}
+.detail-versions h3{margin:0 0 8px;font-size:.95rem}
+.version-list{display:grid;gap:6px;margin-bottom:12px}
+.version{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;background:#f1f6f9;color:var(--ink);border:2px solid transparent;font-weight:600;font-size:.86rem}
+.version small{color:var(--muted);font-weight:600}
+.version.current{border-color:var(--accent);background:#e2f0f0}
+.variant-block{border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
+.variant-block>.variant-label{font-size:.76rem;font-weight:700;color:var(--muted);margin:0 0 4px}
+
+/* ---- type icons and filter multiselects */
+.type-icons{display:inline-flex;gap:3px;vertical-align:middle;margin-left:6px}
+.type-icon{width:18px;height:18px;border-radius:50%;background:var(--c);display:inline-grid;place-items:center;flex:none;box-shadow:0 0 0 1px #0002 inset}
+.type-icon svg{width:12px;height:12px;fill:#fff}
+.multiselect-option .type-icon{width:22px;height:22px}.multiselect-option .type-icon svg{width:14px;height:14px}
+.multiselect.filter{flex:1 1 140px;min-width:0}
+.browse-filters>.multiselect{flex:1 1 140px;min-width:0}
+.multiselect.filter .multiselect-button{min-height:44px;padding:8px 12px}
+.group-toggle input,.multiselect-option input{flex:none;width:20px;min-width:20px}
+.multiselect-panel{max-width:calc(100vw - 16px)}
+
+/* ---- standard tile layout: art, title (2 lines), details (2 lines), then a footer pinned to the bottom (status left, type icons right); badges sit on the art */
+.card h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em}
+.card .meta{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em;margin:0}
+.card-art{position:relative}
+.card-badges{position:absolute;left:6px;bottom:6px;display:flex;gap:4px}
+.card-badges .version-badge,.card-badges .lang-badge{margin:0;background:#fffffff0;box-shadow:0 1px 3px #0003}
+.card-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:24px;margin-top:auto}
+.card-foot .type-icons{margin:0 0 0 auto;flex:none}
+.foot-note{font-size:.72rem;font-weight:700;color:var(--muted)}
+.card-foot~button{margin-top:0}.card-foot .owned-line,.card-foot .foot-note{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.74rem}
+.card-foot .type-icon{width:16px;height:16px}.card-foot .type-icon svg{width:10px;height:10px}
+
+/* Lorcana: the character as title, the version name as a smaller subtitle */
+.card-heading{min-height:2.5em}
+.card-heading h3{min-height:0}
+.card-heading.has-sub h3{-webkit-line-clamp:1}
+.card-subtitle{margin:1px 0 0;font-size:.76rem;line-height:1.25;font-weight:600;color:var(--muted);display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}

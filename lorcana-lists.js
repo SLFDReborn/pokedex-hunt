@@ -1,4 +1,4 @@
-import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.14.4';
+import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.15.0';
 
 const SELECTED_KEY=userId=>`dex-hunt-lorcana-list-v1:${userId}`;
 
@@ -33,13 +33,15 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue}) {
     $('lorcanaListSettings').disabled=!owner()||!online()||busy;
     $('lorcanaListCollection').innerHTML=collectionOptions(list?.collectionId||'');
     $('lorcanaListCollection').disabled=!owner()||!online()||busy;
+    $('lorcanaListVariants').value=list?.variants==='all'?'all':'grouped';
+    $('lorcanaListVariants').disabled=!owner()||!online()||busy;
     $('lorcanaListAdd').disabled=!editable();
     $('lorcanaListEdit').disabled=!signedIn;
     $('lorcanaListRefresh').disabled=!signedIn||!online()||busy;
     $('lorcanaListLoaded').textContent=signedIn&&loadedAt?`Last loaded ${loadedAt.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}. Use Refresh to see changes other people made.`:'';
     $('lorcanaListName').textContent=!signedIn?'Not signed in':list?.name||(lists.length?'Loading…':'No wishlist yet');
     $('lorcanaListAccess').textContent=!signedIn?'':!list?(lists.length?'':'Create one to start collecting wants.')
-      :list.permission==='owner'?(list.collectionId?`Hunt compares it with ${collectionName(list.collectionId)}`:'No collection linked'):'View only';
+      :list.permission==='owner'?(list.collectionId?`Hunt compares it with ${collectionName(list.collectionId)}${list.variants==='all'?' · master set':''}`:'No collection linked'):'View only';
   }
   function renderWants(){
     const holder=$('lorcanaWants');
@@ -100,6 +102,12 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue}) {
     finally{if(current(token)){busy=false;render();}}
   }
   $('lorcanaListSelect').onchange=()=>{const id=$('lorcanaListSelect').value;if(id&&id!==selectedId)selectList(id);};
+  $('lorcanaListVariants').onchange=async()=>{
+    if(!owner())return;const id=selectedId,value=$('lorcanaListVariants').value==='all'?'all':'grouped';busy=true;render();status('Saving…');
+    try{await setListVariants(rpc,id,value);if(id===selectedId){list.variants=value;const l=lists.find(x=>x.id===id);if(l)l.variants=value;status(value==='all'?'Master set: every printing is wanted separately.':'Printings with the same art count as one card.');}}
+    catch(error){status(error.message);}
+    finally{busy=false;render();}
+  };
   $('lorcanaListCollection').onchange=async()=>{
     if(!owner())return;const id=selectedId,value=$('lorcanaListCollection').value||null;busy=true;render();status('Saving…');
     try{await setListCollection(rpc,id,value);if(id===selectedId){list.collectionId=value;const l=lists.find(x=>x.id===id);if(l)l.collectionId=value;status('Collection link saved.');}}

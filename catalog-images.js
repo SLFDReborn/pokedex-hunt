@@ -5,7 +5,7 @@ export const SUPPLEMENT_FORMAT = 'tcg-hunt-image-supplement';
 export const ALLOWED_IMAGE_HOSTS = ['tcgplayer-cdn.tcgplayer.com', 'images.pokemontcg.io'];
 export const MAX_IMAGES_PER_CALL = 1000;
 
-const fold = value => String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+export const fold = value => String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // "001/078", "001" and "1" are the same card number; promo numbers such as "SWSH001" or "TG01" stay as written (lower-cased).
 export function numberKey(value) {
@@ -20,7 +20,7 @@ const extended = (product, name) => (product.extendedData || []).find(entry => e
 
 // Number key → image URL of the card's base product; variants (Mirror Holo, stamps…) have longer names, so the shortest name wins.
 export function tcgplayerCards(products) {
-  const byNumber = new Map(), totals = new Map(), candidates = new Map();
+  const byNumber = new Map(), totals = new Map(), candidates = new Map(), all = [];
   for (const product of products || []) {
     const number = extended(product, 'Number');
     if (!number || !/^https:\/\//.test(product.imageUrl || '')) continue;
@@ -28,13 +28,43 @@ export function tcgplayerCards(products) {
     if (!known || String(product.name).length < known.name.length) byNumber.set(key, {name: String(product.name), url: product.imageUrl});
     if (!candidates.has(key)) candidates.set(key, []);
     candidates.get(key).push({name: String(product.name), url: product.imageUrl});
+    all.push({name: String(product.name), url: product.imageUrl});
     const total = printedTotal(number);
     if (total) totals.set(total, (totals.get(total) || 0) + 1);
   }
   const total = [...totals].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? null;
-  return {images: new Map([...byNumber].map(([key, card]) => [key, card.url])), candidates, printedTotal: total};
+  return {images: new Map([...byNumber].map(([key, card]) => [key, card.url])), candidates, products: all, printedTotal: total};
 }
 
+// A group is only trusted when its products are the set's cards, not merely when the numbers exist (a main set holds numbers 1-30 as well as
+// its Classic Collection). Counts the cards whose product at the same number carries the card's English name.
+export function nameAgreement(cards, found) {
+  let checked = 0, agreed = 0;
+  for (const card of cards) {
+    const products = found.candidates.get(numberKey(card.localId)), needle = fold(card.name);
+    if (!products || !needle) continue;
+    checked++;
+    if (products.some(product => fold(product.name).includes(needle))) agreed++;
+  }
+  return {checked, agreed};
+}
+export const agrees = ({checked, agreed}, ratio = 0.7) => checked > 0 && agreed / checked >= ratio;
+
+// Sets whose products carry other numbers than TCGdex (a Classic Collection reprints cards under their original numbers): cards are matched by
+// name alone. A name that fits several products only counts when exactly one product is named exactly that; two cards never share a product.
+export function matchByName(cards, found) {
+  const choice = new Map(), claims = new Map();
+  for (const card of cards) {
+    const needle = fold(card.name);
+    if (!needle) continue;
+    let fits = (found.products || []).filter(product => fold(product.name).includes(needle));
+    if (fits.length > 1) fits = fits.filter(product => fold(product.name) === needle);
+    if (fits.length !== 1) continue;
+    choice.set(card.localId, fits[0].url);
+    claims.set(fits[0].url, (claims.get(fits[0].url) || 0) + 1);
+  }
+  return new Map([...choice].filter(([, url]) => claims.get(url) === 1));
+}
 // For groups that hold several decks (trainer kits), one number belongs to several products: the product whose name contains the card's name wins.
 // Nothing is returned when no name fits, so a card never gets another card's picture.
 export function pickProductByName(found, number, cardName) {

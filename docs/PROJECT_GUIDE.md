@@ -19,7 +19,7 @@ The feature-by-feature description, including how everything looks, is in [FEATU
 | Client | Static HTML/CSS and browser ES modules in the repository root. **No build step, no bundler, no runtime npm dependencies.** Served by GitHub Pages; locally by `node scripts/serve.mjs`. |
 | Backend | One Supabase project: Postgres with row-level security, Google Auth, and **RPC functions only** (the domain schemas have no browser grants). Schema changes are SQL files in `supabase/migrations/`. |
 | Offline | Service worker `sw.js` (app shell), IndexedDB (catalogue snapshot), `localStorage` (sync journal, snapshots). Details in [ARCHITECTURE.md](ARCHITECTURE.md). |
-| Card data | TCGdex (Pokémon, many languages), PTCG-database (older Japanese), DexTCG-built and TCGplayer/TCGCSV packs (gaps), PokéAPI (species names), LorcanaJSON (Lorcana). `scripts/build-image-supplement.mjs` (images for cards TCGdex lacks, TCGplayer + pokemontcg.io; needs a User-Agent for tcgcsv.com). See [SHARED_CATALOGUE.md](SHARED_CATALOGUE.md). |
+| Card data | TCGdex (Pokémon, many languages), PTCG-database (older Japanese), DexTCG-built and TCGplayer/TCGCSV packs (gaps), PokéAPI (species names), LorcanaJSON (Lorcana). `scripts/build-variant-links.mjs` (Lorcana art groups checked against the images; needs Python + Pillow), `scripts/build-image-supplement.mjs` (images for cards TCGdex lacks, TCGplayer + pokemontcg.io; needs a User-Agent for tcgcsv.com). See [SHARED_CATALOGUE.md](SHARED_CATALOGUE.md). |
 | Tests | Node's built-in test runner for units, a static checker, and an isolated embedded PostgreSQL for SQL integration tests. |
 
 `config.js` holds only the public Supabase URL and publishable key. **Never** put a service-role key, DB password or any secret in the repository.
@@ -68,7 +68,7 @@ npm run test:db        # isolated PostgreSQL, full migration chain (93 checks); 
 npm run version:set -- 0.14.1     # set the version everywhere (see §5)
 ```
 
-Pack builders (run on any machine that can reach GitHub or tcgcsv.com): `scripts/build-catalogue-pack.mjs` (PTCG-database → Japanese/Traditional Chinese pack) and `scripts/build-dextcg-pack.mjs` (DexTCG export + import report → gap packs, optional `--tcgcsv`, `--supplement`). `scripts/build-image-supplement.mjs` (images for cards TCGdex lacks, TCGplayer + pokemontcg.io; needs a User-Agent for tcgcsv.com). See [SHARED_CATALOGUE.md](SHARED_CATALOGUE.md).
+Pack builders (run on any machine that can reach GitHub or tcgcsv.com): `scripts/build-catalogue-pack.mjs` (PTCG-database → Japanese/Traditional Chinese pack) and `scripts/build-dextcg-pack.mjs` (DexTCG export + import report → gap packs, optional `--tcgcsv`, `--supplement`). `scripts/build-variant-links.mjs` (Lorcana art groups checked against the images; needs Python + Pillow), `scripts/build-image-supplement.mjs` (images for cards TCGdex lacks, TCGplayer + pokemontcg.io; needs a User-Agent for tcgcsv.com). See [SHARED_CATALOGUE.md](SHARED_CATALOGUE.md).
 
 ## 5. How changes are made (working agreements)
 

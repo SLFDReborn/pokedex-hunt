@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalogueFromSnapshot,loadLorcanaCatalogue,sortLorcanaCards,matchesLorcanaQuery,lorcanaFilterOptions,lorcanaFacts} from '../lorcana-catalogue.js';
+import {catalogueFromSnapshot,loadLorcanaCatalogue,sortLorcanaCards,matchesLorcanaQuery,lorcanaFilterOptions,lorcanaFacts,groupVariants,versionsOf,splitCardName} from '../lorcana-catalogue.js';
 import {storeCollections,readCollections,chooseCollection,fetchCollectionSnapshot,saveCollectionSnapshot,validCollections} from '../lorcana-collections.js';
 import {validateEntries,previewDreamborn,exportDreamborn,mergeInventory} from '../lorcana-core.js';
 
@@ -35,7 +35,7 @@ test('database snapshot becomes the shape the collection screen browses',()=>{
  assert.deepEqual([catalogue.source,catalogue.language,catalogue.revision,catalogue.generatedOn,catalogue.cards.length],['database','en',5,'2026-12-21T10:00:00Z',2]);
  const [ariel,tendril]=catalogue.cards;
  assert.deepEqual(ariel,{id:ID1,externalId:'1',legacyId:'lorcana:lorcanajson:en:1',source:'lorcanajson',language:'en',name:'Ariel - On Human Legs',setCode:'1',setName:'The First Chapter',number:'1',
-  identifier:'1/204 • EN • 1',image:'https://example.test/a.jpg',rarity:'Uncommon',rarityTier:'',color:'Amber-Steel',franchise:[],kind:'',subtypes:[],variants:['normal','foil'],dreamborn:{setNumber:'1',cardNumber:'1'},sourceListed:true});
+  identifier:'1/204 • EN • 1',image:'https://example.test/a.jpg',rarity:'Uncommon',rarityTier:'',color:'Amber-Steel',family:null,franchise:[],kind:'',subtypes:[],variants:['normal','foil'],dreamborn:{setNumber:'1',cardNumber:'1'},sourceListed:true});
  assert.deepEqual([tendril.image,tendril.color,tendril.dreamborn,tendril.sourceListed,tendril.identifier,tendril.number],[null,'',null,false,'','Vh']);
  for(const bad of [{...snapshot(),game:'pokemon'},{...snapshot(),language:'fr'},{...snapshot(),cards:'x'},{...snapshot(),revision:'abc'},{...snapshot(),cards:[{...raw[0],id:'nope'}]},{...snapshot(),cards:[{...raw[0],name:''}]}])
   assert.throws(()=>catalogueFromSnapshot(bad),/Lorcana/);
@@ -46,9 +46,9 @@ test('the catalogue is downloaded once per dataset revision and survives a bad c
  const store=memoryStore(),calls=[];
  const rpc=revision=>async(name)=>{calls.push(name);if(name==='catalog_info')return {revisions:[{game:'lorcana',language:'en',revision}]};return snapshot(revision);};
  assert.equal((await loadLorcanaCatalogue({rpc:rpc(5),store})).revision,5);
- assert.deepEqual(calls,['catalog_info','catalog_snapshot']);assert.equal(store.map.get('lorcana:en:v2').revision,5);
+ assert.deepEqual(calls,['catalog_info','catalog_snapshot']);assert.equal(store.map.get('lorcana:en:v3').revision,5);
  calls.length=0;await loadLorcanaCatalogue({rpc:rpc(5),store});assert.deepEqual(calls,['catalog_info']);
- calls.length=0;assert.equal((await loadLorcanaCatalogue({rpc:rpc(6),store})).revision,6);assert.deepEqual(calls,['catalog_info','catalog_snapshot']);assert.equal(store.map.get('lorcana:en:v2').revision,6);
+ calls.length=0;assert.equal((await loadLorcanaCatalogue({rpc:rpc(6),store})).revision,6);assert.deepEqual(calls,['catalog_info','catalog_snapshot']);assert.equal(store.map.get('lorcana:en:v3').revision,6);
  calls.length=0;assert.equal((await loadLorcanaCatalogue({rpc:rpc(6),store,online:false})).revision,6);assert.deepEqual(calls,[]);
  assert.equal((await loadLorcanaCatalogue({rpc:async()=>{throw Error('network');},store})).revision,6);
  await assert.rejects(loadLorcanaCatalogue({rpc:rpc(1),store:memoryStore(),online:false}),/Connect once/);
@@ -95,4 +95,19 @@ test('Dreamborn import and export work with database card IDs, and entries accep
  assert.deepEqual(byKey(previewDreamborn(exported.csv,catalogue,[]).entries),byKey(preview.entries));
  assert.equal(validateEntries([{cardId:ID1,variant:'normal',quantity:1},{cardId:'lorcana:lorcanajson:en:7',variant:'foil',quantity:1}]).length,2);
  for(const bad of ['not-an-id',ID1.slice(1),'lorcana:lorcanajson:fr:1'])assert.throws(()=>validateEntries([{cardId:bad,variant:'normal',quantity:1}]),/Invalid Lorcana inventory entry/);
+});
+
+test('printings with the same art are grouped for browsing, with their copies added up',()=>{
+ const F='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',card=(id,family,setCode='1')=>({id,family,setCode,name:id,number:id});
+ const cards=[card('a',F),card('b',null),card('c',F,'2'),card('d',null)];
+ const groups=groupVariants(cards,c=>({a:1,c:2,d:5}[c.id]||0));
+ assert.deepEqual(groups.map(g=>[g.key,g.cards.map(c=>c.id),g.owned]),[[F,['a','c'],3],['b',['b'],0],['d',['d'],5]]);
+ assert.deepEqual(versionsOf(cards[2],{cards,sets:[{code:'1',releaseDate:'2023-01-01'},{code:'2',releaseDate:'2024-01-01'}]}).map(c=>c.id),['a','c']);
+ assert.deepEqual(versionsOf(cards[1],{cards}).map(c=>c.id),['b']);
+ assert.equal(catalogueFromSnapshot({...snapshot(),cards:[{...raw[0],family:F}]}).cards[0].family,F);
+});
+test('a Lorcana name is split into the character and its version title',()=>{
+  assert.deepEqual(splitCardName('Ariel - On Human Legs'),{title:'Ariel',subtitle:'On Human Legs'});
+  assert.deepEqual(splitCardName('Let It Go'),{title:'Let It Go',subtitle:''});
+  assert.deepEqual(splitCardName('Mickey Mouse - Brave Little Tailor - Hero'),{title:'Mickey Mouse',subtitle:'Brave Little Tailor - Hero'});
 });

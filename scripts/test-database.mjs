@@ -16,6 +16,7 @@ import {testCutover, testCleanup} from './test-cutover-database.mjs';
 import {testWishlistGames} from './test-wishlist-games-database.mjs';
 import {testLorcanaHunt} from './test-lorcana-hunt-database.mjs';
 import {testCatalogImages} from './test-catalog-images-database.mjs';
+import {testCardVariants} from './test-card-variants-database.mjs';
 import EmbeddedPostgres from 'embedded-postgres';
 import {Client} from 'pg';
 import assert from 'node:assert/strict';
@@ -71,8 +72,8 @@ try {
     grant usage on schema public,auth to anon,authenticated;
     grant execute on function auth.uid() to anon,authenticated;`);
   const migrations = (await readdir('supabase/migrations')).filter(name => name.endsWith('.sql')).sort();
-  const late = ['wishlist_cutover', 'legacy_cleanup', 'wishlist_games', 'catalog_images', 'lorcana_hunt'].map(key => migrations.find(name => name.includes(key)));
-  const [cutover, cleanup, games, images, huntMigration] = late;
+  const late = ['wishlist_cutover', 'legacy_cleanup', 'wishlist_games', 'catalog_images',   'lorcana_hunt', 'card_variants', 'hunt_card_types'].map(key => migrations.find(name => name.includes(key)));
+    const [cutover, cleanup, games, images, huntMigration, variantsMigration, typesMigration] = late;
   const history = migrations.filter(name => !late.includes(name));
   for (const name of history.filter(name => name < '202612190009')) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
   for (const [id, name] of [[alice, 'alice'], [bob, 'bob'], [claire, 'claire'], [outsider, 'outsider']]) {
@@ -215,6 +216,12 @@ try {
   await testWishlistGames({admin,actor,check,alice,bob,claire,outsider,applyGames:async()=>admin.query(await readFile(join('supabase/migrations',games),'utf8')),applyImages:async()=>admin.query(await readFile(join('supabase/migrations',images),'utf8'))});
   await testLorcanaHunt({admin,actor,check,alice,bob,claire,outsider,applyHunt:async()=>admin.query(await readFile(join('supabase/migrations',huntMigration),'utf8'))});
     await testCatalogImages({admin,actor,check,alice,bob});
+  await testCardVariants({admin,actor,check,alice,bob,claire,outsider,applyVariants:async()=>admin.query(await readFile(join('supabase/migrations',variantsMigration),'utf8'))});
+  await check('Hunt cards carry their energy types once migration 036 is applied', async () => {
+    await admin.query(await readFile(join('supabase/migrations',typesMigration),'utf8'));
+    const {rows:[row]}=await admin.query("select wishlist.legacy_card_json(array(select c.id from catalog.card c where c.game_id='pokemon' and c.external_id='qa99-001')) data");
+    assert.deepEqual(row.data[0].types,['Fire']);
+  });
   console.log(`${passed} PostgreSQL integration checks passed. Temporary data: ${directory}`);
 } finally {
   if (admin) { await admin.query('rollback').catch(() => {}); await admin.end(); }

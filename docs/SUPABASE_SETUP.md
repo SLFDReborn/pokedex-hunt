@@ -1,6 +1,6 @@
 # Supabase setup
 
-The app uses Google through Supabase Auth, an optional restricted test-account password sign-in, and migrations 001–033 (apply them in order, by hand, in the SQL editor; never edit an applied migration). Lists and collections are private: only members can read them. Owners create multiple lists and collections, manage equal co-owners or viewers, rename them, change markers, remove access and cancel pending invitations. Viewers can read and report finds for owner review. Dedicated test identities are restricted to their registered sample lists. Catalogue data (cards, sets) is shared and readable by every signed-in account; only catalogue administrators publish it.
+The app uses Google through Supabase Auth, an optional restricted test-account password sign-in, and migrations 001–036 (apply them in order, by hand, in the SQL editor; never edit an applied migration). Lists and collections are private: only members can read them. Owners create multiple lists and collections, manage equal co-owners or viewers, rename them, change markers, remove access and cancel pending invitations. Viewers can read and report finds for owner review. Dedicated test identities are restricted to their registered sample lists. Catalogue data (cards, sets) is shared and readable by every signed-in account; only catalogue administrators publish it.
 
 **Where a fresh project starts.** Apply the whole chain below in order (it takes a few minutes), assign the first list owner and the first catalogue administrator (section 4 and the [shared catalogue guide](SHARED_CATALOGUE.md)), publish the Lorcana sets (Profile → Card database administration) and import the Pokémon sets (Profile → Shared catalogue administration). **Where the live project is:** migrations through 031 have been applied by David; check `select * from catalog.provider;` (should list `tcgdex`, `lorcanajson`, `ptcgdb`, `dextcg`) when in doubt. Lorcana needs no extra credentials; see the [Lorcana guide](LORCANA.md).
 
@@ -76,6 +76,15 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 31. `supabase/migrations/202612210031_dextcg_provider.sql`
 32. `supabase/migrations/202612210032_browse_all_languages.sql`
 33. `supabase/migrations/202612210033_catalog_set_images.sql`
+34. `supabase/migrations/202612210034_card_variants.sql`
+35. `supabase/migrations/202612210035_collection_search_any_trait.sql`
+36. `supabase/migrations/202612210036_hunt_card_types.sql`
+
+Migration 035 gives `collection_search` a 12th argument, `p_any_trait_ids integer[] default null`: when it is not empty a card must carry at least one of those traits (the energy-type multiselect), on top of the all-of `p_trait_ids` and every other filter. The signature changes, so the migration drops the 11-argument function and creates the 12-argument one with the same grants; callers that pass named arguments without the new one keep working. It is additive: apply it after 034 and **before** deploying the client that sends `p_any_trait_ids`.
+
+Migration 036 replaces `wishlist.legacy_card_json` (used by `catalogue_hunt`) so Pokémon Hunt cards carry their energy `types`, which the Hunt energy filter and icons need. Apply it after 035 and before deploying the client.
+
+Migration 034 adds card variants (printings with exactly the same art): `catalog_link_families` for catalogue administrators, a `variants` setting on wishlists (`wishlist_set_variants`, returned by `wishlist_get` and `wishlist_list_mine`), the family in `catalog_snapshot` (`family`) and in card payloads (`familyId`), and family-aware Need, Hunt, Collect and finds for lists that group variants (the default). It is additive (one new column with a default, new functions, in-place replacement of existing functions with unchanged signatures): apply it after 033 and **before** deploying the client that calls it.
 
 Migration 033 adds `catalog_set_images`, which lets a catalogue administrator fill in missing card images of an existing set from a second source (never overwriting an existing image; only https links on `tcgplayer-cdn.tcgplayer.com` or `images.pokemontcg.io`). It adds one function and changes no table, so it is additive and safe to apply before or after the client deploy: apply it after 032.
 

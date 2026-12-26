@@ -1,6 +1,8 @@
-import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind} from './lorcana-wishlists.js?v=0.14.4';
-import {createMultiSelect} from './multiselect.js?v=0.14.4';
-import {autoLoadMore} from './auto-more.js?v=0.14.4';
+import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind,groupHuntRows} from './lorcana-wishlists.js?v=0.15.0';
+import {createMultiSelect} from './multiselect.js?v=0.15.0';
+import {inkIcon,inkIcons} from './card-filters.js?v=0.15.0';
+import {splitCardName} from './lorcana-catalogue.js?v=0.15.0';
+import {autoLoadMore} from './auto-more.js?v=0.15.0';
 
 const SELECTION_KEY=userId=>`dex-hunt-lorcana-hunt-lists-v1:${userId}`;
 
@@ -17,6 +19,9 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
   const status=message=>{$('lorcanaHuntStatus').textContent=message;};
   const thumb=url=>typeof url==='string'&&url.startsWith('https://')?`<img src="${esc(url)}" alt="" loading="lazy" decoding="async">`:'<span class="lorcana-thumb" aria-hidden="true"></span>';
   const listOf=id=>lists.find(l=>l.id===id);
+  let huntInks=new Set(),huntRarities=new Set();
+  const inkSelect=createMultiSelect($('lorcanaHuntInk'),{label:'Ink',noun:'inks',filter:true,onChange:ids=>{huntInks=ids;limit=60;renderGrid();}});
+  const raritySelect=createMultiSelect($('lorcanaHuntRarity'),{label:'Rarity',noun:'rarities',filter:true,onChange:ids=>{huntRarities=ids;limit=60;renderGrid();}});
   const listSelect=createMultiSelect($('lorcanaHuntLists'),{label:'Hunting in',noun:'wishlists',onChange:ids=>{
     selected=ids;
     try{localStorage.setItem(SELECTION_KEY(account.userId),JSON.stringify([...selected]));}catch{}
@@ -37,6 +42,10 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
     const keep=$('lorcanaHuntSet').value,sets=new Map([...(hunt?.cards.values()||[])].map(card=>[card.setCode,card.setName]));
     $('lorcanaHuntSet').innerHTML='<option value="">All sets</option>'+[...sets].sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true})).map(([code,name])=>`<option value="${esc(code)}">${esc(code)} · ${esc(name)}</option>`).join('');
     if(sets.has(keep))$('lorcanaHuntSet').value=keep;
+    // Inks and rarities on offer are those of the cards found; a choice that no longer applies is dropped.
+    const cards=[...(hunt?.cards.values()||[])],inks=[...new Set(cards.flatMap(card=>card.ink))].sort(),rarities=[...new Set(cards.map(card=>card.rarity).filter(Boolean))].sort();
+    huntInks=new Set([...huntInks].filter(ink=>inks.includes(ink)));huntRarities=new Set([...huntRarities].filter(rarity=>rarities.includes(rarity)));
+    inkSelect.setOptions(inks.map(ink=>({id:ink,label:ink,icon:inkIcon(ink)})),huntInks);raritySelect.setOptions(rarities.map(rarity=>({id:rarity,label:rarity})),huntRarities);
   }
   function matchRow(card,match){
     const list=listOf(match.listId),owner=list?.permission==='owner';
@@ -49,11 +58,12 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
     const grid=$('lorcanaHuntGrid');
     if(!cloud()){grid.innerHTML='<div class="empty">Sign in to hunt for the cards on your Lorcana wishlists.</div>';$('lorcanaHuntMore').hidden=true;return;}
     if(!hunt){grid.innerHTML='';$('lorcanaHuntMore').hidden=true;return;}
-    const rows=huntRows(hunt,{set:$('lorcanaHuntSet').value,mode:$('lorcanaHuntMode').value,query:$('lorcanaHuntSearch').value});
+    const rows=groupHuntRows(huntRows(hunt,{set:$('lorcanaHuntSet').value,mode:$('lorcanaHuntMode').value,query:$('lorcanaHuntSearch').value,inks:huntInks,rarities:huntRarities}));
     $('lorcanaHuntResults').textContent=`${rows.length} cards to look for${hunt.complete?'':' (showing the first batch; narrow the wishlists to see the rest)'}`;
-    grid.innerHTML=rows.slice(0,limit).map(({card,matches})=>`<article class="card lorcana-hunt-card" data-card="${esc(card.id)}">${card.image?`<img src="${esc(card.image)}" alt="${esc(card.name)}" loading="lazy" decoding="async">`:'<div class="card-preview">No image available</div>'}<h3>${esc(card.name)}</h3><p class="meta">${esc(card.setName)} · ${esc(card.number)}${card.rarity?' · '+esc(card.rarity):''}${card.ink.length?' · '+esc(card.ink.join('/')):''}</p>${matches.map(match=>matchRow(card,match)).join('')}</article>`).join('')
-      ||`<div class="empty">${selected.size?'Nothing to look for right now. Add wants to your wishlists, or everything is already in your collections.':'Choose at least one wishlist.'}</div>`;
-    $('lorcanaHuntMore').hidden=rows.length<=limit;
+    // Printings with the same art are one card to look for: any of them will do, and each says where it is from.
+    const block=(card,matches,labelled)=>`<div${labelled?' class="variant-block"':''} data-card="${esc(card.id)}">${labelled?`<p class="variant-label">${esc(card.setName)} · ${esc(card.identifier||card.number)}${card.rarity?' · '+esc(card.rarity):''}</p>`:''}${matches.map(match=>matchRow(card,match)).join('')}</div>`;
+    grid.innerHTML=rows.slice(0,limit).map(({card,blocks})=>`<article class="card lorcana-hunt-card"${blocks.length===1?` data-card="${esc(card.id)}"`:''}>${card.image?`<img src="${esc(card.image)}" alt="${esc(card.name)}" loading="lazy" decoding="async">`:'<div class="card-preview">No image available</div>'}${(({title,subtitle})=>`<div class="card-heading${subtitle?' has-sub':''}"><h3>${esc(title)}</h3>${subtitle?`<p class="card-subtitle">${esc(subtitle)}</p>`:''}</div>`)(splitCardName(card.name))}<p class="meta">${esc(card.setName)} · ${esc(card.identifier||card.number)}${card.rarity?' · '+esc(card.rarity):''}</p><div class="card-foot"><span class="foot-note">${blocks.length>1?`${blocks.length} versions · any will do`:''}</span>${inkIcons(card.ink)}</div>${blocks.length===1?blocks[0].matches.map(match=>matchRow(card,match)).join(''):blocks.map(entry=>block(entry.card,entry.matches,true)).join('')}</article>`).join('')
+      ||`<div class="empty">${selected.size?'Nothing to look for right now. Add wants to your wishlists, or everything is already in your collections.':'Choose at least one wishlist.'}</div>`;    $('lorcanaHuntMore').hidden=rows.length<=limit;
   }
   function render(){
     $('lorcanaHuntRefresh').disabled=!cloud()||!online()||busy;

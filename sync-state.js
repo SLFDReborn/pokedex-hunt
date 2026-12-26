@@ -1,5 +1,5 @@
-import {SyncStore, SYNC_STATE_KEY, SYNC_BACKUP_KEY} from './sync-storage.js?v=0.14.4';
-import {cardTargetKey, cleanCard} from './collection.js?v=0.14.4';
+import {SyncStore, SYNC_STATE_KEY, SYNC_BACKUP_KEY} from './sync-storage.js?v=0.15.0';
+import {cardTargetKey, cleanCard} from './collection.js?v=0.15.0';
 export {SYNC_STATE_KEY, SYNC_BACKUP_KEY, cardTargetKey};
 
 const validPriority=value=>value===null||value==='red'||value==='orange';

@@ -8,12 +8,54 @@ export async function testCollectionSearch({admin, actor, check, alice, bob, cla
  const create = (user, name) => call(user, 'select public.collection_create($1) d', [name]);
  const get = (user, id) => call(user, 'select public.collection_get($1) d', [id]);
  const set = (user, id, revision, items, o = {}) => call(user, 'select public.collection_set_items($1,$2,$3,$4,$5) d', [id, revision, randomUUID(), JSON.stringify(items), o.replace ?? false]);
- const search = (user, id, o = {}) => call(user, 'select public.collection_search($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) d',
-  [id, o.game ?? 'pokemon', 'language' in o ? o.language : 'en', o.ownership ?? 'owned', o.query ?? '', o.setIds ?? null, o.number ?? '', o.traitIds ?? null, o.tiers ?? null, o.limit ?? 24, o.offset ?? 0]);
+ const search = (user, id, o = {}) => call(user, 'select public.collection_search($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) d',
+  [id, o.game ?? 'pokemon', 'language' in o ? o.language : 'en', o.ownership ?? 'owned', o.query ?? '', o.setIds ?? null, o.number ?? '', o.traitIds ?? null, o.tiers ?? null, o.limit ?? 24, o.offset ?? 0, o.anyTraitIds ?? null]);
  const pokemon = async external => (await one("select id from catalog.card where provider_id='tcgdex' and language='en' and external_id=$1", [external])).id;
  const lorcana = async external => (await one("select id from catalog.card where provider_id='lorcanajson' and language='en' and external_id=$1", [external])).id;
  const [testmon, potion, energy, mickey] = [await pokemon('qa99-001'), await pokemon('qa99-002'), await pokemon('qa99-003'), await lorcana('1')];
  const external = card => card.externalId;
+
+ await check('an any-of trait filter keeps cards with at least one of the traits, on top of the all-of traits and every other filter (migration 035)', async () => {
+  const trait = async (game, type, code) => (await one('select t.id from catalog.trait t join catalog.trait_type tt on tt.id=t.trait_type_id where tt.game_id=$1 and tt.code=$2 and t.code=$3', [game, type, code])).id;
+  const [fire, water, kindPokemon, kindTrainer, kindEnergy] = [await trait('pokemon', 'pokemon_type', 'fire'), await trait('pokemon', 'pokemon_type', 'water'),
+   await trait('pokemon', 'card_kind', 'pokemon'), await trait('pokemon', 'card_kind', 'trainer'), await trait('pokemon', 'card_kind', 'energy')];
+  const {id} = await create(bob, 'Any of traits');
+  const qa = [(await one("select id from catalog.card_set where provider_id='tcgdex' and external_id='qa99'")).id];
+  const find = async o => (await search(bob, id, {ownership: 'all', setIds: qa, ...o})).cards.map(external);
+  // Either of two traits.
+  assert.deepEqual(await find({anyTraitIds: [kindTrainer, kindEnergy]}), ['qa99-002', 'qa99-003']);
+  assert.deepEqual(await find({anyTraitIds: [fire, kindTrainer]}), ['qa99-001', 'qa99-002']);
+  assert.deepEqual(await find({anyTraitIds: [kindEnergy, kindEnergy]}), ['qa99-003']);
+  // Together with an all-of trait, a rarity tier, a number and a text query.
+  assert.deepEqual(await find({traitIds: [kindPokemon], anyTraitIds: [fire, water]}), ['qa99-001']);
+  assert.deepEqual(await find({traitIds: [kindTrainer], anyTraitIds: [fire, water]}), []);
+  assert.deepEqual(await find({traitIds: [kindPokemon, kindTrainer], anyTraitIds: [fire, kindTrainer]}), []);
+  assert.deepEqual(await find({anyTraitIds: [kindTrainer, kindEnergy], tiers: ['common']}), ['qa99-002', 'qa99-003']);
+  assert.deepEqual(await find({anyTraitIds: [kindTrainer, kindEnergy], tiers: ['premium']}), []);
+  assert.deepEqual(await find({anyTraitIds: [kindTrainer, kindEnergy], number: '003'}), ['qa99-003']);
+  assert.deepEqual(await find({anyTraitIds: [kindTrainer, kindEnergy], query: 'potion'}), ['qa99-002']);
+  // Null, an empty array and null entries are ignored; a trait nobody carries matches nothing.
+  const everything = ['qa99-001', 'qa99-002', 'qa99-003'];
+  assert.deepEqual(await find({}), everything);
+  assert.deepEqual(await find({anyTraitIds: []}), everything);
+  assert.deepEqual(await find({anyTraitIds: [null]}), everything);
+  assert.deepEqual(await find({anyTraitIds: [water]}), []);
+  assert.deepEqual(await find({anyTraitIds: [water, water]}), []);
+  // The ownership scope and the total still apply.
+  await set(bob, id, 0, [{cardId: potion, finish: 'normal', quantity: 1}, {cardId: testmon, finish: 'holo', quantity: 1}]);
+  assert.deepEqual(await find({ownership: 'owned', anyTraitIds: [kindTrainer, kindEnergy]}), ['qa99-002']);
+  assert.deepEqual(await find({ownership: 'missing', anyTraitIds: [kindTrainer, kindEnergy]}), ['qa99-003']);
+  const page = await search(bob, id, {ownership: 'all', setIds: qa, anyTraitIds: [kindTrainer, kindEnergy], limit: 1, offset: 1});
+  assert.deepEqual([page.total, page.cards.map(external)], [2, ['qa99-003']]);
+  // The other game keeps its own traits, and the old filters are unchanged.
+  const amber = await trait('lorcana', 'ink', 'amber'), ruby = await trait('lorcana', 'ink', 'ruby'), character = await trait('lorcana', 'card_kind', 'character');
+  const lorcanaFind = async o => (await search(bob, id, {game: 'lorcana', ownership: 'all', ...o})).cards.map(external);
+  assert.deepEqual(await lorcanaFind({anyTraitIds: [amber, ruby]}), ['1', '2']);
+  assert.deepEqual(await lorcanaFind({anyTraitIds: [amber, ruby], traitIds: [character]}), ['1']);
+  assert.deepEqual(await lorcanaFind({traitIds: [amber, ruby]}), []);
+  assert.deepEqual(await find({traitIds: [kindEnergy]}), ['qa99-003']);
+  assert.deepEqual(await find({traitIds: [kindEnergy, fire]}), []);
+ });
 
  await check('collection_get names the game of every item so one game never touches another game\'s cards', async () => {
   const {id} = await create(alice, 'Both games');

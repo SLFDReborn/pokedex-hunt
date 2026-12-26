@@ -65,6 +65,34 @@ export function buildLorcanaCatalogueImport(data, previous = {cards: []}) {
   }
 
   const sets = [...batches.values()].map(({set, cards}) => ({set, cards, expectedIds: cards.map(card => card.externalId)}));
-  return {game: LORCANA_GAME, provider: LORCANA_PROVIDER, language: 'en', generatedOn: data.metadata.generatedOn || null, sets, warnings,
-    totals: {sets: sets.length, cards: sets.reduce((sum, batch) => sum + batch.cards.length, 0), retired}};
+  const variants = buildLorcanaVariantGroups(data);
+  return {game: LORCANA_GAME, provider: LORCANA_PROVIDER, language: 'en', generatedOn: data.metadata.generatedOn || null, sets, warnings, variantGroups: variants.groups,
+    totals: {sets: sets.length, cards: sets.reduce((sum, batch) => sum + batch.cards.length, 0), retired, variantGroups: variants.groups.length, variantCards: variants.cards}};
+}
+
+// Printings with exactly the same art. LorcanaJSON links a card to its promo printings (promoIds / baseId) and its reprints (reprintOfId /
+// reprintedAsIds); Enchanted, Epic and Iconic versions (enchantedId / epicId / iconicId) have their own art and never join, and a promo or reprint
+// by another artist is another art. Returns {groups: [[externalId, …]] (two or more printings each), cards}.
+export function buildLorcanaVariantGroups(data) {
+  const cards = new Map((data?.cards || []).map(card => [card.id, card]));
+  const own = new Set();
+  for (const card of cards.values()) for (const key of ['enchantedId', 'epicId', 'iconicId']) if (cards.has(card[key])) own.add(card[key]);
+  const parent = new Map([...cards.keys()].map(id => [id, id]));
+  const find = id => { while (parent.get(id) !== id) { parent.set(id, parent.get(parent.get(id))); id = parent.get(id); } return id; };
+  const join = (a, b) => { if (cards.has(a) && cards.has(b)) parent.set(find(a), find(b)); };
+  for (const card of cards.values()) {
+    for (const id of card.promoIds || []) join(card.id, id);
+    for (const id of card.reprintedAsIds || []) join(card.id, id);
+    if (card.reprintOfId !== undefined) join(card.id, card.reprintOfId);
+    if (card.baseId !== undefined && !own.has(card.id)) join(card.id, card.baseId);
+  }
+  const artist = card => String(card.artistsText ?? (card.artists || []).join(' / ')).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const buckets = new Map();
+  for (const card of cards.values()) {
+    const key = `${find(card.id)}|${artist(card)}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(card.id);
+  }
+  const groups = [...buckets.values()].filter(ids => ids.length > 1).map(ids => ids.sort((a, b) => a - b).map(String)).sort((a, b) => Number(a[0]) - Number(b[0]));
+  return {groups, cards: groups.reduce((total, ids) => total + ids.length, 0)};
 }

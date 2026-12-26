@@ -1,10 +1,12 @@
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.14.4';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.14.4';
-import {resolveDexRows} from './dextcg-core.js?v=0.14.4';
-import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages,skipReasons,isIdleRow,cardFacts,mergeIndexes} from './pokemon-collection-core.js?v=0.14.4';
-import {copiesText} from './card-detail.js?v=0.14.4';
-import {autoLoadMore} from './auto-more.js?v=0.14.4';
-import {largeImageUrl} from './catalog-images.js?v=0.14.4';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.15.0';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.15.0';
+import {resolveDexRows} from './dextcg-core.js?v=0.15.0';
+import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages,skipReasons,isIdleRow,cardFacts,mergeIndexes} from './pokemon-collection-core.js?v=0.15.0';
+import {copiesText} from './card-detail.js?v=0.15.0';
+import {createMultiSelect} from './multiselect.js?v=0.15.0';
+import {energyIcon, pokemonTypeIcons} from './card-filters.js?v=0.15.0';
+import {autoLoadMore} from './auto-more.js?v=0.15.0';
+import {largeImageUrl} from './catalog-images.js?v=0.15.0';
 
 const PAGE = 48, EXPORT_PAGE = 500, SAVE_CHUNK = 5000, ROWS_SHOWN = 1000, MAX_ROWS = 200000, MAX_JSON_BYTES = 40 * 1024 * 1024;
 const OWNERSHIP_TEXT = {owned: 'owned', all: 'in the catalogue', missing: 'not owned yet'};
@@ -24,6 +26,9 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
   try { language = localStorage.getItem(LANGUAGE_KEY) || ''; } catch { /* all languages */ }
   let page = {cards: [], total: 0, summary: {copies: 0, cards: 0}, ownership: 'all'};
   let imp = null;
+  let typeSelected = new Set(), raritySelected = new Set();
+  const typeSelect = createMultiSelect($('pcolType'), {label: 'Energy', noun: 'energy types', filter: true, onChange: ids => { typeSelected = ids; research(); }});
+  const raritySelect = createMultiSelect($('pcolRarity'), {label: 'Rarity', noun: 'rarities', filter: true, onChange: ids => { raritySelected = ids; research(); }});
   const languageName = code => catalogue.languageName?.(code) || code;
   const accountKey = value => value?.local ? 'local' : value?.userId || '';
   const cloud = () => !!account && !account.local;
@@ -54,14 +59,16 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
   }
 
   function fillFilters(data) {
-    const keep = [$('pcolSet').value, $('pcolRarity').value, $('pcolKind').value, $('pcolType').value];
+    const keep = [$('pcolSet').value, $('pcolKind').value];
     $('pcolSet').innerHTML = '<option value="">All sets</option>' + data.sets.map(set => `<option value="${esc(set.uuid)}">${esc(set.label)}</option>`).join('');
-    $('pcolRarity').innerHTML = '<option value="">Any rarity</option>' + data.rarityTiers.map(tier => `<option value="${esc(tier.code)}">${esc(tier.label)}</option>`).join('');
     $('pcolKind').innerHTML = '<option value="">Any card type</option>' + data.cardKinds.map(kind => `<option value="${esc(kind.code)}">${esc(kind.label)}</option>`).join('');
-    $('pcolType').innerHTML = '<option value="">Any energy type</option>' + (data.cardTypes || []).map(type => `<option value="${esc(type.code)}">${esc(type.label)}</option>`).join('');
-    for (const [id, value] of [['pcolSet', keep[0]], ['pcolRarity', keep[1]], ['pcolKind', keep[2]], ['pcolType', keep[3]]]) if ([...$(id).innerHTML.matchAll(/value="([^"]*)"/g)].some(match => match[1] === value)) $(id).value = value;
+    for (const [id, value] of [['pcolSet', keep[0]], ['pcolKind', keep[1]]]) if ([...$(id).innerHTML.matchAll(/value="([^"]*)"/g)].some(match => match[1] === value)) $(id).value = value;
+    // Multiselects: the choice is kept when it is still on offer (other languages offer other rarities).
+    const types = (data.cardTypes || []).map(type => ({id: String(type.id), label: type.label, icon: energyIcon(type.label)})), tiers = data.rarityTiers.map(tier => ({id: tier.code, label: tier.label}));
+    typeSelected = new Set([...typeSelected].filter(id => types.some(type => type.id === id)));
+    raritySelected = new Set([...raritySelected].filter(id => tiers.some(tier => tier.id === id)));
+    typeSelect.setOptions(types, typeSelected); raritySelect.setOptions(tiers, raritySelected);
   }
-
   const ownershipFilter = () => mode === 'collection' ? 'owned' : ($('pcolFilter').value || 'all');
   const clearGrid = message => { $('pcolGrid').innerHTML = `<div class="empty">${message}</div>`; $('pcolResults').textContent = ''; $('pcolMore').hidden = true; };
   function render() {
@@ -81,7 +88,7 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
     $('pcolResults').textContent = `${page.total} cards ${OWNERSHIP_TEXT[page.ownership]}${page.total > page.cards.length ? ` · showing ${page.cards.length}` : ''}`;
     $('pcolGrid').innerHTML = page.cards.map(card => {
       const copies = ownedCopies(card), badge = multiLanguage ? `<span class="lang-badge">${esc(card.language.toUpperCase())}</span>` : '';
-      return `<article class="card browse-card ${copies ? 'owned' : 'unowned'}" data-card="${esc(card.uuid)}" role="button" tabindex="0" aria-label="${esc(card.name)}, ${esc(card.setName)} ${esc(card.number)}. ${esc(copiesText(copies))}">${card.image ? `<img src="${esc(card.image)}" alt="" loading="lazy" decoding="async">` : '<div class="card-preview">No image available</div>'}<h3>${esc(card.name)}</h3><p class="meta">${esc(card.setName)} · ${esc(card.number)}${card.rarity ? ' · ' + esc(card.rarity) : ''}${badge}</p><p class="owned-line">${esc(copiesText(copies))}</p></article>`;
+      return `<article class="card browse-card ${copies ? 'owned' : 'unowned'}" data-card="${esc(card.uuid)}" role="button" tabindex="0" aria-label="${esc(card.name)}, ${esc(card.setName)} ${esc(card.number)}. ${esc(copiesText(copies))}"><div class="card-art">${card.image ? `<img src="${esc(card.image)}" alt="" loading="lazy" decoding="async">` : '<div class="card-preview">No image available</div>'}${badge ? `<span class="card-badges">${badge}</span>` : ''}</div><h3>${esc(card.name)}</h3><p class="meta">${esc(card.setName)} · ${esc(card.number)}${card.rarity ? ' · ' + esc(card.rarity) : ''}</p><div class="card-foot"><span class="owned-line">${esc(copiesText(copies))}</span>${pokemonTypeIcons(card)}</div></article>`;
     }).join('') || `<div class="empty">${mode === 'collection' ? 'No owned cards match these filters. Open a card in the Database tab to add copies.' : 'No cards match these filters.'}</div>`;
     $('pcolMore').hidden = page.cards.length >= page.total;
   }
@@ -100,13 +107,12 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
   }
 
   function searchArguments(offset) {
-    const setUuid = $('pcolSet').value, kindCode = $('pcolKind').value, typeCode = $('pcolType').value, rarity = $('pcolRarity').value;
-    const kind = kindCode ? index.cardKinds.find(candidate => candidate.code === kindCode) : null, type = typeCode ? index.cardTypes.find(candidate => candidate.code === typeCode) : null;
-    const traits = [kind?.id, type?.id].filter(id => id !== undefined);
+    const setUuid = $('pcolSet').value, kindCode = $('pcolKind').value;
+    const kind = kindCode ? index.cardKinds.find(candidate => candidate.code === kindCode) : null;
     return {p_collection_id: context.collectionId, p_game: 'pokemon', p_language: language || null, p_ownership: ownershipFilter(), p_query: $('pcolSearch').value.trim(),
-      p_set_ids: setUuid ? [setUuid] : null, p_number: $('pcolNumber').value.trim(), p_trait_ids: traits.length ? traits : null, p_rarity_tiers: rarity ? [rarity] : null, p_limit: PAGE, p_offset: offset};
-  }
-  // Each search replaces the page unless it asks for more; answers that arrive after a newer search or a collection change are dropped.
+      p_set_ids: setUuid ? [setUuid] : null, p_number: $('pcolNumber').value.trim(), p_trait_ids: kind ? [kind.id] : null, p_any_trait_ids: typeSelected.size ? [...typeSelected].map(Number) : null,
+      p_rarity_tiers: raritySelected.size ? [...raritySelected] : null, p_limit: PAGE, p_offset: offset};
+  }  // Each search replaces the page unless it asks for more; answers that arrive after a newer search or a collection change are dropped.
   async function runSearch(reset = true) {
     if (!context || !cloud() || !index) return;
     if (!online()) { loaded = false; render(); status('Offline. Connect to browse your Pokémon collection.'); return; }
@@ -171,7 +177,7 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
   });
   $('pcolSearch').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(research, 300); });
   $('pcolNumber').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(research, 300); });
-  for (const id of ['pcolSet', 'pcolRarity', 'pcolKind', 'pcolType', 'pcolFilter']) $(id).addEventListener('change', research);
+  for (const id of ['pcolSet', 'pcolKind', 'pcolFilter']) $(id).addEventListener('change', research);
   $('pcolMore').onclick = () => runSearch(false);
   autoLoadMore($('pcolMore'), () => runSearch(false));
   $('pcolRefresh').onclick = refresh;

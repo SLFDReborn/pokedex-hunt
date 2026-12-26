@@ -2,7 +2,35 @@
 
 Newest first. Version numbers follow `npm run version:set`; several patch versions are often committed together. "Migration" means a SQL file in `supabase/migrations/` that David applies by hand (see [SUPABASE_SETUP.md](SUPABASE_SETUP.md)).
 
+## 0.15 — Visual changes and variants
+
+### 0.15.0 · 2026-12-26
+Rolls up 0.14.5–0.14.10: card variants for Lorcana (printings with the same art grouped, per-list "Cards with the same art", admin "Link variants"), the 30th Celebration image fix, energy/ink icons and multiselect filters (energy/ink, rarity) on Database, Collection and Hunt, standard card tiles and Lorcana title/subtitle. Apply migrations 034–036 before deploying.
+
 ## 0.14 — TCG Hunt: redesigned shell
+
+### 0.14.10 · 2026-12-26
+- **Lorcana titles.** Database, Collection and Hunt tiles show the character as the title and the version name (the part after "Name - ") as a smaller subtitle. The popup and search still use the full name.
+
+### 0.14.9 · 2026-12-26
+- **Standard card tiles.** Database, Collection and Hunt tiles share one layout: art, title and details with reserved space (two lines each), and a footer pinned to the bottom with the status on the left and the energy/ink icons on the right. Version and language badges sit on the card art, so nothing moves with the text length.
+
+### 0.14.8 · 2026-12-26
+- **Type icons and filters.** Cards show small icons for their Pokémon energy types and Lorcana inks (original symbols in the type colours) in Database, Collection and both Hunts. Energy/ink and rarity are multiselect filters (nothing selected = any; a card passes with any selected value) in Database, Collection and Hunt; the single energy and rarity dropdowns and Hunt's "Common & uncommon" dropdown are replaced (pick Common + Uncommon instead). New `card-filters.js`; `multiselect.js` gets a filter mode with icons and keeps its panel inside the window.
+- **Migrations 035 and 036** (apply before deploying): `collection_search` gets `p_any_trait_ids` so a card can match any of several energy types (the old all-of `p_trait_ids` rule stays for the card type), and Hunt cards (`catalogue_hunt`) now carry their energy types.
+- Pokémon cards saved for Hunt now keep their energy types and rarity tier.
+
+### 0.14.7 · 2026-12-26
+- **Variants are checked against the images.** The same artist can draw a card more than once (Buzz Lightyear - Providing Cover: the rare and the PD1 promo share the art, the DIS promo does not), so the LorcanaJSON links are only candidates. `scripts/build-variant-links.mjs` compares the illustration of each candidate (`scripts/art-fingerprint.py`, Python + Pillow), splits groups whose art differs and writes `data/lorcana-variant-groups.json` (308 groups, 654 printings after the first review; the links alone gave 318 / 678). Pairs that resemble each other without being alike go to a review sheet (6 the first time: 4 decided as the same art, 2 as different) (`variant-review.html`); the decisions are saved as `data/lorcana-variant-overrides.json`, always win and survive re-runs. The admin's Link variants button publishes the checked file.
+
+### 0.14.6 · 2026-12-26
+- **Variants (Lorcana).** Printings with exactly the same art are linked (`catalog.card.family_id`, migration 034): a base card with its promo and reprint printings, for example Tigger - Hunny Barbarian 126/207 and 12/P4. Enchanted, Epic and Iconic versions and promos by another artist have different art and stay separate. The links come from LorcanaJSON itself (`promoIds`, `baseId`, `reprintOfId`, `reprintedAsIds`, filtered by artist): 318 groups covering 678 of 3,556 printings. Admin: Profile → Card database administration → Link variants (same art); publishing sets links them automatically.
+- Database and Collection show one tile per art group (**Group variants**, on by default and remembered) with "N versions"; copies are added up over the group and the ownership filter looks at the group. The card popup lists every version with its own copies.
+- Wishlists have a setting **Cards with the same art**: *count as one* (default; owning any version satisfies a Need, Collect skips the whole group and Hunt shows one card with every version) or *every printing (master set)*. Hunt groups versions into one card ("any will do").
+- Lorcana catalogue cache key is now `lorcana:en:v3` (cards carry their family).
+
+### 0.14.5 · 2026-12-26
+- Image supplement: every matched TCGplayer group is now verified against the card names (English) or the Pokémon species (Japanese). Fixes the 30th Celebration Classic Collection, which had been given the main set's pictures because both groups share the abbreviation `30C` and the numbers 1–30 exist in both; such sets are now matched by card name. Re-upload `images-en.json`; because existing images are never replaced, cards that received a wrong image from 0.14.2–0.14.4 must be cleared first (see below).
 
 ### 0.14.4 · 2026-12-23
 - Image supplement for vintage Japanese sets without printed card numbers (Pokémon Card Game, Neo, VS, PCG3): Pokémon cards are matched to TCGplayer products by species, HP, type and stage. Japanese coverage of the missing images is now 97% (was 89%).

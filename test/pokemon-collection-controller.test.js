@@ -51,10 +51,12 @@ test('the Database tab lists every card page by page, in every language, with fi
  assert.equal(h.node('pcolName').textContent,'Family');assert.equal(h.node('pcolSummary').textContent,'6 copies · 2 cards');assert.match(h.node('pcolResults').textContent,/2 cards in the catalogue/);
  const grid=h.node('pcolGrid').innerHTML;
  assert.match(grid,/Pikachu/);assert.match(grid,/3 copies owned/);assert.match(grid,/browse-card owned/);assert.doesNotMatch(grid,/data-finish|type="number"/);
- assert.match(h.node('pcolSet').innerHTML,/value="99999999[^"]*">Scarlet &amp; Violet · SVI/);assert.match(h.node('pcolKind').innerHTML,/Energy/);assert.match(h.node('pcolType').innerHTML,/Fire/);
- h.node('pcolSet').value=SET_UUID;h.node('pcolKind').value='energy';h.node('pcolType').value='fire';h.node('pcolRarity').value='rare';h.node('pcolFilter').value='missing';h.node('pcolSet').change();await flush();
+ assert.match(h.node('pcolSet').innerHTML,/value="99999999[^"]*">Scarlet &amp; Violet · SVI/);assert.match(h.node('pcolKind').innerHTML,/Energy/);assert.match(h.node('pcolType').innerHTML,/Energy<\/span><span class="multiselect-value">Any/);
+ h.node('pcolSet').value=SET_UUID;h.node('pcolKind').value='energy';h.node('pcolFilter').value='missing';
+ const pick=(id,msId)=>{h.node(id).click({target:{closest:s=>s==='[data-ms-toggle]'?{}:null}});assert.match(h.node(id).innerHTML,/type="checkbox"/);h.node(id).change({target:{closest:s=>s==='[data-ms-id]'?{checked:true,dataset:{msId}}:null}});};
+ pick('pcolType','7');pick('pcolRarity','rare');assert.match(h.node('pcolType').innerHTML,/multiselect-value">Fire</);await flush();h.node('pcolSet').change();await flush();
  const filtered=h.names('collection_search').at(-1)[1];
- assert.deepEqual([filtered.p_set_ids,filtered.p_trait_ids,filtered.p_rarity_tiers,filtered.p_ownership],[[SET_UUID],[5,7],['rare'],'missing']);
+ assert.deepEqual([filtered.p_set_ids,filtered.p_trait_ids,filtered.p_any_trait_ids,filtered.p_rarity_tiers,filtered.p_ownership],[[SET_UUID],[5],[7],['rare'],'missing']);
  h.node('pcolMore').onclick();await flush();assert.equal(h.names('collection_search').at(-1)[1].p_offset,2);
  // The Collection tab only asks for owned cards, whatever the ownership filter says.
  h.controller.setMode('collection');await flush();

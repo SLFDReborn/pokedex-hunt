@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {markerFor, normalizeWant, groupWants, saveWant, loadLists, loadList, createList, matchCards, flattenTraits, modesFor, wantKey, wantTarget} from '../lorcana-wishlists.js';
+import {markerFor, normalizeWant, groupWants, saveWant, loadLists, loadList, createList, matchCards, flattenTraits, modesFor, wantKey, wantTarget, groupHuntRows, huntRows, normalizeList, normalizeHuntCard, setListVariants} from '../lorcana-wishlists.js';
 
 const ID = '11111111-1111-4111-8111-111111111111', SET = '22222222-2222-4222-8222-222222222222';
 const want = (extra = {}) => ({id: 'w', kind: 'card', mode: 'need', cardId: ID, finish: null, quantity: 1, version: 1, label: 'Elsa', detail: '1 · 42', image: 'https://x.test/a.jpg', ...extra});
@@ -66,4 +66,27 @@ test('card search matches every word across name, number, set and ink, skips ret
   assert.deepEqual(matchCards(catalogue, 'elsa', 1).map(c => c.id), ['1']);
   assert.deepEqual(matchCards(catalogue, '   '), []);
   assert.deepEqual(flattenTraits([{type: 'ink', label: 'Ink', traits: [{id: 5, label: 'Ruby'}]}, {type: 'rule_box', label: 'Rule', traits: [{id: 6, label: 'x'}]}]), [{id: '5', label: 'Ink: Ruby', type: 'ink', image: null}]);
+});
+
+test('lists know whether printings with the same art count as one, and Hunt groups them',async()=>{
+ assert.equal(normalizeList({id:'1',name:'A',marker:'A',permission:'owner'}).variants,'grouped');
+ assert.equal(normalizeList({id:'1',name:'A',marker:'A',permission:'owner',variants:'all'}).variants,'all');
+ assert.equal(normalizeList({id:'1',name:'A',marker:'A',permission:'owner',variants:'other'}).variants,'grouped');
+ const calls=[];await setListVariants(async(name,args)=>{calls.push([name,args]);return {};},'L','all');
+ assert.deepEqual(calls,[['wishlist_set_variants',{p_list_id:'L',p_variants:'all'}]]);
+ const card=(id,familyId)=>normalizeHuntCard({id,familyId,name:id,setCode:'1',collectorNumber:'1',attributes:{identifier:'1/204'}});
+ assert.equal(card('x','f').familyId,'f');assert.equal(card('x').familyId,null);assert.equal(card('x').identifier,'1/204');
+ const rows=[{card:card('a','f'),matches:[1]},{card:card('b',null),matches:[2]},{card:card('c','f'),matches:[3]}];
+ const groups=groupHuntRows(rows);
+ assert.deepEqual(groups.map(g=>[g.card.id,g.blocks.map(b=>b.card.id)]),[['a',['a','c']],['b',['b']]]);
+});
+test('Hunt can be limited to inks and rarities; a card passes with any selected value',()=>{
+ const card=(id,ink,rarity)=>({id,name:id,setCode:'1',setName:'S',number:id,ink,rarity});
+ const hunt={cards:new Map([['a',card('a',['Amber'],'Rare')],['b',card('b',['Ruby','Steel'],'Common')],['c',card('c',['Steel'],'Rare')]]),matches:['a','b','c'].map(cardId=>({cardId,mode:'need'}))};
+ const ids=options=>huntRows(hunt,options).map(row=>row.card.id);
+ assert.deepEqual(ids({}),['a','b','c']);
+ assert.deepEqual(ids({inks:new Set(['Steel'])}),['b','c']);
+ assert.deepEqual(ids({inks:new Set(['Steel','Amber']),rarities:new Set(['Rare'])}),['a','c']);
+ assert.deepEqual(ids({rarities:new Set(['Legendary'])}),[]);
+ assert.deepEqual(ids({inks:new Set()}),['a','b','c']);
 });

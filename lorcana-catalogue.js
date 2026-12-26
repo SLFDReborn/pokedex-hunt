@@ -1,6 +1,6 @@
 // Lorcana catalogue from the database: converts the catalog_snapshot RPC into the shape the collection screen browses, and caches
 // it by dataset revision so only a new set (or a correction) triggers a download.
-const SNAPSHOT_KEY = 'lorcana:en:v2';
+const SNAPSHOT_KEY = 'lorcana:en:v3';
 const FINISH_ORDER = ['normal', 'foil'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const httpsUrl = value => { try { return new URL(value).protocol === 'https:' ? value : null; } catch { return null; } };
@@ -15,7 +15,7 @@ export function catalogueFromSnapshot(snapshot) {
     return {id: raw.id, externalId: String(raw.externalId), legacyId: `lorcana:lorcanajson:en:${raw.externalId}`, source: 'lorcanajson', language: 'en',
       name: raw.name, setCode: String(raw.setCode), setName: String(raw.setName || raw.setCode), number: String(raw.number ?? ''), identifier: raw.identifier || '',
       image: httpsUrl(raw.image), rarity: raw.rarity || '', rarityTier: raw.rarityTier || '', color: Array.isArray(raw.ink) ? raw.ink.join('-') : '',
-      franchise: stringList(raw.franchise), kind: raw.kind ? String(raw.kind) : '', subtypes: stringList(raw.subtypes),
+      family: UUID.test(raw.family || '') ? raw.family : null, franchise: stringList(raw.franchise), kind: raw.kind ? String(raw.kind) : '', subtypes: stringList(raw.subtypes),
       variants: FINISH_ORDER.filter(finish => Array.isArray(raw.finishes) && raw.finishes.includes(finish)),
       dreamborn: setNumber && cardNumber && !extra.length ? {setNumber, cardNumber} : null, sourceListed: raw.sourceListed !== false};
   });
@@ -44,12 +44,37 @@ export function sortLorcanaCards(cards, sets = []) {
   return [...cards].sort((a, b) => date(a).localeCompare(date(b)) || byNumber(a.setCode, b.setCode) || byNumber(a.number, b.number) || String(a.id).localeCompare(String(b.id)));
 }
 
+// "Ariel - On Human Legs" → the character and its version title; cards without a version keep the whole name.
+export function splitCardName(name) {
+  const text = String(name || ''), at = text.indexOf(' - ');
+  return at > 0 ? {title: text.slice(0, at), subtitle: text.slice(at + 3)} : {title: text, subtitle: ''};
+}
+
 // The search box covers the card name (which holds the character), its number, set, ink, franchise, card type and subtypes.
 export function matchesLorcanaQuery(card, query) {
   const needle = fold(query).trim();
   return !needle || [card.name, card.number, card.identifier, card.setName, card.setCode, card.color, card.kind, ...(card.franchise || []), ...(card.subtypes || [])].some(value => fold(value).includes(needle));
 }
 
+// Printings with exactly the same art form one group (catalog family); a card without a family is a group of one. Cards keep their order, the group
+// sits where its first printing is, and `owned` is the number of copies held over all its printings.
+export function groupVariants(cards, owned = () => 0) {
+  const groups = [], byFamily = new Map();
+  for (const card of cards) {
+    const group = card.family ? byFamily.get(card.family) : null;
+    if (group) { group.cards.push(card); group.owned += owned(card); continue; }
+    const created = {key: card.family || card.id, cards: [card], owned: owned(card)};
+    groups.push(created);
+    if (card.family) byFamily.set(card.family, created);
+  }
+  return groups;
+}
+
+// Every printing of the card's art group in the catalogue, oldest set first (the card itself when it has no family).
+export function versionsOf(card, catalogue, sets = catalogue.sets || []) {
+  if (!card?.family) return [card];
+  return sortLorcanaCards(catalogue.cards.filter(other => other.family === card.family), sets);
+}
 // Set, ink and rarity choices for the filters, newest set first.
 export function lorcanaFilterOptions(catalogue) {
   const dates = new Map((catalogue.sets || []).map(set => [set.code, set.releaseDate || '']));
