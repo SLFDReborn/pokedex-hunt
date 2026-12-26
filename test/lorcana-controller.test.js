@@ -12,7 +12,7 @@ const cards=[
 const collections=[{id:COL_A,name:'A',permission:'owner',revision:1},{id:COL_B,name:'B',permission:'owner',revision:2},{id:COL_C,name:'C',permission:'viewer',revision:3}];
 
 // A minimal browser: nodes keep what the controller sets, globals are restored after the test.
-function harness(t,{account,handlers={}}={}){
+function harness(t,{account,handlers={},wishlist=null}={}){
  const nodes=new Map(),events=new Map(),values=new Map(),calls=[],pending=[],downloads=[],snapshotCache=new Map();
  const node=id=>{
   if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',innerHTML:'',hidden:false,disabled:false,open:false,files:[],children:[],
@@ -43,13 +43,35 @@ function harness(t,{account,handlers={}}={}){
  };
  const store={read:async key=>snapshotCache.get(key)||null,write:async(key,value)=>{snapshotCache.set(key,value);}};
  const detail={view:null,open(view){this.view=view;},update(view){this.view=view;}};
- const controller=setupLorcana({getAccount:()=>state.account,notify:()=>{},rpc,store,cardDetail:detail});
+ const controller=setupLorcana({getAccount:()=>state.account,notify:()=>{},rpc,store,cardDetail:detail,wishlist});
  const names=n=>calls.filter(c=>c[0]===n);
  return {node,events,storage,calls,pending,downloads,state,controller,names,snapshotCache,setGlobal,detail};
 }
 // Copies change in the card popup: open the card, then use the view the controller handed to the popup.
 const openCard=(h,id)=>h.node('lorcanaGrid').click({target:{closest:()=>({dataset:{lorcanaCard:id}})}});
 const adjust=async(h,id,variant,delta)=>{openCard(h,id);await h.detail.view.adjust(variant,delta);await flush();};
+
+test('database badges and product filters use Hunt remaining quantities and clear on account change',async t=>{
+ let wanted=true;
+ const h=harness(t,{account:{userId:'decks'},wishlist:{load:async()=>[],add:async()=>{}},handlers:{
+  collection_get:()=>({id:COL_A,revision:1,items:[{cardId:ID1,finish:'normal',quantity:1}]}),
+  accounts_claim_invites:()=>0,
+  wishlist_list_mine:()=>[{id:'list',name:'My wishlist',permission:'owner',gameId:'lorcana',collectionId:COL_A}],
+  wishlist_hunt:()=>({cards:[{id:ID1,externalId:'1',name:'Ariel',setCode:'1',collectorNumber:'1'}],matches:wanted?[{cardId:ID1,listId:'list',wantId:'want',remaining:1,mode:'need',finish:null}]:[],next:null})
+ }});
+ h.controller.setActive(true);await flush();
+ assert.match(h.node('lorcanaGrid').innerHTML,/Still wanted/);
+ assert.match(h.node('lorcanaDeckBrowser').innerHTML,/My wishlist: 1 useful copies/);
+ h.node('lorcanaDeck').value='lorcana:S1-1';h.node('lorcanaDeck').change();
+ assert.match(h.node('lorcanaGrid').innerHTML,/Ariel/);assert(!h.node('lorcanaGrid').innerHTML.includes('Belle'));
+ assert.match(h.node('lorcanaGrid').innerHTML,/2 in deck/);
+ h.controller.setMode('collection');assert.match(h.node('lorcanaGrid').innerHTML,/Ariel/);
+ wanted=false;h.controller.setActive(false);h.controller.setActive(true);await flush();
+ assert(!h.node('lorcanaGrid').innerHTML.includes('Still wanted'));
+ h.state.account=null;h.controller.contextChanged();await flush();
+ assert(!h.node('lorcanaDeckBrowser').innerHTML.includes('My wishlist'));
+ assert.equal(h.node('lorcanaWishlist').disabled,true);
+});
 
 test('signed-in screen loads the database catalogue and a collection, ignores stale reads and isolates previews',async t=>{
  const h=harness(t,{account:{userId:'a'}});

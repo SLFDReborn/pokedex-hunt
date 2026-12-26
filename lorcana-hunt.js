@@ -1,3 +1,4 @@
+import {decksFor,deckContains,deckMatchesWant,deckOptions,deckBrowser} from './product-decks.js?v=0.15.0';
 import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind,groupHuntRows} from './lorcana-wishlists.js?v=0.15.0';
 import {createMultiSelect} from './multiselect.js?v=0.15.0';
 import {inkIcon,inkIcons} from './card-filters.js?v=0.15.0';
@@ -12,6 +13,9 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let account=null,lists=[],selected=new Set(),hunt=null,inbox={items:[],pendingCount:0,feedbackCount:0},active=false,busy=false,loaded=false,generation=0,limit=60;
+  const decks=decksFor('lorcana');
+  $('lorcanaHuntDeck').innerHTML=deckOptions(decks);
+  const chosenDeck=()=>decks.find(deck=>deck.id===$('lorcanaHuntDeck').value);
   const accountKey=value=>value?.local?'local':value?.userId||'';
   const cloud=()=>!!account&&!account.local&&!!account.userId;
   const online=()=>navigator.onLine!==false;
@@ -56,9 +60,10 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
   }
   function renderGrid(){
     const grid=$('lorcanaHuntGrid');
+    $('lorcanaHuntDeckBrowser').innerHTML=deckBrowser(decks,hunt,lists.filter(list=>selected.has(list.id)),$('lorcanaHuntDeck').value);
     if(!cloud()){grid.innerHTML='<div class="empty">Sign in to hunt for the cards on your Lorcana wishlists.</div>';$('lorcanaHuntMore').hidden=true;return;}
     if(!hunt){grid.innerHTML='';$('lorcanaHuntMore').hidden=true;return;}
-    const rows=groupHuntRows(huntRows(hunt,{set:$('lorcanaHuntSet').value,mode:$('lorcanaHuntMode').value,query:$('lorcanaHuntSearch').value,inks:huntInks,rarities:huntRarities}));
+    const rows=groupHuntRows(huntRows(hunt,{set:$('lorcanaHuntSet').value,mode:$('lorcanaHuntMode').value,query:$('lorcanaHuntSearch').value,inks:huntInks,rarities:huntRarities}).filter(row=>deckContains(chosenDeck(),row.card)).map(row=>({...row,matches:row.matches.filter(match=>deckMatchesWant(chosenDeck(),row.card,match))})).filter(row=>row.matches.length));
     $('lorcanaHuntResults').textContent=`${rows.length} cards to look for${hunt.complete?'':' (showing the first batch; narrow the wishlists to see the rest)'}`;
     // Printings with the same art are one card to look for: any of them will do, and each says where it is from.
     const block=(card,matches,labelled)=>`<div${labelled?' class="variant-block"':''} data-card="${esc(card.id)}">${labelled?`<p class="variant-label">${esc(card.setName)} · ${esc(card.identifier||card.number)}${card.rarity?' · '+esc(card.rarity):''}</p>`:''}${matches.map(match=>matchRow(card,match)).join('')}</div>`;
@@ -94,8 +99,9 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
     }catch(error){if(current(token)){loaded=false;status(`Could not load Hunt. ${error.message}`);}}
     finally{if(current(token)){busy=false;limit=60;render();}}
   }
+  $('lorcanaHuntDeckBrowser').addEventListener('click',event=>{const button=event.target.closest?.('[data-deck]');if(button){$('lorcanaHuntDeck').value=button.dataset.deck;limit=60;renderGrid();}});
   $('lorcanaHuntRefresh').onclick=()=>refresh();
-  for(const id of ['lorcanaHuntSearch','lorcanaHuntSet','lorcanaHuntMode'])$(id).addEventListener(id==='lorcanaHuntSearch'?'input':'change',()=>{limit=60;renderGrid();});
+  for(const id of ['lorcanaHuntSearch','lorcanaHuntSet','lorcanaHuntMode','lorcanaHuntDeck'])$(id).addEventListener(id==='lorcanaHuntSearch'?'input':'change',()=>{limit=60;renderGrid();});
   $('lorcanaHuntMore').onclick=()=>{limit+=60;renderGrid();};
   autoLoadMore($('lorcanaHuntMore'),()=>{limit+=60;renderGrid();});
 
@@ -130,7 +136,7 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
     if(active){refresh();return true;}
     return false;
   }
-  // Coming back to the screen keeps what is loaded; Refresh (or a different account) fetches again.
-  function setActive(value){active=value;const started=contextChanged();if(active&&!started){if(loaded)render();else refresh();}}
+  // Inventory or wants may have changed on another tab; refresh relevance on return.
+  function setActive(value){active=value;const started=contextChanged();if(active&&!started){refresh();}}
   return {contextChanged,setActive};
 }

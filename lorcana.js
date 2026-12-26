@@ -1,3 +1,5 @@
+import {decksFor,deckContains,deckCopies,deckOptions,deckBrowser,wishlistMatches} from './product-decks.js?v=0.15.0';
+import {loadLists,loadHunt} from './lorcana-wishlists.js?v=0.15.0';
 import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,importedQuantity} from './lorcana-core.js?v=0.15.0';
 import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,inventoryStorageKey} from './lorcana-storage.js?v=0.15.0';
 import {loadLorcanaCatalogue,browserSnapshotStore,lorcanaFacts,sortLorcanaCards,matchesLorcanaQuery,lorcanaFilterOptions,groupVariants,versionsOf,splitCardName} from './lorcana-catalogue.js?v=0.15.0';
@@ -17,6 +19,25 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let account=null,collections=[],selectedId=null,context=null,snapshot=null,catalogue=null,catalogueMode='',cataloguePromise=null,cacheStore=store,generation=0,loading=false,saving=false,active=false,limit=60,preview=null,mode='database',lastStatus='';
   const fullCards=new Map();
+  const decks=decksFor('lorcana');
+  let relevance=null,relevanceLists=[],relevanceRequest=0;
+  $('lorcanaDeck').innerHTML=deckOptions(decks);
+  const chosenDeck=()=>decks.find(deck=>deck.id===$('lorcanaDeck').value);
+  async function refreshRelevance(){
+    const request=++relevanceRequest,token=generation;
+    relevance=null;relevanceLists=[];
+    if(!wishlist||!cloud()||!online()){render();return;}
+    $('lorcanaWishlistStatus').textContent='Loading wishlist relevance…';
+    render();
+    try{
+      const lists=await loadLists(rpc);
+      const result=lists.length?await loadHunt(rpc,lists.map(list=>list.id)):{cards:new Map(),matches:[],complete:true};
+      if(request!==relevanceRequest||!current(token))return;
+      relevance=result;relevanceLists=lists;
+      $('lorcanaWishlistStatus').textContent=result.complete?'Wishlist badges show cards still wanted, after copies in each wishlist’s linked collection.':'Partial wishlist results: some badges and deck counts may be missing.';
+    }catch(error){if(request===relevanceRequest&&current(token))$('lorcanaWishlistStatus').textContent='Wishlist relevance unavailable. Refresh to retry.';}
+    if(request===relevanceRequest&&current(token))render();
+  }
   let inkSelected=new Set(),raritySelected=new Set();
   const rerender=()=>{limit=60;render();};
   const inkSelect=createMultiSelect($('lorcanaInk'),{label:'Ink',noun:'inks',filter:true,onChange:ids=>{inkSelected=ids;rerender();}});
@@ -79,6 +100,8 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
   const clearGrid=message=>{$('lorcanaGrid').innerHTML=`<div class="empty">${message}</div>`;$('lorcanaResults').textContent='';$('lorcanaMore').hidden=true;};
   const ownershipFilter=()=>mode==='collection'?'owned':($('lorcanaFilter').value||'all');
   function render(){
+    $('lorcanaDeckBrowser').innerHTML=deckBrowser(decks,relevance,relevanceLists,$('lorcanaDeck').value);
+    $('lorcanaWishlist').disabled=!relevance;
     $('lorcanaManage').disabled=!account;
     $('lorcanaRefresh').disabled=loading||saving||!account;
     $('lorcanaImport').disabled=!canEdit()||!catalogue;
@@ -100,15 +123,18 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
     for(const card of catalogue.cards)if(card.family)familyOwned.set(card.family,(familyOwned.get(card.family)||0)+ownedOf(counts,card));
     const ownedIn=card=>grouped&&card.family?familyOwned.get(card.family)||0:ownedOf(counts,card);
     const matching=sortLorcanaCards([...catalogue.cards,...retired],catalogue.sets).filter(card=>
-      (!set||card.setCode===set)&&passesAny(inkSelected,String(card.color||'').split('-'))&&passesAny(raritySelected,[card.rarity])&&matchesLorcanaQuery(card,query)
+      deckContains(chosenDeck(),card)&&(!relevance||!$('lorcanaWishlist').value||wishlistMatches(relevance,grouped&&card.family&&!chosenDeck()?catalogue.cards.filter(other=>other.family===card.family):[card],chosenDeck()).length>0)&&(!set||card.setCode===set)&&passesAny(inkSelected,String(card.color||'').split('-'))&&passesAny(raritySelected,[card.rarity])&&matchesLorcanaQuery(card,query)
       &&(filter==='all'||(filter==='owned'?ownedIn(card)>0:ownedIn(card)===0)));
     const items=(grouped?groupVariants(matching,card=>ownedOf(counts,card)):matching.map(card=>({key:card.id,cards:[card],owned:ownedOf(counts,card)})))
       .map(item=>({...item,card:item.cards.find(card=>ownedOf(counts,card)>0)||item.cards[0],versions:item.cards[0].family&&grouped?catalogue.cards.filter(card=>card.family===item.cards[0].family).length:1}));
     const cards=items;
     $('lorcanaResults').textContent=`${cards.length} cards ${filter==='owned'?'owned':filter==='missing'?'not owned yet':'in the catalogue'}${cards.length>limit?` · showing ${limit}`:''}`;
-    $('lorcanaGrid').innerHTML=cards.slice(0,limit).map(({card,versions})=>{
+    $('lorcanaGrid').innerHTML=cards.slice(0,limit).map(({card,versions,cards:itemCards})=>{
       const owned=ownedIn(card),badge=versions>1?`<span class="version-badge" title="Printings with the same art">${versions} versions</span>`:'';
-      return `<article class="card browse-card ${owned?'owned':'unowned'}" data-lorcana-card="${esc(card.id)}" role="button" tabindex="0" aria-label="${esc(card.name)}, ${esc(card.setName)} ${esc(card.identifier||card.number)}${versions>1?`, ${versions} versions`:''}. ${esc(copiesText(owned))}"><div class="card-art">${card.image?`<img src="${esc(card.image)}" alt="" loading="lazy" decoding="async">`:'<div class="card-preview">No image available</div>'}${badge?`<span class="card-badges">${badge}</span>`:''}</div>${(({title,subtitle})=>`<div class="card-heading${subtitle?' has-sub':''}"><h3>${esc(title)}</h3>${subtitle?`<p class="card-subtitle">${esc(subtitle)}</p>`:''}</div>`)(splitCardName(card.name))}<p class="meta">${esc(card.setName)} · ${esc(card.identifier||card.number)}${card.rarity?' · '+esc(card.rarity):''}</p><div class="card-foot"><span class="owned-line">${esc(copiesText(owned))}</span>${inkIcons(card.color)}</div></article>`;
+      const wanted=wishlistMatches(relevance,grouped&&card.family&&!chosenDeck()?catalogue.cards.filter(other=>other.family===card.family):itemCards,chosenDeck());
+      const wishlistBadge=wanted.length?`<span class="wishlist-badge" title="${esc([...new Set(wanted.map(match=>relevanceLists.find(list=>list.id===match.listId)?.name||'Wishlist'))].join(', '))}">★ Still wanted</span>`:'';
+      const quantity=itemCards.reduce((sum,item)=>sum+deckCopies(chosenDeck(),item),0);
+      return `<article class="card browse-card ${owned?'owned':'unowned'}" data-lorcana-card="${esc(card.id)}" role="button" tabindex="0" aria-label="${esc(card.name)}, ${esc(card.setName)} ${esc(card.identifier||card.number)}${versions>1?`, ${versions} versions`:''}. ${esc(copiesText(owned))}"><div class="card-art">${card.image?`<img src="${esc(card.image)}" alt="" loading="lazy" decoding="async">`:'<div class="card-preview">No image available</div>'}${badge||wishlistBadge?`<span class="card-badges">${badge}${wishlistBadge}</span>`:''}</div>${(({title,subtitle})=>`<div class="card-heading${subtitle?' has-sub':''}"><h3>${esc(title)}</h3>${subtitle?`<p class="card-subtitle">${esc(subtitle)}</p>`:''}</div>`)(splitCardName(card.name))}<p class="meta">${esc(card.setName)} · ${esc(card.identifier||card.number)}${card.rarity?' · '+esc(card.rarity):''}</p><div class="card-foot"><span class="owned-line">${esc(copiesText(owned))}${quantity?` &middot; ${quantity} in deck`:''}</span>${inkIcons(card.color)}</div></article>`;
     }).join('')||`<div class="empty">${mode==='collection'?'No owned cards match these filters. Open a card in the Database tab to add copies.':'No cards match these filters.'}</div>`;    $('lorcanaMore').hidden=cards.length<=limit;
   }
 
@@ -121,7 +147,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
       finishes:(card.variants||[]).map(variant=>({code:variant,label:variant==='normal'?'Regular':'Foil',quantity:counts.get(inventoryKey(card.id,variant))||0})),
       editable:can,saving:saving,note:can?'':(context?.cloud&&context.permission!=='owner'?'View only · the owners of this collection edit it.':lastStatus),
       adjust:(variant,delta)=>adjustCopies(card.id,variant,delta),remove:()=>removeCopies(card.id),
-      wishlist:wishlist?{load:()=>wishlist.load(),add:(listId,listMode)=>wishlist.add(listId,listMode,card)}:null,onClose:pruneUnowned};
+      wishlist:wishlist?{load:()=>wishlist.load(),add:(listId,listMode)=>wishlist.add(listId,listMode,card).then(result=>{refreshRelevance();return result;})}:null,onClose:pruneUnowned};
   }
   const refreshDetail=cardId=>{const card=cardById(cardId);if(card)cardDetail?.update(detailView(card));};
   // A card whose last copy was removed stays visible while its popup is open, then leaves the Collection tab.
@@ -189,7 +215,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
         await loadInventory(ctx,token);
       }
     }catch(error){retireDeniedSnapshot(ctx,error);if(current(token)){snapshot=null;status(`Could not load inventory. ${error.message}`);}}
-    finally{if(current(token)){loading=false;render();renderPicker();}}
+    finally{if(current(token)){loading=false;render();renderPicker();refreshRelevance();}}
   }
   async function selectCollection(id){
     if(!cloud()||!collections.some(c=>c.id===id))return;
@@ -198,7 +224,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
     status('Loading inventory…');
     try{await loadInventory(context,token);}
     catch(error){retireDeniedSnapshot(context,error);if(current(token)){snapshot=null;status(`Could not load inventory. ${error.message}`);}}
-    finally{if(current(token)){loading=false;render();renderPicker();}}
+    finally{if(current(token)){loading=false;render();renderPicker();refreshRelevance();}}
   }
   async function save(entries,revision){
     if(!canEdit())throw Error('Select an editable collection and connect before saving.');
@@ -222,7 +248,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
     }catch(error){
       retireDeniedSnapshot(ctx,error);
       if(current(token)){closePreview();snapshot=null;status(`Save could not be confirmed. Refresh inventory before trying again. ${error.message}`);}
-    }finally{if(current(token)){saving=false;render();renderPicker();}}
+    }finally{if(current(token)){saving=false;render();renderPicker();refreshRelevance();}}
   }
 
   // ---- collection management: create, rename and share
@@ -235,12 +261,13 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
   }});
 
   // ---- opening cards, filters, import and export
+  $('lorcanaDeckBrowser').addEventListener('click',event=>{const button=event.target.closest?.('[data-deck]');if(button){$('lorcanaDeck').value=button.dataset.deck;limit=60;render();}});
   $('lorcanaGrid').addEventListener('click',event=>{const tile=event.target.closest?.('[data-lorcana-card]');if(tile)openCard(tile.dataset.lorcanaCard);});
   $('lorcanaGrid').addEventListener('keydown',event=>{
     if(event.key!=='Enter'&&event.key!==' ')return;
     const tile=event.target.closest?.('[data-lorcana-card]');if(!tile)return;event.preventDefault();openCard(tile.dataset.lorcanaCard);
   });
-  for(const id of ['lorcanaSearch','lorcanaSet','lorcanaFilter'])$(id).addEventListener(id==='lorcanaSearch'?'input':'change',()=>{limit=60;render();});
+  for(const id of ['lorcanaSearch','lorcanaSet','lorcanaFilter','lorcanaDeck','lorcanaWishlist'])$(id).addEventListener(id==='lorcanaSearch'?'input':'change',()=>{limit=60;render();});
   $('lorcanaGroup').checked=groupVariantsOn;
   $('lorcanaGroup').addEventListener('change',()=>{groupVariantsOn=$('lorcanaGroup').checked;try{localStorage.setItem(GROUP_KEY,groupVariantsOn?'1':'0');}catch{/* not remembered */}limit=60;render();});
   $('lorcanaMore').onclick=()=>{limit+=60;render();};
@@ -306,7 +333,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
     if(!active||!context||event.key!==inventoryStorageKey(context)||saving||loading)return;
     try{
       const next=readInventorySnapshot(localStorage,context);
-      if(!next||!snapshot||next.revision>snapshot.revision){generation++;closePreview();snapshot=next;render();status('Inventory changed in another tab. Review the current counts before editing.');}
+      if(!next||!snapshot||next.revision>snapshot.revision){generation++;closePreview();snapshot=next;render();refreshRelevance();status('Inventory changed in another tab. Review the current counts before editing.');}
     }catch{snapshot=null;closePreview();render();status('Saved inventory could not be read. Refresh before editing.');}
   });
   window.addEventListener('online',()=>{if(active)refresh();});
@@ -315,7 +342,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
     const next=getAccount();
     if(accountKey(next)===accountKey(account)){account=next;return false;}
     const sameCatalogue=(next?.local?'local':'cloud')===catalogueMode;
-    account=next;collections=[];selectedId=null;context=null;snapshot=null;if(!sameCatalogue)catalogue=null;
+    account=next;relevance=null;relevanceLists=[];relevanceRequest++;$('lorcanaWishlistStatus').textContent='';collections=[];selectedId=null;context=null;snapshot=null;if(!sameCatalogue)catalogue=null;
     generation++;loading=false;saving=false;closePreview();limit=60;render();renderPicker();
     if(active){refresh();return true;}
     return false;

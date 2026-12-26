@@ -106,11 +106,22 @@ test('owners accept or decline found cards and senders acknowledge feedback; unc
  assert.deepEqual(JSON.parse(h.values.get('dex-hunt-lorcana-hunt-lists-v1:a')),[L1]);
 });
 
-test('Hunt keeps what it loaded when you leave and come back, and asks signed-out people to sign in',async t=>{
+test('Hunt refreshes ownership when you return, and asks signed-out people to sign in',async t=>{
  const h=harness(t);h.controller.setActive(true);await flush();
  h.controller.setActive(false);h.controller.setActive(true);await flush();
- assert.equal(h.names('wishlist_hunt').length,1);
- h.node('lorcanaHuntRefresh').onclick();await flush();assert.equal(h.names('wishlist_hunt').length,2);
+ assert.equal(h.names('wishlist_hunt').length,2);
+ h.node('lorcanaHuntRefresh').onclick();await flush();assert.equal(h.names('wishlist_hunt').length,3);
  const out=harness(t,{account:null});out.controller.setActive(true);await flush();
  assert.equal(out.calls.length,0);assert.match(out.node('lorcanaHuntStatus').textContent,/Sign in/);assert.match(out.node('lorcanaHuntGrid').innerHTML,/Sign in to hunt/);
+});
+
+test('Hunt product filter shows only cards and finishes included in the selected deck',async t=>{
+ const h=harness(t,{handlers:{wishlist_hunt:()=>({cards:[payload(C1,'Ariel','1','1',{externalId:'1'}),payload(C2,'Belle','1','2',{externalId:'2'})],
+  matches:[match(C1,L1,'normal'),match(C1,L2,'foil','upgrade',1,{finish:'foil'}),match(C2,L1,'outside')],next:null})}});
+ h.controller.setActive(true);await flush();
+ h.node('lorcanaHuntDeck').value='lorcana:S1-1';h.node('lorcanaHuntDeck').change();
+ assert.match(h.node('lorcanaHuntGrid').innerHTML,/Ariel/);
+ assert(!h.node('lorcanaHuntGrid').innerHTML.includes('Belle'));
+ assert(!h.node('lorcanaHuntGrid').innerHTML.includes('data-want="foil"'));
+ assert.match(h.node('lorcanaHuntDeckBrowser').innerHTML,/useful copies/);
 });

@@ -58,10 +58,10 @@ test('type icons exist for every Pokémon energy type and Lorcana ink, and unkno
  for(const type of ENERGY_TYPES)assert.match(energyIcon(type.label),new RegExp(`aria-label="${type.label}"`));
  for(const ink of INK_TYPES)assert.match(inkIcon(ink.label),new RegExp(`aria-label="${ink.label}"`));
  assert.equal(energyIcon('Plasma'),'');assert.equal(inkIcon(''),'');
- assert.equal((inkIcons('Amber-Steel').match(/type-icon"/g)||[]).length,2);assert.equal(inkIcons(''),'');assert.equal(inkIcons(['Ruby']).includes('Ruby'),true);
+ assert.equal((inkIcons('Amber-Steel').match(/class="type-icon\b/g)||[]).length,2);assert.equal(inkIcons(''),'');assert.equal(inkIcons(['Ruby']).includes('Ruby'),true);
  const fromTraits={traits:[{type:'card_kind',label:'Pokémon'},{type:'pokemon_type',label:'Fire'},{type:'pokemon_type',label:'Water'}]};
  assert.deepEqual(pokemonTypes(fromTraits),['Fire','Water']);assert.deepEqual(pokemonTypes({types:['Grass']}),['Grass']);
- assert.equal((pokemonTypeIcons(fromTraits).match(/type-icon"/g)||[]).length,2);assert.equal(pokemonTypeIcons({traits:[]}),'');
+ assert.equal((pokemonTypeIcons(fromTraits).match(/class="type-icon\b/g)||[]).length,2);assert.equal(pokemonTypeIcons({traits:[]}),'');
  assert.deepEqual([energyCodesOf(fromTraits),inkCodesOf({color:'Amber-Steel'}),inkCodesOf({ink:['Ruby']})],[['fire','water'],['amber','steel'],['ruby']]);
 });
 

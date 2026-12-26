@@ -377,3 +377,15 @@ details.fold>:not(summary){margin-top:10px}
 .card-heading h3{min-height:0}
 .card-heading.has-sub h3{-webkit-line-clamp:1}
 .card-subtitle{margin:1px 0 0;font-size:.76rem;line-height:1.25;font-weight:600;color:var(--muted);display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+
+/* Publisher artwork: preserve its original silhouette and colours. */
+.type-icon.energy-icon,.card-foot .type-icon.energy-icon,.multiselect-option .type-icon.energy-icon{width:20px;height:20px;background-image:url('./assets/types/pokemon-sprite.png');background-size:281px 232px;border-radius:0;box-shadow:none;background-color:transparent}
+.type-icon.ink-icon{background:transparent;border-radius:0;box-shadow:none;object-fit:contain;aspect-ratio:1}
+.browse-card.unowned .ink-icon{filter:none;opacity:1}
+.wishlist-badge{background:#fff1b8;color:#503b00;border-radius:6px;padding:3px 6px;font-size:12px}
+.card-badges{right:6px;flex-wrap:wrap}
+.deck-browser{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:10px}
+.deck-browser summary{cursor:pointer;font-weight:600}
+.product-deck{padding:12px;border-bottom:1px solid var(--line)}
+.product-deck.selected{background:#7080a018}
+.product-deck p{margin:6px 0}

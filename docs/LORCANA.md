@@ -87,3 +87,13 @@ Lorcana needs migrations 011–029 of the chain in [SUPABASE_SETUP.md](SUPABASE_
 5. Verify offline reload of a recently opened collection, regular/foil quantities and the phone layout. Switching to Pokémon must behave as before.
 
 Local validation: unit tests cover the supplied-file round trip, parsing, invalid/ambiguous inputs, zero/duplicate handling, retired records, scoped snapshots, stale reads, account switching, the collection picker, the revision-keyed catalogue cache, backup ID mapping, wishlists and Hunt; the isolated SQL suite covers catalogue, accounts, collections, wishlists, Hunt and sharing. Not performed: signed-in acceptance on a phone of the newest screens and a Dreamborn-side import preview.
+
+## Product decks and wishlist relevance
+
+Database, Collection and Hunt offer a product-deck filter and a **Browse product decks** panel. The bundled catalogue contains published Lorcana product lists, including starter decks, Quest decks and Gateway contents. Selecting a product filters the cards in the current tab; other filters still apply. Database and Collection show how many copies the selected product contains and mark cards that are still wanted. Hunt shows only wanted finishes the product supplies.
+
+Each product reports useful copies separately for every applicable wishlist (all accessible Lorcana lists in Database/Collection, selected lists in Hunt). These counts reuse Hunt's remaining quantities after the wishlist's linked collection, including finish preferences and grouped versus master-set printings. Counts are capped by the product's fixed contents and each want's remaining quantity; a physical copy is not counted twice for overlapping wants. Upgrade wants retain Hunt's upgrade behavior. Random booster contents and live retailer availability are not included.
+
+Wishlist relevance requires an account and a connection. Loading failures show an unavailable state, and truncated Hunt results are labeled as partial counts. Returning to Hunt refreshes ownership. Product contents and official type icons are bundled for offline browsing.
+
+Refresh product contents with `node scripts/update-decks.mjs` after updating `data/lorcana-en.json`. The importer validates every printing before replacing `deck-data.js`; each product retains its upstream source URL. The shared product model has a game field for future Pokémon products; no Pokémon deck lists are bundled yet. This feature uses existing catalogue and wishlist RPCs and requires no SQL migration.

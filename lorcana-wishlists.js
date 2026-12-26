@@ -86,7 +86,7 @@ export function setImages(catalogue) {
 }
 
 // ---- Hunt: the cards the selected wishlists still look for
-export const normalizeHuntCard = raw => ({id: raw.id, familyId: raw.familyId || null, name: raw.name, identifier: String(raw.attributes?.identifier || ''), setCode: String(raw.setCode || ''), setName: String(raw.setName || raw.setCode || ''),
+export const normalizeHuntCard = raw => ({id: raw.id, externalId: raw.externalId ? String(raw.externalId) : null, familyId: raw.familyId || null, name: raw.name, identifier: String(raw.attributes?.identifier || ''), setCode: String(raw.setCode || ''), setName: String(raw.setName || raw.setCode || ''),
   number: String(raw.collectorNumber ?? ''), image: raw.imageUrl || null, rarity: raw.rarity?.label || '', tier: raw.rarity?.tier || '',
   finishes: Array.isArray(raw.finishes) ? raw.finishes : [], ink: (raw.traits || []).filter(trait => trait.type === 'ink').map(trait => trait.label)});
 
