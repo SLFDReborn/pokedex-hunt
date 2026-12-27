@@ -1,9 +1,9 @@
-import {kindOfSub,kindInfo,groupsOf,groupProgress,groupCover,hasGroupData} from './card-groups.js?v=0.21.1';
-import {GROUP_SUBS} from './lorcana-views.js?v=0.21.1';
-import {splitCardName} from './lorcana-catalogue.js?v=0.21.1';
-import {inkIcons} from './card-filters.js?v=0.21.1';
-import {formatDeckDate} from './lorcana-decks.js?v=0.21.1';
-import {autoLoadMore} from './auto-more.js?v=0.21.1';
+import {kindOfSub,kindInfo,groupsOf,groupProgress,groupCover,hasGroupData} from './card-groups.js?v=0.21.2';
+import {GROUP_SUBS} from './lorcana-views.js?v=0.21.2';
+import {splitCardName} from './lorcana-catalogue.js?v=0.21.2';
+import {inkIcons} from './card-filters.js?v=0.21.2';
+import {formatDeckDate} from './lorcana-decks.js?v=0.21.2';
+import {autoLoadMore} from './auto-more.js?v=0.21.2';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const PAGE=60;

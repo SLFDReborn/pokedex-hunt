@@ -102,6 +102,7 @@ test('adding a card searches the catalogue, then saves it as a need with the cho
  const h=harness(t);h.controller.setActive(true);await flush();
  await h.node('lorcanaListAdd').onclick();await flush();
  assert.equal(h.node('lorcanaAddDialog').open,true);assert.match(h.node('lorcanaAddMode').innerHTML,/value="need"/);assert.match(h.node('lorcanaAddMode').innerHTML,/value="upgrade"/);assert.doesNotMatch(h.node('lorcanaAddMode').innerHTML,/value="collect"/);
+ assert.equal(h.node('lorcanaAddMode').value,'need','a single card defaults to Need');
  assert.equal(h.node('lorcanaAddSubmit').disabled,true);
  h.node('lorcanaAddSearch').value='elsa sapphire';h.node('lorcanaAddSearch').input();await new Promise(resolve=>setTimeout(resolve,260));
  assert.match(h.node('lorcanaAddResults').innerHTML,/Elsa - Snow Queen/);
@@ -123,10 +124,14 @@ test('sets, characters and inks can be collected, and Collect needs a linked col
  h.node('lorcanaAddType').value='set';await h.node('lorcanaAddType').onchange();await flush();
  assert.match(h.node('lorcanaAddMode').innerHTML,/value="collect" disabled>Collect \(link a collection first\)/);assert.equal(h.node('lorcanaAddPickRow').hidden,false);assert.equal(h.node('lorcanaAddSearchRow').hidden,true);
  assert.match(h.node('lorcanaAddPick').innerHTML,/The First Chapter · Set 1/);
+ h.node('lorcanaAddType').value='subject';await h.node('lorcanaAddType').onchange();await flush();
+ assert.equal(h.node('lorcanaAddMode').value,'need','without a linked collection a character cannot be collected yet');
  h.node('lorcanaListCollection').value=C1;await h.node('lorcanaListCollection').onchange();await flush();
  assert.deepEqual(h.names('wishlist_set_collection')[0][1],{p_list_id:L1,p_collection_id:C1});
+ h.node('lorcanaAddType').value='subject';await h.node('lorcanaAddType').onchange();await flush();
+ assert.equal(h.node('lorcanaAddMode').value,'collect','a character defaults to Collect once a collection is linked');
  h.node('lorcanaAddType').value='trait';await h.node('lorcanaAddType').onchange();await flush();
- assert.match(h.node('lorcanaAddPick').innerHTML,/Ink: Sapphire/);
+ assert.match(h.node('lorcanaAddPick').innerHTML,/Ink: Sapphire/);assert.equal(h.node('lorcanaAddMode').value,'collect');
  h.node('lorcanaAddPick').value='0';h.node('lorcanaAddPick').onchange();
  assert.equal(h.node('lorcanaAddMode').value,'collect');
  await h.node('lorcanaAddForm').onsubmit({preventDefault(){}});await flush();

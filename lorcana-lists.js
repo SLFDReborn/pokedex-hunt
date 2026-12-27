@@ -1,6 +1,6 @@
-import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.21.1';
-import {fetchCollectionSnapshot} from './lorcana-collections.js?v=0.21.1';
-import {groupsOf,groupProgress,groupCover,groupRefOfWant} from './card-groups.js?v=0.21.1';
+import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.21.2';
+import {fetchCollectionSnapshot} from './lorcana-collections.js?v=0.21.2';
+import {groupsOf,groupProgress,groupCover,groupRefOfWant} from './card-groups.js?v=0.21.2';
 
 const SELECTED_KEY=userId=>`dex-hunt-lorcana-list-v1:${userId}`;
 
@@ -284,7 +284,8 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup
   function renderModes(){
     const kind=addType(),modes=modesFor(kind),hasCollection=!!list?.collectionId;
     $('lorcanaAddMode').innerHTML=modes.map(mode=>`<option value="${mode}"${mode==='collect'&&!hasCollection?' disabled':''}>${MODE_LABEL[mode]}${mode==='collect'&&!hasCollection?' (link a collection first)':''}</option>`).join('');
-    const first=modes.find(mode=>mode!=='collect'||hasCollection);if(first)$('lorcanaAddMode').value=first;
+    // A single card is usually a Need; a character, franchise, set or ink is usually something to collect.
+    const usable=modes.filter(mode=>mode!=='collect'||hasCollection),first=(kind!=='card'&&usable.includes('collect')?'collect':usable[0]);if(first)$('lorcanaAddMode').value=first;
     renderModeHelp();
   }
   function renderModeHelp(){

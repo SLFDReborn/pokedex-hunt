@@ -4,6 +4,9 @@ Newest first. Version numbers follow `npm run version:set`; several patch versio
 
 ## 0.20 — Card groups
 
+### 0.21.2 · 2026-12-27
+- **Add to wishlist** now defaults to **Collect** for a character, franchise, set or ink (when the wishlist has a collection linked) and to **Need** for a single card.
+
 ### 0.21.1 · 2026-12-27
 - **★ Still wanted** shows on the card tiles of a group page (Characters, Franchises, Sets), the same badge as in the Cards tab. It is not shown on the gallery tiles or in the page header.
 

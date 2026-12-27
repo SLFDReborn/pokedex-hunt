@@ -1,12 +1,12 @@
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.21.1';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.21.1';
-import {resolveDexRows} from './dextcg-core.js?v=0.21.1';
-import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages,skipReasons,isIdleRow,cardFacts,mergeIndexes} from './pokemon-collection-core.js?v=0.21.1';
-import {copiesText} from './card-detail.js?v=0.21.1';
-import {createMultiSelect} from './multiselect.js?v=0.21.1';
-import {energyIcon, pokemonTypeIcons} from './card-filters.js?v=0.21.1';
-import {autoLoadMore} from './auto-more.js?v=0.21.1';
-import {largeImageUrl} from './catalog-images.js?v=0.21.1';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.21.2';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.21.2';
+import {resolveDexRows} from './dextcg-core.js?v=0.21.2';
+import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages,skipReasons,isIdleRow,cardFacts,mergeIndexes} from './pokemon-collection-core.js?v=0.21.2';
+import {copiesText} from './card-detail.js?v=0.21.2';
+import {createMultiSelect} from './multiselect.js?v=0.21.2';
+import {energyIcon, pokemonTypeIcons} from './card-filters.js?v=0.21.2';
+import {autoLoadMore} from './auto-more.js?v=0.21.2';
+import {largeImageUrl} from './catalog-images.js?v=0.21.2';
 
 const PAGE = 48, EXPORT_PAGE = 500, SAVE_CHUNK = 5000, ROWS_SHOWN = 1000, MAX_ROWS = 200000, MAX_JSON_BYTES = 40 * 1024 * 1024;
 const OWNERSHIP_TEXT = {owned: 'owned', all: 'in the catalogue', missing: 'not owned yet'};

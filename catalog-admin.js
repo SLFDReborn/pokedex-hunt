@@ -1,6 +1,6 @@
-import {catalogueRpc} from './supabase-sync.js?v=0.21.1';
-import {buildLorcanaCatalogueImport} from './catalog-lorcana.js?v=0.21.1';
-import {validateVariantGroups} from './catalog-variants.js?v=0.21.1';
+import {catalogueRpc} from './supabase-sync.js?v=0.21.2';
+import {buildLorcanaCatalogueImport} from './catalog-lorcana.js?v=0.21.2';
+import {validateVariantGroups} from './catalog-variants.js?v=0.21.2';
 
 const TIERS = ['common', 'uncommon', 'rare', 'premium', 'secret', 'promo', 'unknown'];
 const MAX_FILE_BYTES = 40 * 1024 * 1024;
@@ -52,8 +52,8 @@ export async function publishVariantLinks(plan, info, {rpc = catalogueRpc} = {})
   return {...result, skipped: plan.variantGroups.length - groups.length};
 }
 
-export function setupCatalogDatabaseAdmin({fetchBundled = async () => { const response = await fetch('./data/lorcana-en.json?v=0.21.1'); return response.ok ? response.json() : {cards: []}; },
-  fetchVariants = async () => { const response = await fetch('./data/lorcana-variant-groups.json?v=0.21.1', {cache: 'no-cache'}); return response.ok ? response.json() : null; }} = {}) {
+export function setupCatalogDatabaseAdmin({fetchBundled = async () => { const response = await fetch('./data/lorcana-en.json?v=0.21.2'); return response.ok ? response.json() : {cards: []}; },
+  fetchVariants = async () => { const response = await fetch('./data/lorcana-variant-groups.json?v=0.21.2', {cache: 'no-cache'}); return response.ok ? response.json() : null; }} = {}) {
   const $ = id => document.getElementById(id);
   let userId = null, epoch = 0, plan = null, info = null, running = false, stop = false;
   const status = message => { $('catalogAdminStatus').textContent = message; };
