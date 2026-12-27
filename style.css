@@ -466,3 +466,6 @@ details.fold>:not(summary){margin-top:10px}
 .want-edit{position:absolute;top:8px;right:8px;z-index:2;width:34px;height:34px;padding:0;display:grid;place-items:center;border-radius:50%;background:#ffffffee;color:var(--ink);box-shadow:0 1px 4px #183c4d40}
 .want-edit:disabled{opacity:.5}
 .lorcana-want-tile .lorcana-mode{font-size:.74rem}
+/* Wishlist icon on group tiles */
+.group-tile{position:relative}
+.group-wish{position:absolute;top:8px;right:8px;z-index:2;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:#ffffffee;color:var(--accent);box-shadow:0 1px 4px #183c4d40}

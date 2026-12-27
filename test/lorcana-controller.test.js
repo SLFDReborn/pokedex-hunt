@@ -450,3 +450,41 @@ test('only the card tiles on a group page are marked as still wanted, not the ga
  assert.equal((page.match(/Still wanted/g)||[]).length,1,'only the Ariel card tile');assert.match(page,/wishlist-badge" title="My wishlist"/);
  assert.doesNotMatch(page.split('<div class="cardgrid')[0],/Still wanted/);
 });
+
+test('group tiles carry a wishlist icon when the group is on a wishlist in any mode, and a group page can add it',async t=>{
+ const added=[];
+ const h=harness(t,{account:{userId:'gw'},wishlist:{load:async()=>[],add:async()=>{},
+  deckTargets:async()=>({lists:[{id:'list',name:'My wishlist',collectionId:COL_A},{id:'bare',name:'No collection',collectionId:null}],selectedId:'list'}),
+  addGroup:async(...args)=>{added.push(args);return {status:'added',mode:args[3],listName:'My wishlist'};}},handlers:{
+  collection_get:()=>({id:COL_A,revision:1,items:[]}),accounts_claim_invites:()=>0,
+  wishlist_list_mine:()=>[{id:'list',name:'My wishlist',permission:'owner',gameId:'lorcana',collectionId:COL_A}],
+  wishlist_hunt:()=>({cards:[],matches:[],next:null}),
+  wishlist_get:()=>({id:'list',name:'My wishlist',permission:'owner',gameId:'lorcana',collectionId:COL_A,variants:'grouped',wants:[
+   {id:'w1',kind:'subject',mode:'upgrade',subjectId:'sub1',finish:null,quantity:1,version:1,label:'Ariel',detail:'Character'},
+   {id:'w2',kind:'trait',mode:null,traitId:7,finish:null,quantity:0,version:1,label:'Test Story',detail:'Franchise'}]})}});
+ h.controller.setActive(true);await flush();
+ h.controller.open('characters');h.node('lorcanaGroupSingles').checked=true;h.node('lorcanaGroupSingles').change();
+ const grid=h.node('lorcanaGroupGrid').innerHTML,at=name=>grid.indexOf(`data-open-group="${name}"`);
+ assert.match(grid.slice(at('ariel'),at('belle')),/group-wish/);assert.match(grid,/On your wishlist: My wishlist \(Upgrade\)/);assert.doesNotMatch(grid.slice(at('belle')),/group-wish/);
+ // A cleared want (no mode) does not count, and the galleries still show no "Still wanted".
+ h.controller.open('franchises');assert.doesNotMatch(h.node('lorcanaGroupGrid').innerHTML,/group-wish|Still wanted/);
+ // The page of an unwanted group offers to add it; characters can be Need, Upgrade or Collect, a franchise only Collect.
+ h.controller.open('franchises','test-story');
+ assert.match(h.node('lorcanaGroupDetail').innerHTML,/data-group-action="wishlist"(?! disabled)/);assert.doesNotMatch(h.node('lorcanaGroupDetail').innerHTML,/On your wishlist/);
+ const open=()=>h.node('lorcanaGroupDetail').click({target:{closest:selector=>selector==='[data-group-action="wishlist"]'?{}:null}});
+ open();await flush();
+ assert.equal(h.node('groupWishlistDialog').open,true);assert.equal(h.node('groupWishlistTitle').textContent,'Add Test Story');
+ assert.equal((h.node('groupWishlistMode').innerHTML.match(/<option/g)||[]).length,1);assert.equal(h.node('groupWishlistMode').value,'collect');assert.equal(h.node('groupWishlistQuantityRow').hidden,true);
+ await h.node('groupWishlistForm').submit({preventDefault(){}});await flush();
+ assert.deepEqual(added,[['list',{kind:'franchise',key:'test-story'},'Test Story','collect',1]]);assert.match(h.node('groupWishlistStatus').textContent,/Test Story added to My wishlist as Collect/);
+ h.controller.open('characters','belle');open();await flush();
+ assert.equal((h.node('groupWishlistMode').innerHTML.match(/<option/g)||[]).length,3);assert.equal(h.node('groupWishlistMode').value,'collect');
+ h.node('groupWishlistList').value='bare';h.node('groupWishlistList').change();
+ assert.equal(h.node('groupWishlistMode').value,'need');assert.match(h.node('groupWishlistMode').innerHTML,/value="collect" disabled/);assert.equal(h.node('groupWishlistConfirm').disabled,false);
+ h.node('groupWishlistMode').value='need';h.node('groupWishlistQuantity').value='2';await h.node('groupWishlistForm').submit({preventDefault(){}});await flush();
+ assert.deepEqual(added.at(-1),['bare',{kind:'character',key:'belle'},'Belle','need',2]);
+ // Without a connection the button is disabled.
+ const offline=harness(t,{account:{userId:'x'},handlers:{collection_get:()=>({id:COL_A,revision:1,items:[]})}});
+ offline.controller.setActive(true);await flush();offline.controller.open('franchises','test-story');
+ assert.match(offline.node('lorcanaGroupDetail').innerHTML,/data-group-action="wishlist" disabled/);
+});

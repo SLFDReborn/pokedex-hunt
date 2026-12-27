@@ -246,3 +246,29 @@ test('a want without a readable collection still links to its group but shows no
  h.controller.setActive(true);await flush();await flush();
  assert.match(h.node('lorcanaWants').innerHTML,/data-open-group/);assert.doesNotMatch(h.node('lorcanaWants').innerHTML,/deck-progress/);assert.equal(h.names('collection_get').length,0);
 });
+
+test('a whole group is added to a wishlist: character, ink and set targets are found in the database, wanted groups are left alone and Collect needs a collection',async t=>{
+ const SUBJECT='ssssssss-ssss-4sss-8sss-ssssssssssss';
+ const cat={sets:[{id:SET,code:'1',name:'The First Chapter'}],cards:[]};
+ const h=harness(t,{catalogue:cat,handlers:{wishlist_get:args=>({...listRow(args.p_list_id,args.p_list_id===L2?{permission:'viewer',collectionId:null}:{}),wants:[wantRow({id:'wx',kind:'subject',cardId:undefined,subjectId:'99999999-9999-4999-8999-999999999999',mode:'need',label:'Other',detail:'Character'})]})}});
+ h.controller.setActive(true);await flush();
+ const sets=()=>h.names('wishlist_set_want').map(c=>[c[1].p_target,c[1].p_mode,c[1].p_expected_version]);
+ assert.deepEqual(await h.controller.addGroup(L1,{kind:'character',key:'elsa'},'Elsa','collect'),{status:'added',mode:'collect',listName:'Elsa binder'});
+ assert.deepEqual(h.names('catalog_subjects')[0][1].p_query,'Elsa');
+ assert.deepEqual((await h.controller.addGroup(L1,{kind:'ink',key:'sapphire'},'Sapphire','collect')).status,'added');
+ assert.deepEqual((await h.controller.addGroup(L1,{kind:'set',key:'1'},'The First Chapter','collect')).status,'added');
+ assert.deepEqual(sets(),[[{kind:'subject',id:SUBJECT,finish:null},'collect',0],[{kind:'trait',id:'5',finish:null},'collect',0],[{kind:'set',id:SET,finish:null},'collect',0]]);
+ // A character as a Need keeps its quantity.
+ await h.controller.addGroup(L1,{kind:'character',key:'elsa'},'Elsa','need',3);
+ assert.equal(h.names('wishlist_adjust_want').at(-1)[1].p_quantity_delta,2);
+ // Already wanted (here as a Need of another subject): leave it. Unknown groups and bad modes fail with a message.
+ const wanted=harness(t,{handlers:{catalog_subjects:()=>({subjects:[{id:'99999999-9999-4999-8999-999999999999',name:'Other',cardCount:3}]}),wishlist_get:args=>({...listRow(args.p_list_id),wants:[wantRow({id:'wx',kind:'subject',cardId:undefined,subjectId:'99999999-9999-4999-8999-999999999999',mode:'upgrade'})]})}});
+ wanted.controller.setActive(true);await flush();
+ assert.deepEqual(await wanted.controller.addGroup(L1,{kind:'character',key:'other'},'Other','collect'),{status:'exists',mode:'upgrade',listName:'Elsa binder'});assert.equal(wanted.names('wishlist_set_want').length,0);
+ await assert.rejects(h.controller.addGroup(L1,{kind:'character',key:'nobody'},'Nobody','collect'),/not in the database/);
+ await assert.rejects(h.controller.addGroup(L1,{kind:'ink',key:'sapphire'},'Sapphire','need'),/cannot be added that way/);
+ await assert.rejects(h.controller.addGroup(L2,{kind:'ink',key:'sapphire'},'Sapphire','collect'),/Only the owners/);
+ const bare=harness(t,{handlers:{wishlist_get:args=>({...listRow(args.p_list_id,{collectionId:null}),wants:[]})}});
+ bare.controller.setActive(true);await flush();
+ await assert.rejects(bare.controller.addGroup(L1,{kind:'ink',key:'sapphire'},'Sapphire','collect'),/Link a collection/);
+});

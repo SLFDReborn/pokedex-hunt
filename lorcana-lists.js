@@ -1,6 +1,6 @@
-import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.21.2';
-import {fetchCollectionSnapshot} from './lorcana-collections.js?v=0.21.2';
-import {groupsOf,groupProgress,groupCover,groupRefOfWant} from './card-groups.js?v=0.21.2';
+import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.22.0';
+import {fetchCollectionSnapshot} from './lorcana-collections.js?v=0.22.0';
+import {groupsOf,groupProgress,groupCover,groupRefOfWant,slug} from './card-groups.js?v=0.22.0';
 
 const SELECTED_KEY=userId=>`dex-hunt-lorcana-list-v1:${userId}`;
 
@@ -424,7 +424,40 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup
     if(listId===selectedId)await reloadList();
     return result;
   }
-  function contextChanged(){    const next=getAccount();
+  // ---- adding a whole group (character, franchise, set, ink, card type, subtype) from its page
+  const TRAIT_TYPE={franchise:'franchise',ink:'ink',cardType:'card_kind',subtype:'subtype'};
+  async function groupTarget(ref,label){
+    if(ref.kind==='set'){
+      const cat=await loadCatalogue(),set=(cat?.sets||[]).find(item=>String(item.code)===ref.key);
+      if(!set)throw Error('This set is not in the database yet.');
+      return {kind:'set',id:set.id};
+    }
+    if(ref.kind==='character'){
+      const found=await rpc('catalog_subjects',{p_game:GAME,p_language:'en',p_kind:'character',p_query:label,p_limit:20,p_offset:0});
+      const subject=(found.subjects||[]).find(item=>slug(item.name)===ref.key);
+      if(!subject)throw Error('This character is not in the database yet.');
+      return {kind:'subject',id:subject.id};
+    }
+    const types=await rpc('catalog_traits',{p_game:GAME,p_language:'en'});
+    const trait=(types||[]).find(type=>type.type===TRAIT_TYPE[ref.kind])?.traits?.find(item=>slug(item.label)===ref.key);
+    if(!trait)throw Error('This is not in the database yet.');
+    return {kind:'trait',id:String(trait.id)};
+  }
+  // Adds the group to a wishlist you own. A group that is already wanted (in any mode) is left as it is.
+  async function addGroup(listId,ref,label,mode,quantity=1){
+    if(!cloud()||!online())throw Error('Connect to add to a wishlist.');
+    const full=await loadList(rpc,listId);
+    if(full.permission!=='owner')throw Error('Only the owners of a wishlist can add to it.');
+    const target=await groupTarget(ref,label);
+    if(!modesFor(target.kind).includes(mode)||(mode==='collect'&&!full.collectionId))throw Error(mode==='collect'?'Link a collection to this wishlist first.':'This cannot be added that way.');
+    const existing=full.wants.find(want=>want.kind===target.kind&&want.targetId===target.id&&want.mode);
+    if(existing)return {status:'exists',mode:existing.mode,listName:full.name};
+    await saveWant(rpc,full,{...target,finish:null},mode,mode==='collect'?1:Math.max(1,Math.min(999,quantity)));
+    if(listId===selectedId)await reloadList();
+    return {status:'added',mode,listName:full.name};
+  }
+  function contextChanged(){
+    const next=getAccount();
     if(accountKey(next)===accountKey(account)){account=next;return false;}
     account=next;lists=[];collections=[];selectedId=null;list=null;loaded=false;loadedAt=null;generation++;busy=false;render();
     if(active){refresh();return true;}
@@ -432,5 +465,5 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup
   }
   // Coming back to the screen keeps what is loaded; Refresh (or a change of account) fetches again.
   function setActive(value){active=value;const started=contextChanged();if(active&&!started){if(loaded)render();else refresh();}}
-  return {contextChanged,setActive,addTargets,addCard,deckTargets,addNeeds};
+  return {contextChanged,setActive,addTargets,addCard,deckTargets,addNeeds,addGroup};
 }

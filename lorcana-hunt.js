@@ -1,10 +1,10 @@
-import {decksFor,huntDecks,deckContains,deckMatchesWant,deckOptions,deckBrowser,deckRelevance} from './product-decks.js?v=0.21.2';
-import {fetchHuntDecks} from './lorcana-deck-state.js?v=0.21.2';
-import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind,groupHuntRows} from './lorcana-wishlists.js?v=0.21.2';
-import {createMultiSelect} from './multiselect.js?v=0.21.2';
-import {inkIcon,inkIcons} from './card-filters.js?v=0.21.2';
-import {splitCardName} from './lorcana-catalogue.js?v=0.21.2';
-import {autoLoadMore} from './auto-more.js?v=0.21.2';
+import {decksFor,huntDecks,deckContains,deckMatchesWant,deckOptions,deckBrowser,deckRelevance} from './product-decks.js?v=0.22.0';
+import {fetchHuntDecks} from './lorcana-deck-state.js?v=0.22.0';
+import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind,groupHuntRows} from './lorcana-wishlists.js?v=0.22.0';
+import {createMultiSelect} from './multiselect.js?v=0.22.0';
+import {inkIcon,inkIcons} from './card-filters.js?v=0.22.0';
+import {splitCardName} from './lorcana-catalogue.js?v=0.22.0';
+import {autoLoadMore} from './auto-more.js?v=0.22.0';
 
 const SELECTION_KEY=userId=>`dex-hunt-lorcana-hunt-lists-v1:${userId}`;
 

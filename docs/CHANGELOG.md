@@ -4,6 +4,10 @@ Newest first. Version numbers follow `npm run version:set`; several patch versio
 
 ## 0.20 — Card groups
 
+### 0.22.0 · 2026-12-27
+- **Wishlist icon** on the Characters, Franchises and Sets tiles when the group is on a wishlist in any mode (Need, Upgrade or Collect).
+- **＋ Add to wishlist…** on a group page: a character can be a Need, Upgrade or Collect, other groups are collected (needs a wishlist with a collection). Groups that are already wanted are not added twice.
+
 ### 0.21.2 · 2026-12-27
 - **Add to wishlist** now defaults to **Collect** for a character, franchise, set or ink (when the wishlist has a collection linked) and to **Need** for a single card.
 

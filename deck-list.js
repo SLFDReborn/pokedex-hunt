@@ -1,4 +1,4 @@
-import {sortLorcanaCards} from './lorcana-catalogue.js?v=0.21.2';
+import {sortLorcanaCards} from './lorcana-catalogue.js?v=0.22.0';
 
 // Deck lists as plain text, one card per line: "3 Elsa - Snow Queen", "1 Elsa - Snow Queen (foil)". The quantity is optional (1),
 // "x" after it is allowed, "(regular)" and "(foil)" choose a finish (otherwise any finish), blank lines and lines starting with # or // are ignored.
