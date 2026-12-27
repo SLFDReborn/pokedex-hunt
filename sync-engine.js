@@ -1,6 +1,6 @@
-import {SyncStore} from './sync-storage.js?v=0.22.0';
-import {cardTargetKey, exactIdentity, cleanCard, validDex, validPriority, mergeCollection} from './collection.js?v=0.22.0';
-import {emptyRemote, rowsToRemote, rowsToExactRemote, applyPendingCollection, diffWants, mergePreview, saveRecoveryBackup} from './sync-state.js?v=0.22.0';
+import {SyncStore} from './sync-storage.js?v=0.22.1';
+import {cardTargetKey, exactIdentity, cleanCard, validDex, validPriority, mergeCollection} from './collection.js?v=0.22.1';
+import {emptyRemote, rowsToRemote, rowsToExactRemote, applyPendingCollection, diffWants, mergePreview, saveRecoveryBackup} from './sync-state.js?v=0.22.1';
 
 const OFFLINE_ACCESS_MS = 7 * 24 * 60 * 60 * 1000;
 const clone = value => JSON.parse(JSON.stringify(value));

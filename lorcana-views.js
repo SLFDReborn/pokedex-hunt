@@ -1,4 +1,4 @@
-import {GROUP_KINDS} from './card-groups.js?v=0.22.0';
+import {GROUP_KINDS} from './card-groups.js?v=0.22.1';
 
 // The sub-views of the Database and Collection tabs: Cards, Decks, and the card groups (Characters, Franchises, Sets; Inks, Card types and
 // Subtypes are reachable from a wishlist but have no tab). Each tab remembers its own view and, inside it, the open deck or group.

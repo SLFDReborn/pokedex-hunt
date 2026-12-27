@@ -1,9 +1,9 @@
-import {allDecks,collectionDecks,findDeck,deckSlug,deckSize,deckTypeLabel,deckIsOwned,deckDate,sortDecks,deckInks,deckCover,deckCompletion,missingCopies,wishlistNeeds,externalIndex,isProductDeck,deckRelevance} from './product-decks.js?v=0.22.0';
-import {sortLorcanaCards,splitCardName} from './lorcana-catalogue.js?v=0.22.0';
-import {inkIcons} from './card-filters.js?v=0.22.0';
-import {setupDeckBuilder} from './lorcana-deck-builder.js?v=0.22.0';
-import {setupDeckWishlist} from './lorcana-deck-wishlist.js?v=0.22.0';
-import {formatDeckList} from './deck-list.js?v=0.22.0';
+import {allDecks,collectionDecks,findDeck,deckSlug,deckSize,deckTypeLabel,deckIsOwned,deckDate,sortDecks,deckInks,deckCover,deckCompletion,missingCopies,wishlistNeeds,externalIndex,isProductDeck,deckRelevance} from './product-decks.js?v=0.22.1';
+import {sortLorcanaCards,splitCardName} from './lorcana-catalogue.js?v=0.22.1';
+import {inkIcons} from './card-filters.js?v=0.22.1';
+import {setupDeckBuilder} from './lorcana-deck-builder.js?v=0.22.1';
+import {setupDeckWishlist} from './lorcana-deck-wishlist.js?v=0.22.1';
+import {formatDeckList} from './deck-list.js?v=0.22.1';
 
 const FILTERS={
   database:[['all','All decks'],['sold','Sold decks'],['mine','My decks'],['owned','Owned'],['missing','Not owned']],
@@ -61,10 +61,25 @@ export function setupLorcanaDecks(host){
     $('lorcanaDeckResults').textContent=`${decks.length} ${decks.length===1?'deck':'decks'}`;
     $('lorcanaDeckGrid').innerHTML=decks.map(deck=>{
       const completion=completionOf(deck),owned=deckIsOwned(deck,host.state()),inks=deckInks(deck,byExternal()),date=dateLine(deck);
-      return `<article class="deck-tile${owned?' owned':''}" data-open-deck="${esc(deckSlug(deck))}" role="button" tabindex="0" aria-label="${esc(deck.name)}, ${esc(deckTypeLabel(deck))}${owned?', owned':''}${completion?`, ${completion.percent}% in the collection`:''}">${cover(deck)}<div class="deck-body"><h3>${esc(deck.name)}</h3><p class="meta">${esc(deckTypeLabel(deck))} · ${deckSize(deck)} cards</p>${inkIcons(inks)}${date?`<p class="meta">${date}</p>`:''}${progress(completion)}<div class="card-foot"><span class="owned-line">${completion?`${completion.percent}% in collection`:''}</span>${owned?'<span class="deck-owned">Owned</span>':''}</div></div></article>`;
+      return `<article class="deck-tile${owned?' owned':''}" data-open-deck="${esc(deckSlug(deck))}" role="button" tabindex="0" aria-label="${esc(deck.name)}, ${esc(deckTypeLabel(deck))}${owned?', owned':''}${completion?`, ${completion.percent}% in the collection`:''}">${wantedBadge(deckWanted(deck)).replace('wishlist-badge','wishlist-badge deck-wanted-badge')}${cover(deck)}<div class="deck-body"><h3>${esc(deck.name)}</h3><p class="meta">${esc(deckTypeLabel(deck))} · ${deckSize(deck)} cards</p>${inkIcons(inks)}${date?`<p class="meta">${date}</p>`:''}${progress(completion)}<div class="card-foot"><span class="owned-line">${completion?`${completion.percent}% in collection`:''}</span>${owned?'<span class="deck-owned">Owned</span>':''}</div></div></article>`;
     }).join('')||`<div class="empty">${mode()==='collection'&&!visible().length?'No owned decks yet. Mark a deck as owned from the Database tab.':'No decks match.'}</div>`;
   }
 
+  const wantedBadge=names=>names.length?`<span class="wishlist-badge" title="${esc(names.join(', '))}">★ Still wanted</span>`:'';
+  // The wishlists that still want copies of a deck (counted like the deck page does), and those that still want one card of it.
+  function deckWanted(deck){
+    const info=host.relevance();
+    return info?.hunt?info.lists.filter(list=>(deckRelevance(deck,info.hunt,list.id,list.variants)?.copies||0)>0).map(list=>list.name):[];
+  }
+  let matchesFor=null,matchesByCard=null;
+  function cardWanted(card,entry){
+    const info=host.relevance();
+    if(!info?.hunt)return [];
+    if(matchesFor!==info.hunt){matchesFor=info.hunt;matchesByCard=new Map();for(const match of info.hunt.matches){const rows=matchesByCard.get(match.cardId)||[];rows.push(match);matchesByCard.set(match.cardId,rows);}}
+    const names=new Set();
+    for(const match of matchesByCard.get(card.id)||[])if(!match.finish||entry.finish==='any'||match.finish===entry.finish)names.add(info.lists.find(list=>list.id===match.listId)?.name||'Wishlist');
+    return [...names];
+  }
   function relevanceLines(deck){
     const info=host.relevance();
     if(!info?.hunt)return '';
@@ -75,8 +90,8 @@ export function setupLorcanaDecks(host){
     const {card,entry,needed,covered}=row;
     if(!card)return `<article class="card browse-card unowned"><div class="card-art"><div class="card-preview">Card not in the catalogue</div></div><div class="card-heading"><h3>Unknown card</h3></div><p class="meta">${esc(entry.setCode)} · ${esc(entry.number)}</p><div class="card-foot"><span class="owned-line">${needed} needed</span></div></article>`;
     const {title,subtitle}=splitCardName(card.name),finish=entry.finish==='foil'?'Foil':entry.finish==='any'?'Any finish':'';
-    const have=host.hasInventory()?`${covered}/${needed} owned`:`${needed} in deck`;
-    return `<article class="card browse-card ${host.hasInventory()&&covered>=needed?'owned':'unowned'}" data-lorcana-card="${esc(card.id)}" role="button" tabindex="0" aria-label="${esc(card.name)}, ${esc(have)}${finish?', '+finish:''}"><div class="card-art">${card.image?`<img src="${esc(card.image)}" alt="" loading="lazy" decoding="async">`:'<div class="card-preview">No image available</div>'}${finish?`<span class="card-badges"><span class="version-badge">${finish}</span></span>`:''}</div><div class="card-heading${subtitle?' has-sub':''}"><h3>${esc(title)}</h3>${subtitle?`<p class="card-subtitle">${esc(subtitle)}</p>`:''}</div><p class="meta">${esc(card.setName)} · ${esc(card.identifier||card.number)}${card.rarity?' · '+esc(card.rarity):''}</p><div class="card-foot"><span class="owned-line">${esc(have)}</span>${inkIcons(card.color)}</div></article>`;
+    const have=host.hasInventory()?`${covered}/${needed} owned`:`${needed} in deck`,wanted=cardWanted(card,entry);
+    return `<article class="card browse-card ${host.hasInventory()&&covered>=needed?'owned':'unowned'}" data-lorcana-card="${esc(card.id)}" role="button" tabindex="0" aria-label="${esc(card.name)}, ${esc(have)}${finish?', '+finish:''}"><div class="card-art">${card.image?`<img src="${esc(card.image)}" alt="" loading="lazy" decoding="async">`:'<div class="card-preview">No image available</div>'}${finish||wanted?`<span class="card-badges">${finish?`<span class="version-badge">${finish}</span>`:''}${wantedBadge(wanted)}</span>`:''}</div><div class="card-heading${subtitle?' has-sub':''}"><h3>${esc(title)}</h3>${subtitle?`<p class="card-subtitle">${esc(subtitle)}</p>`:''}</div><p class="meta">${esc(card.setName)} · ${esc(card.identifier||card.number)}${card.rarity?' · '+esc(card.rarity):''}</p><div class="card-foot"><span class="owned-line">${esc(have)}</span>${inkIcons(card.color)}</div></article>`;
   }
   function renderDetail(deck){
     const state=host.state(),owned=deckIsOwned(deck,state),completion=completionOf(deck),can=host.canEdit()&&host.stateAvailable();

@@ -62,7 +62,12 @@ test('database badges and product filters use Hunt remaining quantities and clea
  }});
  h.controller.setActive(true);await flush();
  assert.match(h.node('lorcanaGrid').innerHTML,/Still wanted/);
- h.controller.open('decks','S1-1');assert.match(h.node('lorcanaDeckDetail').innerHTML,/My wishlist: 1 useful copy/);h.controller.open('cards');
+ h.controller.open('decks','S1-1');assert.match(h.node('lorcanaDeckDetail').innerHTML,/My wishlist: 1 useful copy/);
+ assert.match(h.node('lorcanaDeckDetail').innerHTML,/data-lorcana-card="11111111[^>]*>(?:(?!<\/article>)[^])*★ Still wanted/,'the wanted card tile is marked');
+ h.controller.open('decks');
+ const tile=id=>h.node('lorcanaDeckGrid').innerHTML.match(new RegExp('<article class="deck-tile[^>]*data-open-deck="'+id+'"[^]*?<\/article>'))[0];
+ assert.match(tile('S1-1'),/deck-wanted-badge[^>]*title="My wishlist">★ Still wanted/);assert.doesNotMatch(tile('G1-1'),/Still wanted/);
+ h.controller.open('cards');
  h.node('lorcanaDeck').value='lorcana:S1-1';h.node('lorcanaDeck').change();
  assert.match(h.node('lorcanaGrid').innerHTML,/Ariel/);assert(!h.node('lorcanaGrid').innerHTML.includes('Belle'));
  assert.match(h.node('lorcanaGrid').innerHTML,/2 in deck/);
@@ -70,7 +75,7 @@ test('database badges and product filters use Hunt remaining quantities and clea
  wanted=false;h.controller.setActive(false);h.controller.setActive(true);await flush();
  assert(!h.node('lorcanaGrid').innerHTML.includes('Still wanted'));
  h.state.account=null;h.controller.contextChanged();await flush();
- assert.equal(h.node('lorcanaDeckGrid').innerHTML,'');
+ h.controller.open('decks');assert.equal(h.node('lorcanaDeckGrid').innerHTML,'');
  assert.equal(h.node('lorcanaWishlist').disabled,true);
 });
 

@@ -4,6 +4,9 @@ Newest first. Version numbers follow `npm run version:set`; several patch versio
 
 ## 0.20 — Card groups
 
+### 0.22.1 · 2026-12-27
+- **★ Still wanted** on the **deck** tiles (when copies of the deck are still wanted on a wishlist, counted as on the deck page) and on the card tiles of a deck page.
+
 ### 0.22.0 · 2026-12-27
 - **Wishlist icon** on the Characters, Franchises and Sets tiles when the group is on a wishlist in any mode (Need, Upgrade or Collect).
 - **＋ Add to wishlist…** on a group page: a character can be a Need, Upgrade or Collect, other groups are collected (needs a wishlist with a collection). Groups that are already wanted are not added twice.
