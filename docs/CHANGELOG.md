@@ -4,6 +4,13 @@ Newest first. Version numbers follow `npm run version:set`; several patch versio
 
 ## 0.20 — Card groups
 
+### 0.21.1 · 2026-12-27
+- **★ Still wanted** shows on the card tiles of a group page (Characters, Franchises, Sets), the same badge as in the Cards tab. It is not shown on the gallery tiles or in the page header.
+
+### 0.21.0 · 2026-12-27
+- **Collection** shows only **Cards, Decks and Characters** for now, and only what you own: the Characters gallery lists characters you hold a card of, and a character's page lists just your cards (Database keeps Franchises, Sets and the missing cards).
+- **Wishlists are tiles.** Wants look like the Database galleries: two cards (one for a card want), name, card count, a completion bar for Collect and a Need/Upgrade/Collect badge. The old in-row controls (− ＋, Change…, ✕) are replaced by a small pencil icon at the top right that opens the edit screen (mode, quantity, **Remove from wishlist**). Viewers see no pencil.
+
 ### 0.20.0 · 2026-12-27
 Characters, Franchises and Sets ([LORCANA.md](LORCANA.md#characters-franchises-and-sets)). No migration.
 - **New sub-tabs** on Database and Collection: **Characters**, **Franchises** and **Sets**, each a gallery with a picture, the number of cards and the completion in the selected collection. A group's page shows every card, owned ones in colour and missing ones grey, with an all / missing / owned filter. Characters with one card are hidden by default.

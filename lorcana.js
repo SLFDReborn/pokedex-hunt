@@ -1,19 +1,19 @@
-import {deckContains,deckCopies,deckOptions,wishlistMatches,isProductDeck} from './product-decks.js?v=0.20.0';
-import {emptyDeckState,setProductOwned,setDeckOwned,draftToDeck,upsertDeck,removeDeck,mergeDeckState,readDeckSnapshot,storeDeckSnapshot,saveLocalDeckState,deckStorageKey,fetchDeckState,saveDeckState,decksUnsupported} from './lorcana-deck-state.js?v=0.20.0';
-import {setupLorcanaDecks} from './lorcana-decks.js?v=0.20.0';
-import {setupLorcanaViews} from './lorcana-views.js?v=0.20.0';
-import {setupLorcanaGroups} from './lorcana-groups.js?v=0.20.0';
-import {kindInfo} from './card-groups.js?v=0.20.0';
-import {loadLists,loadHunt} from './lorcana-wishlists.js?v=0.20.0';
-import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,importedQuantity,decodeBackupDecks} from './lorcana-core.js?v=0.20.0';
-import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,inventoryStorageKey} from './lorcana-storage.js?v=0.20.0';
-import {loadLorcanaCatalogue,browserSnapshotStore,lorcanaFacts,sortLorcanaCards,matchesLorcanaQuery,lorcanaFilterOptions,groupVariants,versionsOf,splitCardName} from './lorcana-catalogue.js?v=0.20.0';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,fetchCollectionSnapshot,saveCollectionSnapshot} from './lorcana-collections.js?v=0.20.0';
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.20.0';
-import {copiesText} from './card-detail.js?v=0.20.0';
-import {autoLoadMore} from './auto-more.js?v=0.20.0';
-import {createMultiSelect} from './multiselect.js?v=0.20.0';
-import {inkIcon,inkIcons,passesAny} from './card-filters.js?v=0.20.0';
+import {deckContains,deckCopies,deckOptions,wishlistMatches,isProductDeck} from './product-decks.js?v=0.21.1';
+import {emptyDeckState,setProductOwned,setDeckOwned,draftToDeck,upsertDeck,removeDeck,mergeDeckState,readDeckSnapshot,storeDeckSnapshot,saveLocalDeckState,deckStorageKey,fetchDeckState,saveDeckState,decksUnsupported} from './lorcana-deck-state.js?v=0.21.1';
+import {setupLorcanaDecks} from './lorcana-decks.js?v=0.21.1';
+import {setupLorcanaViews} from './lorcana-views.js?v=0.21.1';
+import {setupLorcanaGroups} from './lorcana-groups.js?v=0.21.1';
+import {kindInfo} from './card-groups.js?v=0.21.1';
+import {loadLists,loadHunt} from './lorcana-wishlists.js?v=0.21.1';
+import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,importedQuantity,decodeBackupDecks} from './lorcana-core.js?v=0.21.1';
+import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,inventoryStorageKey} from './lorcana-storage.js?v=0.21.1';
+import {loadLorcanaCatalogue,browserSnapshotStore,lorcanaFacts,sortLorcanaCards,matchesLorcanaQuery,lorcanaFilterOptions,groupVariants,versionsOf,splitCardName} from './lorcana-catalogue.js?v=0.21.1';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,fetchCollectionSnapshot,saveCollectionSnapshot} from './lorcana-collections.js?v=0.21.1';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.21.1';
+import {copiesText} from './card-detail.js?v=0.21.1';
+import {autoLoadMore} from './auto-more.js?v=0.21.1';
+import {createMultiSelect} from './multiselect.js?v=0.21.1';
+import {inkIcon,inkIcons,passesAny} from './card-filters.js?v=0.21.1';
 
 // getAccount() returns {local:true} without Supabase, {userId} when signed in, or null. Signed-in people work in collections
 // stored in the database; the local-only mode keeps one inventory in this browser and the bundled catalogue.
@@ -90,7 +90,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
       cataloguePromise=(async()=>{
         let data;
         if(mode==='local'){
-          const response=await fetch('./data/lorcana-en.json?v=0.20.0');
+          const response=await fetch('./data/lorcana-en.json?v=0.21.1');
           if(!response.ok)throw Error('English Lorcana catalogue could not load.');
           data=await response.json();if(data.language!=='en'||!Array.isArray(data.cards))throw Error('Invalid Lorcana catalogue.');
         }else{
@@ -151,7 +151,16 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
   }
   const views=setupLorcanaViews({changed:()=>{render();onRoute();}});
   const setGroupVariants=grouped=>{groupVariantsOn=grouped;try{localStorage.setItem(GROUP_KEY,groupVariantsOn?'1':'0');}catch{/* not remembered */}$('lorcanaGroup').checked=groupVariantsOn;limit=60;render();};
-  const groupsUi=setupLorcanaGroups({views,catalogue:()=>catalogue,ready:()=>!!account&&!!catalogue&&!!context&&!loading,message:deckMessage,hasInventory:()=>!!snapshot,
+  // Which wishlists still want each card (from the Hunt result loaded for the badges), indexed once per result.
+  let wantedFor=null,wantedIndex=null;
+  const wantedBy=cards=>{
+    if(!relevance)return [];
+    if(wantedFor!==relevance){wantedFor=relevance;wantedIndex=new Map();for(const match of relevance.matches){let lists=wantedIndex.get(match.cardId);if(!lists){lists=new Set();wantedIndex.set(match.cardId,lists);}lists.add(match.listId);}}
+    const found=new Set();
+    for(const card of cards){const lists=wantedIndex.get(card.id);if(lists)for(const id of lists)found.add(id);}
+    return [...found].map(id=>relevanceLists.find(list=>list.id===id)?.name||'Wishlist');
+  };
+  const groupsUi=setupLorcanaGroups({views,wantedBy,catalogue:()=>catalogue,ready:()=>!!account&&!!catalogue&&!!context&&!loading,message:deckMessage,hasInventory:()=>!!snapshot,
     ownedOf:card=>{const counts=countsOf();return (counts.get(inventoryKey(card.id,'normal'))||0)+(counts.get(inventoryKey(card.id,'foil'))||0);},
     variants:()=>groupOn()?'grouped':'all',setVariants:setGroupVariants,openCard:id=>openCard(id),collectionName:()=>context?.name||'this collection'});
   const decksUi=setupLorcanaDecks({views,

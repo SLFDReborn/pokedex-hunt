@@ -1,6 +1,6 @@
-import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.20.0';
-import {fetchCollectionSnapshot} from './lorcana-collections.js?v=0.20.0';
-import {groupsOf,groupProgress,groupRefOfWant} from './card-groups.js?v=0.20.0';
+import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.21.1';
+import {fetchCollectionSnapshot} from './lorcana-collections.js?v=0.21.1';
+import {groupsOf,groupProgress,groupCover,groupRefOfWant} from './card-groups.js?v=0.21.1';
 
 const SELECTED_KEY=userId=>`dex-hunt-lorcana-list-v1:${userId}`;
 
@@ -12,14 +12,14 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup
   let account=null,lists=[],collections=[],selectedId=null,list=null,active=false,busy=false,generation=0,sharingToken=0,searchTimer=null,searchToken=0,loaded=false,loadedAt=null;
   let catalogue=null,traits=null,results=[],chosen=null;
   // Wants that stand for a group of cards (a character, franchise, set, ink, type) know which group, and Collect wants how far along it is.
-  let refs=new Map(),progress=new Map();
+  let refs=new Map(),progress=new Map(),covers=new Map(),sizes=new Map(),editing=null;
   const accountKey=value=>value?.local?'local':value?.userId||'';
   const cloud=()=>!!account&&!account.local&&!!account.userId;
   const online=()=>navigator.onLine!==false;
   const current=token=>generation===token;
   const owner=()=>!!list&&list.permission==='owner';
   const editable=()=>owner()&&!busy&&online();
-  const status=message=>{$('lorcanaListStatus').textContent=message;};
+  const status=message=>{$('lorcanaListStatus').textContent=message;$('lorcanaWantStatus').textContent=message;};
   const safeImage=url=>typeof url==='string'&&url.startsWith('https://')?url:null;
   const thumb=url=>{const image=safeImage(url);return image?`<img src="${esc(image)}" alt="" loading="lazy" decoding="async">`:'<span class="lorcana-thumb" aria-hidden="true"></span>';};
   const collectionName=id=>collections.find(c=>c.id===id)?.name||'a collection';
@@ -47,6 +47,18 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup
     $('lorcanaListAccess').textContent=!signedIn?'':!list?(lists.length?'':'Create one to start collecting wants.')
       :list.permission==='owner'?(list.collectionId?`Hunt compares it with ${collectionName(list.collectionId)}${list.variants==='all'?' · master set':''}`:'No collection linked'):'View only';
   }
+  const PENCIL='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17Z"/><path d="m14.5 7.5 3 3"/></svg>';
+  // A want is a tile like those of the Decks and Characters views: the cards that stand for it, its name, how far along it is, and a small edit icon.
+  function wantTile(want,canEdit){
+    const ref=refs.get(want.id),done=progress.get(want.id),size=sizes.get(want.id),images=(covers.get(want.id)?.length?covers.get(want.id):[safeImage(want.image)]).filter(Boolean);
+    const finish=want.finish?` · ${FINISH_LABEL[want.finish]||esc(want.finish)}`:'',label=esc(want.label);
+    const cover=`<div class="deck-cover${images.length<2?' single':''}"${ref?' data-open-group':''}>${images.map(url=>`<img src="${esc(url)}" alt="" loading="lazy" decoding="async">`).join('')||'<span class="deck-cover-blank"></span>'}</div>`;
+    const title=ref?`<button type="button" class="lorcana-want-open" data-open-group aria-label="Show the cards of ${label}"><h3>${label}</h3></button>`:`<h3>${label}</h3>`;
+    const badge=want.mode==='collect'?'Collect':`${MODE_LABEL[want.mode]} ×${want.quantity}`;
+    const meter=done?`<div class="deck-progress" role="img" aria-label="${done.percent}% collected"><span style="width:${done.percent}%"></span></div>`:'';
+    const edit=owner()?`<button type="button" class="want-edit" data-action="edit" aria-label="Edit ${label}"${canEdit?'':' disabled'}>${PENCIL}</button>`:'';
+    return `<article class="deck-tile lorcana-want-tile" data-want="${esc(want.id)}">${edit}${cover}<div class="deck-body">${title}<p class="meta">${esc(want.detail)}${finish}${size?` · ${size} ${size===1?'card':'cards'}`:''}</p>${meter}<div class="card-foot"><span class="owned-line">${done?`${done.owned} / ${done.total} · ${done.percent}%`:''}</span><span class="lorcana-mode ${esc(want.mode)}">${badge}</span></div></div></article>`;
+  }
   function renderWants(){
     const holder=$('lorcanaWants');
     if(!cloud()){holder.innerHTML='<div class="empty">Sign in to open your Lorcana wishlists.</div>';return;}
@@ -54,25 +66,36 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup
     const groups=groupWants(list.wants);
     if(!groups.length){holder.innerHTML='<div class="empty">Nothing here yet. Choose “Add to wishlist” to look for a card, a character, a set or an ink.</div>';return;}
     const can=editable();
-    holder.innerHTML=groups.map(group=>`<h3>${esc(group.title)} · ${group.wants.length}</h3>`+group.wants.map(want=>{
-      const image=thumb(want.image),finish=want.finish?` · ${FINISH_LABEL[want.finish]||esc(want.finish)}`:'';
-      const modes=modesFor(want.kind).filter(mode=>mode!==want.mode&&(mode!=='collect'||list.collectionId));
-      const controls=!can?`<span class="lorcana-want-qty">${want.mode==='collect'?'Collect':`×${want.quantity}`}</span>`
-        :`<div class="lorcana-want-controls">${want.mode==='collect'?'':`<button class="secondary" type="button" data-action="less" aria-label="One fewer">−</button><span class="lorcana-want-qty">×${want.quantity}</span><button class="secondary" type="button" data-action="more" aria-label="One more">＋</button>`}${modes.length?`<select data-action="mode" aria-label="Change how ${esc(want.label)} counts"><option value="">Change…</option>${modes.map(mode=>`<option value="${mode}">${MODE_LABEL[mode]}</option>`).join('')}</select>`:''}<button class="secondary" type="button" data-action="remove" aria-label="Remove ${esc(want.label)}">✕</button></div>`;
-      const ref=refs.get(want.id),done=progress.get(want.id);
-      const title=ref?`<button type="button" class="lorcana-want-open" data-open-group aria-label="Show the cards of ${esc(want.label)}"><strong>${esc(want.label)}</strong></button>`:`<strong>${esc(want.label)}</strong>`;
-      const meter=done?`<div class="lorcana-want-progress"><div class="deck-progress" role="img" aria-label="${done.percent}% collected"><span style="width:${done.percent}%"></span></div><small>${done.owned} / ${done.total} · ${done.percent}%</small></div>`:'';
-      return `<article class="lorcana-want" data-want="${esc(want.id)}">${image}<div class="lorcana-want-text">${title}<small>${esc(want.detail)}${finish}</small>${meter}</div>${controls}</article>`;
-    }).join('')).join('');
+    holder.innerHTML=groups.map(group=>`<h3>${esc(group.title)} · ${group.wants.length}</h3><div class="deck-grid lorcana-want-grid">${group.wants.map(want=>wantTile(want,can)).join('')}</div>`).join('');
   }
-  const render=()=>{renderPicker();renderWants();};
+  // The edit screen of one want: how it counts, how many, and removing it.
+  const MODE_HELP={need:'Need: Hunt hides it once the linked collection holds this many.',upgrade:'Upgrade: you want another copy even if you own one.',collect:'Collect: Hunt shows every matching card the collection does not hold yet.'};
+  function renderEdit(){
+    if(!editing)return;
+    const want=list?.wants.find(item=>item.id===editing&&item.mode),dialog=$('lorcanaWantDialog');
+    if(!want){editing=null;if(dialog.open)dialog.close();return;}
+    const can=editable();
+    $('lorcanaWantTitle').textContent=want.label;
+    $('lorcanaWantKind').textContent=`${want.detail}${want.finish?' · '+(FINISH_LABEL[want.finish]||want.finish):''}`;
+    $('lorcanaWantMode').innerHTML=modesFor(want.kind).map(mode=>`<option value="${mode}"${mode===want.mode?' selected':''}${mode==='collect'&&!list.collectionId?' disabled':''}>${MODE_LABEL[mode]}${mode==='collect'&&!list.collectionId?' (link a collection first)':''}</option>`).join('');
+    $('lorcanaWantMode').value=want.mode;$('lorcanaWantMode').disabled=!can;
+    $('lorcanaWantHelp').textContent=MODE_HELP[want.mode]||'';
+    $('lorcanaWantQuantityRow').hidden=want.mode==='collect';
+    $('lorcanaWantQuantity').textContent=String(want.quantity);
+    $('lorcanaWantLess').disabled=!can||want.quantity<=1;$('lorcanaWantMore').disabled=!can;$('lorcanaWantRemove').disabled=!can;
+  }
+  function openEdit(wantId){
+    if(!owner()||!list?.wants.some(item=>item.id===wantId))return;
+    editing=wantId;$('lorcanaWantStatus').textContent='';renderEdit();
+    if(!$('lorcanaWantDialog').open)$('lorcanaWantDialog').showModal();
+  }  const render=()=>{renderPicker();renderWants();renderEdit();};
 
   async function loadCollections(){
     try{collections=await rpc('collection_list_mine',{});}catch{collections=[];}
   }
   // Which group each such want stands for, and how much of it the list's collection holds. Needs the catalogue; the inventory only for Collect.
   async function loadProgress(){
-    refs=new Map();progress=new Map();
+    refs=new Map();progress=new Map();covers=new Map();sizes=new Map();
     const token=generation,shown=list;
     if(!shown||!shown.wants.some(want=>want.kind!=='card'))return;
     try{
@@ -84,10 +107,9 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup
       for(const want of shown.wants){
         const ref=groupRefOfWant(want,cat);if(!ref)continue;
         refs.set(want.id,ref);
-        if(want.mode==='collect'&&inventory){
-          const found=groupProgress(groupsOf(cat,ref.kind).get(ref.key),card=>copies.get(card.id)||0,shown.variants);
-          progress.set(want.id,{owned:found.owned,total:found.total,percent:found.percent});
-        }
+        const group=groupsOf(cat,ref.kind).get(ref.key),found=groupProgress(group,card=>copies.get(card.id)||0,shown.variants);
+        covers.set(want.id,groupCover(group).map(card=>card.image));sizes.set(want.id,found.total);
+        if(want.mode==='collect'&&inventory)progress.set(want.id,{owned:found.owned,total:found.total,percent:found.percent});
       }
       render();
     }catch{/* the wants stay as they are without links or percentages */}
@@ -168,14 +190,17 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup
       if(ref&&list)openGroup(ref,list.collectionId||null,list.variants);
       return;
     }
-    const button=event.target.closest('[data-action]');if(!button||button.dataset.action==='mode')return;
-    act(button.closest('[data-want]')?.dataset.want,button.dataset.action);
+    const edit=event.target.closest('[data-action="edit"]');
+    if(edit)openEdit(edit.closest('[data-want]')?.dataset.want);
   });
-  $('lorcanaWants').addEventListener('change',event=>{
-    const select=event.target.closest('[data-action="mode"]');if(!select||!select.value)return;
-    act(select.closest('[data-want]')?.dataset.want,'mode',select.value);
-  });
-
+  $('lorcanaWantMode').onchange=()=>{const value=$('lorcanaWantMode').value;const want=list?.wants.find(item=>item.id===editing);if(want&&value&&value!==want.mode)act(editing,'mode',value);};
+  $('lorcanaWantLess').onclick=()=>act(editing,'less');
+  $('lorcanaWantMore').onclick=()=>act(editing,'more');
+  $('lorcanaWantRemove').onclick=()=>{
+    const want=list?.wants.find(item=>item.id===editing);
+    if(want&&confirm(`Remove ${want.label} from this wishlist?`))act(editing,'remove');
+  };
+  $('lorcanaWantDialog').onclose=()=>{editing=null;};
   // ---- create
   $('lorcanaListNew').onclick=()=>{$('lorcanaListCreateName').value='';$('lorcanaListCreateCollection').innerHTML=collectionOptions(collections.find(c=>c.permission==='owner')?.id||'');$('lorcanaListCreateStatus').textContent='';$('lorcanaListCreateDialog').showModal();};
   $('lorcanaListCreateCancel').onclick=()=>$('lorcanaListCreateDialog').close();

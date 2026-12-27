@@ -458,3 +458,11 @@ details.fold>:not(summary){margin-top:10px}
 .lorcana-want-progress{display:flex;align-items:center;gap:8px;margin-top:4px}
 .lorcana-want-progress .deck-progress{flex:1;margin:0;min-width:60px}
 .lorcana-want-progress small{white-space:nowrap}
+/* Wishlist tiles */
+.lorcana-want-grid{margin-bottom:18px}
+.lorcana-want-tile{position:relative;cursor:default}
+.lorcana-want-tile .lorcana-want-open h3{display:inline;margin:0;font-size:1rem;text-decoration:underline dotted;text-underline-offset:3px}
+.lorcana-want-tile .deck-cover[data-open-group]{cursor:pointer}
+.want-edit{position:absolute;top:8px;right:8px;z-index:2;width:34px;height:34px;padding:0;display:grid;place-items:center;border-radius:50%;background:#ffffffee;color:var(--ink);box-shadow:0 1px 4px #183c4d40}
+.want-edit:disabled{opacity:.5}
+.lorcana-want-tile .lorcana-mode{font-size:.74rem}

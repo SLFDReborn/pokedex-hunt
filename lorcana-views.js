@@ -1,10 +1,13 @@
-import {GROUP_KINDS} from './card-groups.js?v=0.20.0';
+import {GROUP_KINDS} from './card-groups.js?v=0.21.1';
 
 // The sub-views of the Database and Collection tabs: Cards, Decks, and the card groups (Characters, Franchises, Sets; Inks, Card types and
 // Subtypes are reachable from a wishlist but have no tab). Each tab remembers its own view and, inside it, the open deck or group.
 // The address shows it: '' (cards), '/decks', '/decks/<deck>', '/characters/<character>' ...
 export const SUBS = ['cards', 'decks', ...GROUP_KINDS.map(item => item.sub)];
 export const GROUP_SUBS = GROUP_KINDS.map(item => item.sub);
+// Database offers every view; Collection (what you own) offers Cards, Decks and Characters for now.
+const ALLOWED = {database: SUBS, collection: ['cards', 'decks', 'characters']};
+export const allowedSub = (mode, sub) => ALLOWED[mode === 'collection' ? 'collection' : 'database'].includes(sub);
 
 export function setupLorcanaViews({changed}) {
   const $ = id => document.getElementById(id);
@@ -14,6 +17,7 @@ export function setupLorcanaViews({changed}) {
   function render() {
     const current = view();
     for (const button of document.querySelectorAll('[data-lorcana-sub]')) {
+      button.hidden = !allowedSub(mode, button.dataset.lorcanaSub);
       const selected = button.dataset.lorcanaSub === current.sub;
       button.setAttribute('aria-selected', String(selected));
       button.tabIndex = selected || (current.sub === 'cards' && button.dataset.lorcanaSub === 'cards') ? 0 : -1;
@@ -24,7 +28,7 @@ export function setupLorcanaViews({changed}) {
   }
   function navigate(sub, slug = '') {
     const current = view();
-    current.sub = SUBS.includes(sub) ? sub : 'cards';
+    current.sub = allowedSub(mode, sub) ? sub : 'cards';
     current.slug = current.sub === 'cards' ? '' : slug;
     changed();
     window.scrollTo({top: 0, behavior: 'instant'});
@@ -35,10 +39,10 @@ export function setupLorcanaViews({changed}) {
     button.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      const order = tabs.map(tab => tab.dataset.lorcanaSub), at = Math.max(0, order.indexOf(view().sub));
+      const shown = tabs.filter(tab => !tab.hidden), order = shown.map(tab => tab.dataset.lorcanaSub), at = Math.max(0, order.indexOf(view().sub));
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? order.length - 1 : (at + (event.key === 'ArrowRight' ? 1 : -1) + order.length) % order.length;
       navigate(order[next]);
-      tabs[next].focus();
+      shown[next].focus();
     });
   }
   return {
@@ -50,7 +54,7 @@ export function setupLorcanaViews({changed}) {
     // Shows a view without reporting a change (used when the address or another screen decides).
     open(sub, slug = '', forMode = mode) {
       const target = views[forMode === 'collection' ? 'collection' : 'database'];
-      target.sub = SUBS.includes(sub) ? sub : 'cards';
+      target.sub = allowedSub(forMode, sub) ? sub : 'cards';
       target.slug = target.sub === 'cards' ? '' : slug;
     }
   };

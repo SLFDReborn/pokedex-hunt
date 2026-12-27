@@ -42,7 +42,7 @@ function harness(t,{account={userId:'a'},handlers={},catalogue:shown=catalogue,o
  const click=(button,row)=>({target:{closest:selector=>selector==='[data-action]'?button:null}});
  return {node,calls,names,state,controller,values,events,click};
 }
-const wantsEvent=(action,value='')=>({target:{closest:selector=>selector.startsWith('[data-action')?{value,dataset:{action},closest:()=>({dataset:{want:'w1'}})}:null}});
+const openEdit=h=>h.node('lorcanaWants').click({target:{closest:selector=>selector==='[data-action="edit"]'?{closest:()=>({dataset:{want:'w1'}})}:null}});
 
 test('an owner opens a wishlist, sees its wants and controls, and a viewer sees them read-only',async t=>{
  const h=harness(t);
@@ -51,7 +51,7 @@ test('an owner opens a wishlist, sees its wants and controls, and a viewer sees 
  assert.deepEqual(h.names('wishlist_get').map(c=>c[1].p_list_id),[L1]);
  assert.equal(h.node('lorcanaListPicker').hidden,false);assert.equal(h.node('lorcanaListAdd').disabled,false);
  assert.match(h.node('lorcanaListSelect').innerHTML,/Elsa binder/);assert.match(h.node('lorcanaListSelect').innerHTML,/Shared \(view only\)/);
- assert.match(h.node('lorcanaWants').innerHTML,/<h3>Need · 1<\/h3>/);assert.match(h.node('lorcanaWants').innerHTML,/Elsa - Snow Queen/);assert.match(h.node('lorcanaWants').innerHTML,/data-action="more"/);
+ assert.match(h.node('lorcanaWants').innerHTML,/<h3>Need · 1<\/h3>/);assert.match(h.node('lorcanaWants').innerHTML,/Elsa - Snow Queen/);assert.match(h.node('lorcanaWants').innerHTML,/data-action="edit"/);assert.match(h.node('lorcanaWants').innerHTML,/Need ×2/);
  assert.match(h.node('lorcanaWants').innerHTML,/https:\/\/img\.test\/elsa\.jpg/);
  assert.match(h.node('lorcanaListAccess').textContent,/Family binder/);
  h.node('lorcanaListSelect').value=L2;h.node('lorcanaListSelect').onchange();await flush();
@@ -67,25 +67,37 @@ test('signed-out and local-only people are told to sign in, and nothing is reque
  assert.equal(h.calls.length,0);assert.match(h.node('lorcanaListStatus').textContent,/need an account/);
 });
 
-test('changing quantity, mode and removing a want send the expected-version operations and refresh the list',async t=>{
+test('the edit icon opens the edit screen; quantity, mode and removal there send the expected-version operations and refresh the list',async t=>{
  const h=harness(t);h.controller.setActive(true);await flush();
- await h.node('lorcanaWants').click(wantsEvent('more'));await flush();
+ assert.equal(h.node('lorcanaWantDialog').open,false);
+ openEdit(h);
+ assert.equal(h.node('lorcanaWantDialog').open,true);assert.equal(h.node('lorcanaWantTitle').textContent,'Elsa - Snow Queen');assert.equal(h.node('lorcanaWantQuantity').textContent,'2');
+ assert.match(h.node('lorcanaWantMode').innerHTML,/value="need" selected/);assert.match(h.node('lorcanaWantMode').innerHTML,/value="upgrade"/);assert.equal(h.node('lorcanaWantQuantityRow').hidden,false);
+ await h.node('lorcanaWantMore').onclick();await flush();
  assert.deepEqual([h.names('wishlist_adjust_want')[0][1].p_quantity_delta,h.names('wishlist_adjust_want')[0][1].p_revive_mode,h.names('wishlist_adjust_want')[0][1].p_target],[1,'need',{kind:'card',id:CARD,finish:null}]);
- await h.node('lorcanaWants').click(wantsEvent('less'));await flush();assert.equal(h.names('wishlist_adjust_want')[1][1].p_quantity_delta,-1);
- await h.node('lorcanaWants').change(wantsEvent('mode','upgrade'));await flush();
+ await h.node('lorcanaWantLess').onclick();await flush();assert.equal(h.names('wishlist_adjust_want')[1][1].p_quantity_delta,-1);
+ h.node('lorcanaWantMode').value='upgrade';await h.node('lorcanaWantMode').onchange();await flush();
  assert.deepEqual([h.names('wishlist_set_want')[0][1].p_mode,h.names('wishlist_set_want')[0][1].p_expected_version],['upgrade',3]);
- await h.node('lorcanaWants').click(wantsEvent('remove'));await flush();
+ await h.node('lorcanaWantRemove').onclick();await flush();
  assert.deepEqual([h.names('wishlist_set_want')[1][1].p_mode,h.names('wishlist_set_want')[1][1].p_expected_version],[null,3]);
  assert.equal(h.names('wishlist_get').length,5);assert.equal(h.node('lorcanaListStatus').textContent,'Saved.');
+});
+
+test('a viewer has no edit icon, and a Collect want cannot be created without a collection',async t=>{
+ const h=harness(t);h.controller.setActive(true);await flush();
+ h.node('lorcanaListSelect').value=L2;h.node('lorcanaListSelect').onchange();await flush();
+ assert.doesNotMatch(h.node('lorcanaWants').innerHTML,/data-action=""edit""/);
+ openEdit(h);assert.equal(h.node('lorcanaWantDialog').open,false);
+ h.node('lorcanaListSelect').value=L1;h.node('lorcanaListSelect').onchange();await flush();
+ openEdit(h);assert.match(h.node('lorcanaWantMode').innerHTML,/value="need"/);
 });
 
 test('a version conflict refreshes the list instead of failing silently',async t=>{
  const h=harness(t,{handlers:{wishlist_set_want:()=>{throw Object.assign(Error('Want version conflict'),{code:'40001'});}}});
  h.controller.setActive(true);await flush();
- await h.node('lorcanaWants').click(wantsEvent('remove'));await flush();
+ openEdit(h);await h.node('lorcanaWantRemove').onclick();await flush();
  assert.match(h.node('lorcanaListStatus').textContent,/changed this wishlist at the same time/);assert.equal(h.names('wishlist_get').length,2);
 });
-
 test('adding a card searches the catalogue, then saves it as a need with the chosen quantity and finish',async t=>{
  const h=harness(t);h.controller.setActive(true);await flush();
  await h.node('lorcanaListAdd').onclick();await flush();
@@ -215,7 +227,8 @@ test('Collect wants show how much of their group the linked collection holds, an
  const html=h.node('lorcanaWants').innerHTML;
  // E1 and E3 are the same art: owning one counts once, so 1 of 2 (a character), 1 of 2 (the set).
  assert.equal((html.match(/1 \/ 2 · 50%/g)||[]).length,2);
- assert.equal((html.match(/data-open-group/g)||[]).length,2,'only wants that are groups of the catalogue can be opened');
+ assert.equal((html.match(/data-open-group/g)||[]).length,4,'only wants that are groups of the catalogue can be opened (cover and title)');
+ assert.equal((html.match(/data-action="edit"/g)||[]).length,4,'every want can be edited');assert.match(html,/deck-cover/);
  assert.deepEqual(h.names('collection_get').map(c=>c[1].p_collection_id),[C1]);
  h.node('lorcanaWants').click({target:{closest:selector=>selector==='[data-open-group]'?{closest:()=>({dataset:{want:'w1'}})}:null}});
  h.node('lorcanaWants').click({target:{closest:selector=>selector==='[data-open-group]'?{closest:()=>({dataset:{want:'w2'}})}:null}});
@@ -226,5 +239,5 @@ test('a want without a readable collection still links to its group but shows no
  const cat={sets:[],cards:[{id:CARD,name:'Elsa - Snow Queen',setCode:'1',setName:'First',number:'1',color:'Sapphire',kind:'Character',franchise:[],subtypes:[],variants:['normal'],sourceListed:true}]};
  const h=harness(t,{catalogue:cat,handlers:{wishlist_get:args=>({...listRow(args.p_list_id,{collectionId:null}),wants:[wantRow({id:'w1',kind:'subject',mode:'need',label:'Elsa',detail:'Character',targetId:'sub1'})]})}});
  h.controller.setActive(true);await flush();await flush();
- assert.match(h.node('lorcanaWants').innerHTML,/data-open-group/);assert.doesNotMatch(h.node('lorcanaWants').innerHTML,/lorcana-want-progress/);assert.equal(h.names('collection_get').length,0);
+ assert.match(h.node('lorcanaWants').innerHTML,/data-open-group/);assert.doesNotMatch(h.node('lorcanaWants').innerHTML,/deck-progress/);assert.equal(h.names('collection_get').length,0);
 });

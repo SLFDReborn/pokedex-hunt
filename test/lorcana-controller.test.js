@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setupLorcana} from '../lorcana.js';
+import {allowedSub} from '../lorcana-views.js';
 import {storeInventorySnapshot,inventoryStorageKey} from '../lorcana-storage.js';
 
 const flush=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));};
@@ -414,4 +415,38 @@ test('a wishlist opens a group with its own collection and printing rule, and th
  local.controller.setActive(true);await flush();local.controller.open('franchises');
  assert.match(local.node('lorcanaGroupStatus').textContent,/need the online catalogue/);
  local.controller.open('sets');assert.match(local.node('lorcanaGroupGrid').innerHTML,/data-open-group="1"/);
+});
+
+test('Collection offers Cards, Decks and Characters only, and its character pages show only the cards you own',async t=>{
+ assert.deepEqual(['cards','decks','characters','franchises','sets','inks'].map(sub=>allowedSub('collection',sub)),[true,true,true,false,false,false]);
+ assert.equal(['franchises','sets','inks'].every(sub=>allowedSub('database',sub)),true);
+ const h=harness(t,{account:{userId:'o'},handlers:{collection_get:()=>({id:COL_A,revision:1,items:[{cardId:ID1,finish:'normal',quantity:1}]})}});
+ h.controller.setActive(true);await flush();
+ h.controller.setMode('collection');
+ h.controller.open('franchises');assert.equal(h.controller.route(),'');assert.equal(h.node('lorcanaGroupsPanel').hidden,true);
+ h.controller.open('sets','1');assert.equal(h.controller.route(),'');
+ h.controller.open('characters');assert.equal(h.controller.route(),'/characters');
+ h.node('lorcanaGroupSingles').checked=true;h.node('lorcanaGroupSingles').change();
+ assert.match(h.node('lorcanaGroupGrid').innerHTML,/data-open-group="ariel"/);assert.doesNotMatch(h.node('lorcanaGroupGrid').innerHTML,/data-open-group="belle"/);
+ h.controller.open('characters','ariel');
+ assert.match(h.node('lorcanaGroupDetail').innerHTML,/Showing the cards you own/);assert.doesNotMatch(h.node('lorcanaGroupDetail').innerHTML,/data-group-filter/);assert.doesNotMatch(h.node('lorcanaGroupDetail').innerHTML,/Not owned/);
+ // Database still shows everything, missing cards included.
+ h.controller.setMode('database');h.controller.open('characters','ariel');
+ assert.match(h.node('lorcanaGroupDetail').innerHTML,/data-group-filter/);
+ h.controller.open('franchises');assert.equal(h.controller.route(),'/franchises');
+});
+
+test('only the card tiles on a group page are marked as still wanted, not the galleries or the page header',async t=>{
+ const h=harness(t,{account:{userId:'sw'},wishlist:{load:async()=>[],add:async()=>{}},handlers:{
+  collection_get:()=>({id:COL_A,revision:1,items:[]}),accounts_claim_invites:()=>0,
+  wishlist_list_mine:()=>[{id:'list',name:'My wishlist',permission:'owner',gameId:'lorcana',collectionId:COL_A}],
+  wishlist_hunt:()=>({cards:[{id:ID1,externalId:'1',name:'Ariel',setCode:'1',collectorNumber:'1'}],matches:[{cardId:ID1,listId:'list',wantId:'want',remaining:1,mode:'need',finish:null}],next:null})}});
+ h.controller.setActive(true);await flush();
+ for(const sub of ['franchises','sets']){h.controller.open(sub);assert.doesNotMatch(h.node('lorcanaGroupGrid').innerHTML,/Still wanted/);}
+ h.controller.open('characters');h.node('lorcanaGroupSingles').checked=true;h.node('lorcanaGroupSingles').change();
+ assert.match(h.node('lorcanaGroupGrid').innerHTML,/data-open-group="ariel"/);assert.doesNotMatch(h.node('lorcanaGroupGrid').innerHTML,/Still wanted/);
+ h.controller.open('franchises','test-story');
+ const page=h.node('lorcanaGroupDetail').innerHTML;
+ assert.equal((page.match(/Still wanted/g)||[]).length,1,'only the Ariel card tile');assert.match(page,/wishlist-badge" title="My wishlist"/);
+ assert.doesNotMatch(page.split('<div class="cardgrid')[0],/Still wanted/);
 });
