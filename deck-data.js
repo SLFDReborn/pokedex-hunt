@@ -144,6 +144,231 @@ export const PRODUCT_DECKS = [
         "number": "50",
         "finish": "normal",
         "quantity": 1
+      },
+      {
+        "externalId": "27",
+        "setCode": "1",
+        "number": "27",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "30",
+        "setCode": "1",
+        "number": "30",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "64",
+        "setCode": "1",
+        "number": "64",
+        "finish": "normal",
+        "quantity": 2
+      },
+      {
+        "externalId": "65",
+        "setCode": "1",
+        "number": "65",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "247",
+        "setCode": "2",
+        "number": "31",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "280",
+        "setCode": "2",
+        "number": "64",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "452",
+        "setCode": "3",
+        "number": "16",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "720",
+        "setCode": "4",
+        "number": "29",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "32",
+        "setCode": "1",
+        "number": "32",
+        "finish": "normal",
+        "quantity": 2
+      },
+      {
+        "externalId": "33",
+        "setCode": "1",
+        "number": "33",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "67",
+        "setCode": "1",
+        "number": "67",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "486",
+        "setCode": "3",
+        "number": "50",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "706",
+        "setCode": "4",
+        "number": "15",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "723",
+        "setCode": "4",
+        "number": "32",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "756",
+        "setCode": "4",
+        "number": "65",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "757",
+        "setCode": "4",
+        "number": "66",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "23",
+        "setCode": "1",
+        "number": "23",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "264",
+        "setCode": "2",
+        "number": "48",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "265",
+        "setCode": "2",
+        "number": "49",
+        "finish": "normal",
+        "quantity": 2
+      },
+      {
+        "externalId": "448",
+        "setCode": "3",
+        "number": "12",
+        "finish": "normal",
+        "quantity": 2
+      },
+      {
+        "externalId": "453",
+        "setCode": "3",
+        "number": "17",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "454",
+        "setCode": "3",
+        "number": "18",
+        "finish": "normal",
+        "quantity": 2
+      },
+      {
+        "externalId": "220",
+        "setCode": "2",
+        "number": "4",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "262",
+        "setCode": "2",
+        "number": "46",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "434",
+        "setCode": "3",
+        "number": "2",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "447",
+        "setCode": "3",
+        "number": "11",
+        "finish": "normal",
+        "quantity": 2
+      },
+      {
+        "externalId": "488",
+        "setCode": "3",
+        "number": "52",
+        "finish": "normal",
+        "quantity": 2
+      },
+      {
+        "externalId": "696",
+        "setCode": "4",
+        "number": "5",
+        "finish": "normal",
+        "quantity": 1
+      },
+      {
+        "externalId": "708",
+        "setCode": "4",
+        "number": "17",
+        "finish": "normal",
+        "quantity": 1
+      }
+    ],
+    "includes": [
+      {
+        "code": "G1-3",
+        "name": "Reward Pack 1",
+        "source": "https://lorcanajson.org/files/current/en/decks/deckdata.G1-3.json"
+      },
+      {
+        "code": "G1-4",
+        "name": "Reward Pack 2",
+        "source": "https://lorcanajson.org/files/current/en/decks/deckdata.G1-4.json"
+      },
+      {
+        "code": "G1-5",
+        "name": "Reward Pack 3",
+        "source": "https://lorcanajson.org/files/current/en/decks/deckdata.G1-5.json"
+      },
+      {
+        "code": "G1-6",
+        "name": "Reward Pack 4",
+        "source": "https://lorcanajson.org/files/current/en/decks/deckdata.G1-6.json"
       }
     ]
   },
@@ -291,69 +516,11 @@ export const PRODUCT_DECKS = [
         "number": "155",
         "finish": "normal",
         "quantity": 1
-      }
-    ]
-  },
-  {
-    "id": "lorcana:G1-3",
-    "game": "lorcana",
-    "code": "G1-3",
-    "name": "Reward Pack 1",
-    "type": "Gateway",
-    "colors": [
-      "Amber",
-      "Amethyst",
-      "Ruby",
-      "Sapphire"
-    ],
-    "source": "https://lorcanajson.org/files/current/en/decks/deckdata.G1-3.json",
-    "entries": [
-      {
-        "externalId": "27",
-        "setCode": "1",
-        "number": "27",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "30",
-        "setCode": "1",
-        "number": "30",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "64",
-        "setCode": "1",
-        "number": "64",
-        "finish": "normal",
-        "quantity": 2
-      },
-      {
-        "externalId": "65",
-        "setCode": "1",
-        "number": "65",
-        "finish": "normal",
-        "quantity": 1
       },
       {
         "externalId": "163",
         "setCode": "1",
         "number": "163",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "247",
-        "setCode": "2",
-        "number": "31",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "280",
-        "setCode": "2",
-        "number": "64",
         "finish": "normal",
         "quantity": 1
       },
@@ -379,13 +546,6 @@ export const PRODUCT_DECKS = [
         "quantity": 2
       },
       {
-        "externalId": "452",
-        "setCode": "3",
-        "number": "16",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
         "externalId": "539",
         "setCode": "3",
         "number": "103",
@@ -400,55 +560,11 @@ export const PRODUCT_DECKS = [
         "quantity": 1
       },
       {
-        "externalId": "720",
-        "setCode": "4",
-        "number": "29",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
         "externalId": "855",
         "setCode": "4",
         "number": "164",
         "finish": "normal",
         "quantity": 2
-      }
-    ]
-  },
-  {
-    "id": "lorcana:G1-4",
-    "game": "lorcana",
-    "code": "G1-4",
-    "name": "Reward Pack 2",
-    "type": "Gateway",
-    "colors": [
-      "Amber",
-      "Amethyst",
-      "Ruby",
-      "Sapphire"
-    ],
-    "source": "https://lorcanajson.org/files/current/en/decks/deckdata.G1-4.json",
-    "entries": [
-      {
-        "externalId": "32",
-        "setCode": "1",
-        "number": "32",
-        "finish": "normal",
-        "quantity": 2
-      },
-      {
-        "externalId": "33",
-        "setCode": "1",
-        "number": "33",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "67",
-        "setCode": "1",
-        "number": "67",
-        "finish": "normal",
-        "quantity": 1
       },
       {
         "externalId": "135",
@@ -472,44 +588,9 @@ export const PRODUCT_DECKS = [
         "quantity": 2
       },
       {
-        "externalId": "486",
-        "setCode": "3",
-        "number": "50",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
         "externalId": "569",
         "setCode": "3",
         "number": "133",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "706",
-        "setCode": "4",
-        "number": "15",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "723",
-        "setCode": "4",
-        "number": "32",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "756",
-        "setCode": "4",
-        "number": "65",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "757",
-        "setCode": "4",
-        "number": "66",
         "finish": "normal",
         "quantity": 1
       },
@@ -540,29 +621,6 @@ export const PRODUCT_DECKS = [
         "number": "168",
         "finish": "normal",
         "quantity": 1
-      }
-    ]
-  },
-  {
-    "id": "lorcana:G1-5",
-    "game": "lorcana",
-    "code": "G1-5",
-    "name": "Reward Pack 3",
-    "type": "Gateway",
-    "colors": [
-      "Amber",
-      "Amethyst",
-      "Ruby",
-      "Sapphire"
-    ],
-    "source": "https://lorcanajson.org/files/current/en/decks/deckdata.G1-5.json",
-    "entries": [
-      {
-        "externalId": "23",
-        "setCode": "1",
-        "number": "23",
-        "finish": "normal",
-        "quantity": 1
       },
       {
         "externalId": "127",
@@ -586,20 +644,6 @@ export const PRODUCT_DECKS = [
         "quantity": 1
       },
       {
-        "externalId": "264",
-        "setCode": "2",
-        "number": "48",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "265",
-        "setCode": "2",
-        "number": "49",
-        "finish": "normal",
-        "quantity": 2
-      },
-      {
         "externalId": "330",
         "setCode": "2",
         "number": "114",
@@ -610,27 +654,6 @@ export const PRODUCT_DECKS = [
         "externalId": "367",
         "setCode": "2",
         "number": "151",
-        "finish": "normal",
-        "quantity": 2
-      },
-      {
-        "externalId": "448",
-        "setCode": "3",
-        "number": "12",
-        "finish": "normal",
-        "quantity": 2
-      },
-      {
-        "externalId": "453",
-        "setCode": "3",
-        "number": "17",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "454",
-        "setCode": "3",
-        "number": "18",
         "finish": "normal",
         "quantity": 2
       },
@@ -647,23 +670,7 @@ export const PRODUCT_DECKS = [
         "number": "149",
         "finish": "normal",
         "quantity": 1
-      }
-    ]
-  },
-  {
-    "id": "lorcana:G1-6",
-    "game": "lorcana",
-    "code": "G1-6",
-    "name": "Reward Pack 4",
-    "type": "Gateway",
-    "colors": [
-      "Amber",
-      "Amethyst",
-      "Ruby",
-      "Sapphire"
-    ],
-    "source": "https://lorcanajson.org/files/current/en/decks/deckdata.G1-6.json",
-    "entries": [
+      },
       {
         "externalId": "125",
         "setCode": "1",
@@ -700,58 +707,9 @@ export const PRODUCT_DECKS = [
         "quantity": 1
       },
       {
-        "externalId": "220",
-        "setCode": "2",
-        "number": "4",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "262",
-        "setCode": "2",
-        "number": "46",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
         "externalId": "363",
         "setCode": "2",
         "number": "147",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "434",
-        "setCode": "3",
-        "number": "2",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "447",
-        "setCode": "3",
-        "number": "11",
-        "finish": "normal",
-        "quantity": 2
-      },
-      {
-        "externalId": "488",
-        "setCode": "3",
-        "number": "52",
-        "finish": "normal",
-        "quantity": 2
-      },
-      {
-        "externalId": "696",
-        "setCode": "4",
-        "number": "5",
-        "finish": "normal",
-        "quantity": 1
-      },
-      {
-        "externalId": "708",
-        "setCode": "4",
-        "number": "17",
         "finish": "normal",
         "quantity": 1
       },
@@ -768,6 +726,28 @@ export const PRODUCT_DECKS = [
         "number": "138",
         "finish": "normal",
         "quantity": 1
+      }
+    ],
+    "includes": [
+      {
+        "code": "G1-3",
+        "name": "Reward Pack 1",
+        "source": "https://lorcanajson.org/files/current/en/decks/deckdata.G1-3.json"
+      },
+      {
+        "code": "G1-4",
+        "name": "Reward Pack 2",
+        "source": "https://lorcanajson.org/files/current/en/decks/deckdata.G1-4.json"
+      },
+      {
+        "code": "G1-5",
+        "name": "Reward Pack 3",
+        "source": "https://lorcanajson.org/files/current/en/decks/deckdata.G1-5.json"
+      },
+      {
+        "code": "G1-6",
+        "name": "Reward Pack 4",
+        "source": "https://lorcanajson.org/files/current/en/decks/deckdata.G1-6.json"
       }
     ]
   },

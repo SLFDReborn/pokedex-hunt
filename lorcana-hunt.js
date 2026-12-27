@@ -1,9 +1,10 @@
-import {decksFor,deckContains,deckMatchesWant,deckOptions,deckBrowser} from './product-decks.js?v=0.15.0';
-import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind,groupHuntRows} from './lorcana-wishlists.js?v=0.15.0';
-import {createMultiSelect} from './multiselect.js?v=0.15.0';
-import {inkIcon,inkIcons} from './card-filters.js?v=0.15.0';
-import {splitCardName} from './lorcana-catalogue.js?v=0.15.0';
-import {autoLoadMore} from './auto-more.js?v=0.15.0';
+import {decksFor,huntDecks,deckContains,deckMatchesWant,deckOptions,deckBrowser,deckRelevance} from './product-decks.js?v=0.19.0';
+import {fetchHuntDecks} from './lorcana-deck-state.js?v=0.19.0';
+import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind,groupHuntRows} from './lorcana-wishlists.js?v=0.19.0';
+import {createMultiSelect} from './multiselect.js?v=0.19.0';
+import {inkIcon,inkIcons} from './card-filters.js?v=0.19.0';
+import {splitCardName} from './lorcana-catalogue.js?v=0.19.0';
+import {autoLoadMore} from './auto-more.js?v=0.19.0';
 
 const SELECTION_KEY=userId=>`dex-hunt-lorcana-hunt-lists-v1:${userId}`;
 
@@ -13,9 +14,18 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let account=null,lists=[],selected=new Set(),hunt=null,inbox={items:[],pendingCount:0,feedbackCount:0},active=false,busy=false,loaded=false,generation=0,limit=60;
-  const decks=decksFor('lorcana');
-  $('lorcanaHuntDeck').innerHTML=deckOptions(decks);
-  const chosenDeck=()=>decks.find(deck=>deck.id===$('lorcanaHuntDeck').value);
+  // Published decks that are owned in a collection the selected wishlists compare with are not hunted for; the decks people built in
+  // those collections are offered while some of their cards are still wanted.
+  const published=decksFor('lorcana');
+  let ownedCodes=new Set(),customDecks=[];
+  const stillWanted=deck=>!!hunt&&lists.some(list=>selected.has(list.id)&&deckRelevance(deck,hunt,list.id,list.variants).copies>0);
+  const decks=()=>huntDecks([...published,...customDecks],ownedCodes,stillWanted);
+  const chosenDeck=()=>decks().find(deck=>deck.id===$('lorcanaHuntDeck').value);
+  function fillDeckOptions(){
+    const keep=$('lorcanaHuntDeck').value;
+    $('lorcanaHuntDeck').innerHTML=deckOptions(decks(),keep);
+    if(keep&&!chosenDeck())$('lorcanaHuntDeck').value='';
+  }
   const accountKey=value=>value?.local?'local':value?.userId||'';
   const cloud=()=>!!account&&!account.local&&!!account.userId;
   const online=()=>navigator.onLine!==false;
@@ -60,7 +70,7 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
   }
   function renderGrid(){
     const grid=$('lorcanaHuntGrid');
-    $('lorcanaHuntDeckBrowser').innerHTML=deckBrowser(decks,hunt,lists.filter(list=>selected.has(list.id)),$('lorcanaHuntDeck').value);
+    $('lorcanaHuntDeckBrowser').innerHTML=deckBrowser(decks(),hunt,lists.filter(list=>selected.has(list.id)),$('lorcanaHuntDeck').value);
     if(!cloud()){grid.innerHTML='<div class="empty">Sign in to hunt for the cards on your Lorcana wishlists.</div>';$('lorcanaHuntMore').hidden=true;return;}
     if(!hunt){grid.innerHTML='';$('lorcanaHuntMore').hidden=true;return;}
     const rows=groupHuntRows(huntRows(hunt,{set:$('lorcanaHuntSet').value,mode:$('lorcanaHuntMode').value,query:$('lorcanaHuntSearch').value,inks:huntInks,rarities:huntRarities}).filter(row=>deckContains(chosenDeck(),row.card)).map(row=>({...row,matches:row.matches.filter(match=>deckMatchesWant(chosenDeck(),row.card,match))})).filter(row=>row.matches.length));
@@ -72,14 +82,14 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
   }
   function render(){
     $('lorcanaHuntRefresh').disabled=!cloud()||!online()||busy;
-    renderLists();renderInbox();fillSets();renderGrid();
+    renderLists();renderInbox();fillSets();fillDeckOptions();renderGrid();
   }
 
   async function fetchAll(token){
     const ids=[...selected];
-    const [result,found]=await Promise.all([ids.length?loadHunt(rpc,ids):{cards:new Map(),matches:[],complete:true},rpc('wishlist_find_inbox',{p_game:'lorcana'})]);
+    const [result,found,owned]=await Promise.all([ids.length?loadHunt(rpc,ids):{cards:new Map(),matches:[],complete:true},rpc('wishlist_find_inbox',{p_game:'lorcana'}),fetchHuntDecks(rpc,lists.filter(list=>selected.has(list.id)).map(list=>list.collectionId))]);
     if(!current(token))return false;
-    hunt=result;inbox={items:found.items||[],pendingCount:found.pendingCount||0,feedbackCount:found.feedbackCount||0};
+    hunt=result;ownedCodes=owned.ownedProducts;customDecks=owned.customDecks;inbox={items:found.items||[],pendingCount:found.pendingCount||0,feedbackCount:found.feedbackCount||0};
     return true;
   }
   async function refresh(keepSelection=false){

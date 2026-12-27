@@ -389,3 +389,62 @@ details.fold>:not(summary){margin-top:10px}
 .product-deck{padding:12px;border-bottom:1px solid var(--line)}
 .product-deck.selected{background:#7080a018}
 .product-deck p{margin:6px 0}
+
+/* Decks view (Database and Collection tabs) */
+.lorcana-subtabs{margin:4px 0 12px}
+.deck-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.deck-tile{display:flex;flex-direction:column;background:white;border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;text-align:left}
+.deck-tile:hover{border-color:#b9ccd8}
+.deck-tile:focus-visible{outline:3px solid #65a5c8;outline-offset:2px}
+.deck-cover{display:flex;justify-content:center;align-items:flex-end;gap:0;padding:12px 12px 0;background:linear-gradient(#e6eef5,#d5e2ec);min-height:150px;overflow:hidden}
+.deck-cover img{width:46%;max-width:150px;aspect-ratio:5/7;object-fit:cover;border-radius:8px;box-shadow:0 3px 8px #183c4d33;background:#cdd9e2}
+.deck-cover img:first-child{transform:rotate(-4deg) translateX(8%);transform-origin:bottom right}
+.deck-cover img:nth-child(2){transform:rotate(4deg) translateX(-8%);transform-origin:bottom left}
+.deck-cover.single img{transform:none}
+.deck-cover-blank{width:46%;aspect-ratio:5/7;border-radius:8px;background:#cdd9e2}
+.deck-body{display:flex;flex-direction:column;gap:4px;padding:10px 12px 12px;flex:1}
+.deck-body h3{margin:0;font-size:1rem;line-height:1.25}
+.deck-body p{margin:0}
+.deck-body .type-icons{margin:0}
+.deck-progress{height:6px;border-radius:3px;background:#dfe8ef;overflow:hidden;margin-top:4px}
+.deck-progress span{display:block;height:100%;background:var(--accent)}
+.deck-tile.owned{border-color:#8fc3cb}
+.deck-owned{background:#dff1f3;color:var(--accent);border-radius:6px;padding:2px 7px;font-size:.74rem;font-weight:700}
+.deck-detail-head{margin-bottom:12px}
+.deck-hero{display:flex;gap:18px;align-items:flex-start;background:white;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:14px}
+.deck-hero .deck-cover{flex:none;width:min(320px,45%);align-self:stretch;min-height:220px}
+.deck-hero-text{display:flex;flex-direction:column;gap:6px;padding:14px 14px 14px 0;min-width:0;flex:1}
+.deck-hero-text h2{margin:0}
+.deck-hero-text p{margin:0}
+.deck-hero-text .type-icons{margin:0}
+.deck-completion{font-size:.95rem}
+.deck-source{align-self:center;font-size:.9rem}
+.deck-wanted{margin:0;padding-left:18px;font-size:.9rem}
+.deck-hint{background:#fff6dc;border:1px solid #ecd58c;border-radius:10px;padding:10px 14px;margin-bottom:14px}
+.deck-hint p{margin:0 0 8px}
+@media(max-width:640px){.deck-hero{flex-direction:column;gap:0}.deck-hero .deck-cover{width:100%;min-height:200px}.deck-hero-text{padding:12px}}
+/* Deck builder */
+.deck-builder form{display:flex;flex-direction:column;gap:8px}
+.deck-builder textarea{width:100%;resize:vertical;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px}
+.deck-builder h3{margin:12px 0 0}
+.deck-builder-cover{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.deck-builder-cover .deck-cover{min-height:0;padding:6px 8px 0;border-radius:10px;width:140px}
+.deck-builder-cover .deck-cover img,.deck-builder-cover .deck-cover-blank{width:44%}
+.deck-results{display:grid;gap:6px;max-height:300px;overflow:auto}
+.deck-rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.deck-result,.deck-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:white}
+.deck-thumb{flex:none;width:36px;aspect-ratio:5/7;object-fit:cover;border-radius:4px;background:#cdd9e2}
+.deck-row-name{flex:1;min-width:0;display:flex;flex-direction:column}
+.deck-row-name strong,.deck-row-name small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deck-row-name small{color:var(--muted);font-size:.74rem}
+.deck-row-name .deck-missing{color:var(--red);font-weight:600}
+.deck-row select,.deck-result select{width:auto;max-width:120px;flex:none}
+.deck-stepper{display:inline-flex;align-items:center;gap:6px;flex:none}
+.deck-stepper button,.deck-row .deck-star,.deck-row>button[data-act=remove]{width:32px;height:32px;padding:0;background:#eef3f8;color:var(--ink);border-radius:8px}
+.deck-star.on{background:#fff1b8;color:#9a6b00}
+@media(max-width:640px){.deck-result,.deck-row{flex-wrap:wrap}.deck-row-name{flex-basis:calc(100% - 50px)}}
+/* Deck lists, wishlist dialog */
+.deck-import summary{cursor:pointer;font-weight:600}
+.deck-import textarea{width:100%;margin-top:8px;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px}
+.deck-wishlist{display:flex;flex-direction:column;gap:8px}
+.deck-wishlist select{width:100%}

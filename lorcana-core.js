@@ -1,3 +1,4 @@
+import {validDeckState} from './lorcana-deck-state.js?v=0.19.0';
 export const MAX_OWNED = 9999;
 export const inventoryKey = (id, variant) => `${id}|${variant}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,13 +21,17 @@ export function mergeInventory(existing, incoming) {
   for (const row of validateEntries(incoming)) rows.set(inventoryKey(row.cardId, row.variant), row);
   return [...rows.values()].filter(row => row.quantity > 0).sort((a,b) => inventoryKey(a.cardId,a.variant).localeCompare(inventoryKey(b.cardId,b.variant)));
 }
-export function encodeInventory(entries) {
-  return {format:'pokedex-hunt-lorcana', version:1, language:'en', entries:validateEntries(entries)};
+// Version 2 also carries the deck state (owned published decks and the person's own decks); version 1 is the inventory alone.
+export function encodeInventory(entries, deckState = null) {
+  const backup = {format:'pokedex-hunt-lorcana', version:deckState ? 2 : 1, language:'en', entries:validateEntries(entries)};
+  if (deckState) backup.decks = validDeckState(deckState);
+  return backup;
 }
 export function decodeInventory(value) {
-  if (value?.format !== 'pokedex-hunt-lorcana' || value.version !== 1 || value.language !== 'en') throw Error('Not an English Lorcana inventory backup.');
+  if (value?.format !== 'pokedex-hunt-lorcana' || ![1, 2].includes(value.version) || value.language !== 'en') throw Error('Not an English Lorcana inventory backup.');
   return validateEntries(value.entries);
 }
+export const decodeBackupDecks = value => value?.version === 2 && value.decks ? validDeckState(value.decks) : null;
 
 export function normalizeLorcanaCatalogue(data, previous = {cards:[]}) {
   if (data?.metadata?.language !== 'en' || !Array.isArray(data.cards) || !data.sets) throw Error('Expected the English LorcanaJSON catalogue.');

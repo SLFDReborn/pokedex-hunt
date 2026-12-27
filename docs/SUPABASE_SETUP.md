@@ -79,6 +79,12 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 34. `supabase/migrations/202612210034_card_variants.sql`
 35. `supabase/migrations/202612210035_collection_search_any_trait.sql`
 36. `supabase/migrations/202612210036_hunt_card_types.sql`
+37. `supabase/migrations/202612270037_collection_decks.sql`
+38. `supabase/migrations/202612270038_collection_decks_custom.sql`
+
+Migration 038 makes the server check the decks people build (shape, name, finishes, at most 60 cards, cover, unique ids; see [the data model](DATA_MODEL.md#stage-4i-built-decks-migration-038)). It adds `collection.deck_is_valid` and replaces `collection_decks_save` in place (same signature and grants). Apply it after 037 and **before** deploying the client that builds decks.
+
+Migration 037 adds deck state per collection: `collection_decks_get` (any member) and `collection_decks_save` (owners; revision and operation ID like the inventory) over two private tables (`collection.deck_state`, `collection.deck_operation`). The state holds which published decks are owned and, later, decks people build. It is additive: apply it after 036 and **before** deploying the client that shows the Decks tabs; without it the client keeps working but cannot save deck ownership.
 
 Migration 035 gives `collection_search` a 12th argument, `p_any_trait_ids integer[] default null`: when it is not empty a card must carry at least one of those traits (the energy-type multiselect), on top of the all-of `p_trait_ids` and every other filter. The signature changes, so the migration drops the 11-argument function and creates the 12-argument one with the same grants; callers that pass named arguments without the new one keep working. It is additive: apply it after 034 and **before** deploying the client that sends `p_any_trait_ids`.
 

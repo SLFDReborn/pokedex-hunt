@@ -1,6 +1,6 @@
 # Data model
 
-Status: **implemented through migration 035** (see [section 12](#12-implementation-status)). Sections 1–11 are the original design, kept as the reference for why things are shaped this way; where implementation deviated, section 12 says so. Remaining design items: retiring the legacy-named RPC wrappers and the binders extension (section 13). This model replaced the Pokémon-only `public.catalogue_*` / `species_wants` / `exact_card_wants` tables and the Lorcana JSON inventory with one model for every trading card game (TCG).
+Status: **implemented through migration 038** (see [section 12](#12-implementation-status)). Sections 1–11 are the original design, kept as the reference for why things are shaped this way; where implementation deviated, section 12 says so. Remaining design items: retiring the legacy-named RPC wrappers and the binders extension (section 13). This model replaced the Pokémon-only `public.catalogue_*` / `species_wants` / `exact_card_wants` tables and the Lorcana JSON inventory with one model for every trading card game (TCG).
 
 ## 1. Principles
 
@@ -586,6 +586,14 @@ A **variant** is a printing with exactly the same art as another (a reprint, a p
 `public.collection_search` gains a 12th argument `p_any_trait_ids integer[] default null` so a screen can offer an energy-type multiselect next to the single card-kind filter. When it is not empty a card must carry **at least one** of those trait ids; it combines with the existing all-of `p_trait_ids` rule (every one of those traits) and with every other filter, ownership, paging and ordering unchanged. Null, an empty array and null entries are ignored, and a trait nobody carries matches nothing. The final signature is `collection_search(uuid, text, text, text, text, uuid[], text, integer[], text[], integer, integer, integer[])`; migration 035 drops the 11-argument function and re-grants execute to `authenticated` only. The result shape is unchanged, and callers that pass named arguments without the new one keep working through the default. Tests: `scripts/test-collection-search-database.mjs`.
 
 Migration 036 (`202612210036_hunt_card_types.sql`) replaces `wishlist.legacy_card_json` so `catalogue_hunt` cards also carry `types` (the `pokemon_type` trait labels, sorted by code), matching `pokemonCardFromCatalog`.
+
+### Stage 4h: deck state (migration 037)
+
+Migration 037 (`202612270037_collection_decks.sql`) adds `collection.deck_state` (one row per collection: `revision`, `state` jsonb) and `collection.deck_operation` (idempotency, like `collection.operation`), both private, and two functions: `collection_decks_get(collection)` for any member (an unsaved collection returns revision 0 and the empty state) and `collection_decks_save(collection, expected_revision, operation_id, state)` for owners. The state is `{ownedProducts:{<deck code>:<date>}, decks:[]}`: at most 200 owned codes (`^[A-Za-z0-9._-]{1,40}` with an ISO date) and at most 100 deck objects, 300,000 characters in all. A stale revision fails with a serialization error, a repeated operation returns the stored result, and a reused operation ID with a different request is rejected. The deck objects are only checked to be objects for now; the build-your-own-deck release tightens that. Tests: `scripts/test-collection-decks-database.mjs`.
+
+### Stage 4i: built decks (migration 038)
+
+Migration 038 (`202612270038_collection_decks_custom.sql`) adds `collection.deck_is_valid(jsonb)` and replaces `collection_decks_save` so every deck in the state is validated: `{id (uuid), game 'lorcana', name (trimmed, 1–80), description (≤500), addedAt/updatedAt (UTC timestamps), owned (boolean), cover (≤2 distinct card IDs), entries:[{externalId (LorcanaJSON id), finish 'normal'|'foil'|'any', quantity 1–60}]}` with no extra keys, no duplicate (card, finish) entries and **at most 60 copies in all**; deck ids are unique and a state holds at most 100 decks. A failed check raises `check_violation` ("Invalid deck"). Cards are named by LorcanaJSON id rather than card UUID so a deck means the same in every collection, in backups and in the local collection. Tests: `scripts/test-collection-decks-database.mjs`.
 
 ## 13. Future extension: binders (not in the first migration)
 

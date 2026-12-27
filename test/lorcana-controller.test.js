@@ -24,15 +24,15 @@ function harness(t,{account,handlers={},wishlist=null}={}){
  const setGlobal=(key,value)=>{originals.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});};
  t.after(()=>{for(const [key,descriptor] of originals){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}});
  const storage={getItem:key=>values.has(key)?values.get(key):null,setItem:(key,value)=>values.set(key,String(value)),removeItem:key=>values.delete(key)};
- setGlobal('document',{getElementById:node,createElement:()=>({children:[],style:{},setAttribute(){},append(...items){this.children.push(...items);},click(){}})});
- setGlobal('window',{addEventListener:(name,fn)=>events.set(name,fn)});
+ setGlobal('document',{getElementById:node,querySelectorAll:()=>[],createElement:()=>({children:[],style:{},setAttribute(){},append(...items){this.children.push(...items);},click(){}})});
+ setGlobal('window',{addEventListener:(name,fn)=>events.set(name,fn),scrollTo(){}});
  setGlobal('navigator',{onLine:true,locks:{request:(key,fn)=>Promise.resolve().then(fn)}});
  setGlobal('localStorage',storage);
  setGlobal('URL',Object.assign(function(){},{createObjectURL:blob=>{downloads.push(blob);return 'blob:test';},revokeObjectURL(){}}));
  setGlobal('confirm',()=>true);
  const state={account};
  const defaults={
-  collection_claim_invites:()=>0,collection_list_mine:()=>collections,catalog_cards_by_ids:()=>[],
+  collection_claim_invites:()=>0,collection_list_mine:()=>collections,catalog_cards_by_ids:()=>[],collection_decks_get:()=>({revision:0,state:{ownedProducts:{},decks:[]}}),
   catalog_info:()=>({revisions:[{game:'lorcana',language:'en',revision:5}]}),
   catalog_snapshot:()=>({game:'lorcana',language:'en',revision:5,generatedOn:'2026-12-21T10:00:00Z',cards})};
  const rpc=(name,args)=>{
@@ -61,7 +61,7 @@ test('database badges and product filters use Hunt remaining quantities and clea
  }});
  h.controller.setActive(true);await flush();
  assert.match(h.node('lorcanaGrid').innerHTML,/Still wanted/);
- assert.match(h.node('lorcanaDeckBrowser').innerHTML,/My wishlist: 1 useful copies/);
+ h.controller.open('decks','S1-1');assert.match(h.node('lorcanaDeckDetail').innerHTML,/My wishlist: 1 useful copy/);h.controller.open('cards');
  h.node('lorcanaDeck').value='lorcana:S1-1';h.node('lorcanaDeck').change();
  assert.match(h.node('lorcanaGrid').innerHTML,/Ariel/);assert(!h.node('lorcanaGrid').innerHTML.includes('Belle'));
  assert.match(h.node('lorcanaGrid').innerHTML,/2 in deck/);
@@ -69,7 +69,7 @@ test('database badges and product filters use Hunt remaining quantities and clea
  wanted=false;h.controller.setActive(false);h.controller.setActive(true);await flush();
  assert(!h.node('lorcanaGrid').innerHTML.includes('Still wanted'));
  h.state.account=null;h.controller.contextChanged();await flush();
- assert(!h.node('lorcanaDeckBrowser').innerHTML.includes('My wishlist'));
+ assert.equal(h.node('lorcanaDeckGrid').innerHTML,'');
  assert.equal(h.node('lorcanaWishlist').disabled,true);
 });
 
@@ -215,4 +215,157 @@ test('local-only mode keeps one inventory in the browser with the bundled catalo
  await adjust(h,legacy.id,'foil',2);
  assert.match(h.node('lorcanaSummary').textContent,/2 copies/);assert.equal(h.calls.length,0);
  assert.deepEqual(JSON.parse(h.storage.getItem('dex-hunt-lorcana-v1:local')).entries,[{cardId:legacy.id,variant:'foil',quantity:2}]);
+});
+const deckClick=(h,action)=>h.node('lorcanaDeckDetail').click({target:{closest:selector=>selector==='[data-deck-action]'?{dataset:{deckAction:action}}:null}});
+
+test('owning a published deck is saved with the collection, appears under Collection and offers the missing cards',async t=>{
+ const saves=[];
+ const h=harness(t,{account:{userId:'d'},handlers:{
+  collection_get:()=>({id:COL_A,revision:1,items:[{cardId:ID1,finish:'normal',quantity:1}]}),
+  collection_decks_save:args=>{saves.push(args);return {revision:args.p_expected_revision+1,state:args.p_state};},
+  collection_set_items:()=>({revision:2})}});
+ h.controller.setActive(true);await flush();
+ h.controller.open('decks');
+ assert.match(h.node('lorcanaDeckGrid').innerHTML,/data-open-deck="S1-1"/);assert.match(h.node('lorcanaDeckGrid').innerHTML,/data-open-deck="S1-2"/);
+ h.controller.setMode('collection');h.controller.open('decks');
+ assert.match(h.node('lorcanaDeckGrid').innerHTML,/No owned decks yet/);
+ h.controller.setMode('database');h.controller.open('decks','S1-1');
+ assert.match(h.node('lorcanaDeckDetail').innerHTML,/I own this deck/);assert.doesNotMatch(h.node('lorcanaDeckDetail').innerHTML,/not in this collection yet/);
+ deckClick(h,'owned');await flush();
+ assert.equal(saves.length,1);assert.equal(saves[0].p_expected_revision,0);assert.deepEqual(Object.keys(saves[0].p_state.ownedProducts),['S1-1']);
+ assert.match(h.node('lorcanaDeckDetail').innerHTML,/Owned · tap to remove/);
+ // The flag does not touch the inventory; the missing copies are offered separately (Ariel: 2 needed, 1 owned).
+ assert.equal(h.names('collection_set_items').length,0);assert.match(h.node('lorcanaDeckDetail').innerHTML,/not in this collection yet/);
+ deckClick(h,'add-missing');await flush();
+ assert.deepEqual(h.names('collection_set_items')[0][1].p_items,[{cardId:ID1,finish:'normal',quantity:2}]);
+ h.controller.setMode('collection');h.controller.open('decks');
+ assert.match(h.node('lorcanaDeckGrid').innerHTML,/data-open-deck="S1-1"/);assert.doesNotMatch(h.node('lorcanaDeckGrid').innerHTML,/data-open-deck="S1-2"/);
+ assert.equal(h.controller.route(),'/decks');
+ h.node('lorcanaDeck').value='lorcana:S1-2';assert.match(h.node('lorcanaDeck').innerHTML,/S1-1/);assert.doesNotMatch(h.node('lorcanaDeck').innerHTML,/S1-2/);
+});
+
+test('a database without the deck functions, and viewers, can browse decks but not mark them owned',async t=>{
+ const old=harness(t,{account:{userId:'o'},handlers:{collection_get:()=>({id:COL_A,revision:1,items:[]}),collection_decks_get:()=>{throw Object.assign(Error('missing'),{code:'PGRST202'});}}});
+ old.controller.setActive(true);await flush();
+ old.controller.open('decks','S1-1');
+ assert.match(old.node('lorcanaDeckDetail').innerHTML,/latest database update/);assert.match(old.node('lorcanaDeckDetail').innerHTML,/data-deck-action="owned" disabled/);
+ assert.equal(old.names('collection_decks_save').length,0);
+ const viewer=harness(t,{account:{userId:'v'},handlers:{collection_list_mine:()=>[collections[2]],collection_get:()=>({id:COL_C,revision:3,items:[]})}});
+ viewer.controller.setActive(true);await flush();viewer.controller.open('decks','S1-1');
+ assert.match(viewer.node('lorcanaDeckDetail').innerHTML,/data-deck-action="owned" disabled/);
+});
+// The builder dialog, driven through the nodes the controller registered.
+const addCard=(h,card,finish='any')=>h.node('deckBuilderResults').click({target:{closest:selector=>selector==='[data-add]'?{closest:()=>({dataset:{card},querySelector:()=>({value:finish})})}:null}});
+const rowAction=(h,ext,finish,act)=>h.node('deckBuilderCards').click({target:{tagName:'BUTTON',closest:selector=>selector==='[data-act]'?{tagName:'BUTTON',dataset:{act},closest:()=>({dataset:{ext,finish}})}:null}});
+const submit=async h=>{await h.node('deckBuilderForm').submit({preventDefault(){}});await flush();};
+
+test('building a deck: search, add cards with their finish, mark the picture, save, edit, switch owned and delete',async t=>{
+ let stored={revision:0,state:{ownedProducts:{},decks:[]}};const saves=[];
+ const h=harness(t,{account:{userId:'b'},handlers:{
+  collection_get:()=>({id:COL_A,revision:1,items:[{cardId:ID1,finish:'normal',quantity:1}]}),
+  collection_decks_get:()=>stored,
+  collection_decks_save:args=>{saves.push(args);stored={revision:args.p_expected_revision+1,state:args.p_state};return stored;}}});
+ h.controller.setActive(true);await flush();
+ h.controller.open('decks');
+ assert.equal(h.node('lorcanaDeckNew').disabled,false);
+ h.node('lorcanaDeckNew').click();
+ assert.equal(h.node('deckBuilderDialog').open,true);assert.equal(h.node('deckBuilderTitle').textContent,'New deck');assert.equal(h.node('deckBuilderOwned').checked,true);
+ h.node('deckBuilderSearch').value='ariel';h.node('deckBuilderSearch').input();
+ assert.match(h.node('deckBuilderResults').innerHTML,/data-card="1"/);assert.doesNotMatch(h.node('deckBuilderResults').innerHTML,/data-card="2"/);
+ addCard(h,'1');addCard(h,'1');addCard(h,'2','normal');rowAction(h,'1','any','more');rowAction(h,'2','normal','cover');
+ assert.equal(h.node('deckBuilderCount').textContent,'4 / 60 cards');assert.match(h.node('deckBuilderCards').innerHTML,/Not owned: 2 missing/);assert.match(h.node('deckBuilderWarnings').textContent,/^$/);
+ // Nothing is saved without a name or without cards.
+ await submit(h);assert.match(h.node('deckBuilderStatus').textContent,/name/);assert.equal(saves.length,0);
+ h.node('deckBuilderName').value='  Elsa control ';h.node('deckBuilderDescription').value='Tempo';
+ await submit(h);
+ assert.equal(saves.length,1);assert.equal(h.node('deckBuilderDialog').open,false);
+ const deck=saves[0].p_state.decks[0];
+ assert.deepEqual([deck.name,deck.description,deck.owned,deck.cover,deck.entries],['Elsa control','Tempo',true,['2'],[{externalId:'1',finish:'any',quantity:3},{externalId:'2',finish:'normal',quantity:1}]]);
+ // The new deck opens on its own page: one regular Ariel covers one of the three "any finish" copies.
+ assert.equal(h.controller.route(),'/decks/'+deck.id);
+ assert.match(h.node('lorcanaDeckDetail').innerHTML,/Elsa control/);assert.match(h.node('lorcanaDeckDetail').innerHTML,/Added /);assert.match(h.node('lorcanaDeckDetail').innerHTML,/<strong>25%<\/strong>/);
+ assert.match(h.node('lorcanaDeckDetail').innerHTML,/data-deck-action="edit"/);assert.match(h.node('lorcanaDeckDetail').innerHTML,/data-deck-action="delete"/);
+ // It is listed in Database and, owned by default, in Collection.
+ h.controller.open('decks');assert.match(h.node('lorcanaDeckGrid').innerHTML,new RegExp(deck.id));
+ h.controller.setMode('collection');h.controller.open('decks');assert.match(h.node('lorcanaDeckGrid').innerHTML,new RegExp(deck.id));
+ h.controller.setMode('database');
+ // Edit keeps the deck's identity and date.
+ h.controller.open('decks',deck.id);deckClick(h,'edit');
+ assert.equal(h.node('deckBuilderTitle').textContent,'Edit deck');assert.equal(h.node('deckBuilderName').value,'Elsa control');assert.match(h.node('deckBuilderCount').textContent,/4 \/ 60/);
+ h.node('deckBuilderName').value='Elsa tempo';rowAction(h,'2','normal','remove');
+ await submit(h);
+ const edited=saves.at(-1).p_state.decks[0];
+ assert.deepEqual([saves.at(-1).p_state.decks.length,edited.id,edited.addedAt,edited.name,edited.cover,edited.entries.length],[1,deck.id,deck.addedAt,'Elsa tempo',[],1]);
+ // Owned can be switched off; the deck then leaves Collection but stays in Database.
+ deckClick(h,'owned');await flush();
+ assert.equal(saves.at(-1).p_state.decks[0].owned,false);
+ h.controller.setMode('collection');h.controller.open('decks');assert.doesNotMatch(h.node('lorcanaDeckGrid').innerHTML,new RegExp(deck.id));
+ h.controller.setMode('database');h.controller.open('decks',deck.id);
+ deckClick(h,'delete');await flush();
+ assert.deepEqual(saves.at(-1).p_state.decks,[]);assert.equal(h.controller.route(),'/decks');
+});
+
+test('a deck holds at most 60 cards and a failed save keeps the dialog open',async t=>{
+ const h=harness(t,{account:{userId:'c'},handlers:{collection_get:()=>({id:COL_A,revision:1,items:[]}),
+  collection_decks_save:()=>{throw Object.assign(Error('Decks changed on another device'),{code:'40001'});}}});
+ h.controller.setActive(true);await flush();h.controller.open('decks');h.node('lorcanaDeckNew').click();
+ h.node('deckBuilderSearch').value='belle';h.node('deckBuilderSearch').input();
+ for(let i=0;i<62;i++)addCard(h,'2','normal');
+ assert.equal(h.node('deckBuilderCount').textContent,'60 / 60 cards');assert.match(h.node('deckBuilderStatus').textContent,/at most 60/);
+ assert.match(h.node('deckBuilderWarnings').textContent,/Belle \(60\)/);
+ h.node('deckBuilderName').value='Belles';await submit(h);
+ assert.equal(h.node('deckBuilderDialog').open,true);assert.match(h.node('deckBuilderStatus').textContent,/Could not save/);
+});
+
+test('a backup with decks restores them next to the ones already there, and the backup file carries them',async t=>{
+ const own={id:'3f2b8c1e-5a47-4d0e-9b6a-1c2d3e4f5a6b',game:'lorcana',name:'Mine',description:'',addedAt:'2026-12-27T10:00:00.000Z',updatedAt:'2026-12-27T10:00:00.000Z',owned:true,cover:[],entries:[{externalId:'1',finish:'any',quantity:1}]};
+ let stored={revision:3,state:{ownedProducts:{'S1-1':'2026-12-01'},decks:[{...own,id:'4f2b8c1e-5a47-4d0e-9b6a-1c2d3e4f5a6b',name:'Existing'}]}};const saves=[];
+ const h=harness(t,{account:{userId:'r'},handlers:{collection_get:()=>({id:COL_A,revision:1,items:[]}),collection_set_items:args=>({revision:args.p_expected_revision+1}),
+  collection_decks_get:()=>stored,collection_decks_save:args=>{saves.push(args);stored={revision:args.p_expected_revision+1,state:args.p_state};return stored;}}});
+ h.controller.setActive(true);await flush();
+ h.node('lorcanaBackup').onclick();
+ const backup=JSON.parse(await h.downloads.at(-1).text());
+ assert.equal(backup.version,2);assert.equal(backup.decks.decks[0].name,'Existing');
+ h.node('lorcanaFile').files=[{name:'backup.json',size:300,text:async()=>JSON.stringify({format:'pokedex-hunt-lorcana',version:2,language:'en',
+  entries:[{cardId:'lorcana:lorcanajson:en:1',variant:'normal',quantity:1}],decks:{ownedProducts:{'Q1-2':'2026-12-20'},decks:[own]}})}];
+ await h.node('lorcanaFile').onchange();
+ assert.match(h.node('lorcanaImportSummary').textContent,/1 of your own decks and 1 owned decks/);
+ await h.node('lorcanaImportApply').onclick();await flush();
+ assert.equal(saves.length,1);assert.equal(saves[0].p_expected_revision,3);
+ assert.deepEqual(saves[0].p_state.decks.map(deck=>deck.name).sort(),['Existing','Mine']);assert.deepEqual(Object.keys(saves[0].p_state.ownedProducts).sort(),['Q1-2','S1-1']);
+});
+const rpcStubs=h=>{const lists=[{id:'l1',name:'Elsa binder',collectionId:COL_A}];return {lists,targets:async()=>({lists,selectedId:'l1'}),added:[],add:async function(listId,items,collectionId){this.added.push([listId,items.map(item=>[item.card.id,item.finish,item.needed,item.missing]),collectionId]);return {added:items.length,raised:0,unchanged:0,skipped:0,listName:'Elsa binder'};}};};
+
+test('a deck page copies a published deck as a new deck, exports its list and adds the missing cards to a wishlist as Need',async t=>{
+ const stub=rpcStubs();let copied='';const notices=[];
+ const h=harness(t,{account:{userId:'w'},wishlist:{load:async()=>[],add:async()=>{},deckTargets:stub.targets,addNeeds:(...args)=>stub.add(...args)},handlers:{collection_get:()=>({id:COL_A,revision:1,items:[{cardId:ID1,finish:'normal',quantity:1}]})}});
+ h.setGlobal('navigator',{onLine:true,locks:{request:(key,fn)=>Promise.resolve().then(fn)},clipboard:{writeText:async text=>{copied=text;}}});
+ h.controller.setActive(true);await flush();h.controller.open('decks','S1-1');
+ const detail=h.node('lorcanaDeckDetail').innerHTML;
+ assert.match(detail,/data-deck-action="copy"/);assert.match(detail,/data-deck-action="export"/);assert.match(detail,/data-deck-action="wishlist"(?! disabled)/);
+ // Copy list puts the deck on the clipboard.
+ deckClick(h,'export');await flush();
+ assert.match(copied,/^2 Ariel$/m);
+ // Add missing to wishlist: pick the list, review, add.
+ deckClick(h,'wishlist');await flush();
+ assert.equal(h.node('deckWishlistDialog').open,true);assert.match(h.node('deckWishlistSummary').textContent,/The Heart of Magic: 1 card, 1 copy/);
+ assert.match(h.node('deckWishlistList').innerHTML,/Elsa binder/);assert.match(h.node('deckWishlistNote').textContent,/deck needs/);
+ await h.node('deckWishlistForm').submit({preventDefault(){}});await flush();
+ assert.deepEqual(stub.added,[['l1',[[ID1,'normal',2,1]],COL_A]]);assert.match(h.node('deckWishlistStatus').textContent,/Elsa binder: 1 added/);
+ // Copy as my deck opens the builder with the deck's cards and picture, as a new deck.
+ deckClick(h,'copy');
+ assert.equal(h.node('deckBuilderDialog').open,true);assert.equal(h.node('deckBuilderTitle').textContent,'New deck');assert.equal(h.node('deckBuilderName').value,'Copy of The Heart of Magic');
+ assert.equal(h.node('deckBuilderCount').textContent,'60 / 60 cards');
+});
+
+test('a pasted deck list adds the cards it finds, reports the rest and stops at 60 cards',async t=>{
+ const h=harness(t,{account:{userId:'p'},handlers:{collection_get:()=>({id:COL_A,revision:1,items:[]})}});
+ h.controller.setActive(true);await flush();h.controller.open('decks');h.node('lorcanaDeckNew').click();
+ h.node('deckBuilderImport').value='3 Ariel\n1 Belle (foil)\n2 Nobody Here\n\n# done';
+ h.node('deckBuilderImportApply').click();
+ assert.equal(h.node('deckBuilderCount').textContent,'4 / 60 cards');assert.match(h.node('deckBuilderImportStatus').textContent,/Added 4 cards\..*Not found: Nobody Here/);
+ assert.match(h.node('deckBuilderCards').innerHTML,/data-ext="1" data-finish="any"/);
+ h.node('deckBuilderImport').value='70 Ariel';h.node('deckBuilderImportApply').click();
+ assert.equal(h.node('deckBuilderCount').textContent,'60 / 60 cards');assert.match(h.node('deckBuilderImportStatus').textContent,/Another 14 did not fit/);
+ h.node('deckBuilderImport').value='';h.node('deckBuilderImportApply').click();assert.match(h.node('deckBuilderImportStatus').textContent,/Nothing to add/);
 });

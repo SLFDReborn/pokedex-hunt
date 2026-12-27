@@ -125,3 +125,24 @@ test('Hunt product filter shows only cards and finishes included in the selected
  assert(!h.node('lorcanaHuntGrid').innerHTML.includes('data-want="foil"'));
  assert.match(h.node('lorcanaHuntDeckBrowser').innerHTML,/useful copies/);
 });
+test('the Hunt deck filter lists published decks, minus those owned in a collection the wishlists compare with',async t=>{
+ const plain=harness(t);plain.controller.setActive(true);await flush();
+ assert.match(plain.node('lorcanaHuntDeck').innerHTML,/S1-1/);assert.match(plain.node('lorcanaHuntDeck').innerHTML,/S1-2/);
+ const h=harness(t,{handlers:{collection_decks_get:args=>({revision:1,state:{ownedProducts:args.p_collection_id==='c'?{'S1-1':'2026-12-27'}:{},decks:[]}})}});
+ h.controller.setActive(true);await flush();
+ assert.deepEqual(h.names('collection_decks_get').map(call=>call[1].p_collection_id),['c']);
+ assert.doesNotMatch(h.node('lorcanaHuntDeck').innerHTML,/S1-1/);assert.match(h.node('lorcanaHuntDeck').innerHTML,/S1-2/);
+ assert.doesNotMatch(h.node('lorcanaHuntDeckBrowser').innerHTML,/The Heart of Magic/);
+});
+test('the Hunt deck filter offers built decks that still have a wanted card, and narrows the cards to them',async t=>{
+ const deck=(id,name,externalId)=>({id,game:'lorcana',name,description:'',addedAt:'2026-12-27T10:00:00.000Z',updatedAt:'2026-12-27T10:00:00.000Z',owned:true,cover:[],entries:[{externalId,finish:'any',quantity:2}]});
+ const wanted=deck('3f2b8c1e-5a47-4d0e-9b6a-1c2d3e4f5a6b','Elsa control','42'),other=deck('4f2b8c1e-5a47-4d0e-9b6a-1c2d3e4f5a6b','Nothing wanted','7777');
+ const h=harness(t,{handlers:{
+  wishlist_hunt:()=>({...hunt1,cards:[payload(C1,'Elsa - Snow Queen','1','42',{externalId:'42'}),payload(C2,'Anna - Heir to Arendelle','1','7',{externalId:'7',finishes:['normal']})]}),
+  collection_decks_get:()=>({revision:1,state:{ownedProducts:{},decks:[wanted,other]}})}});
+ h.controller.setActive(true);await flush();
+ assert.match(h.node('lorcanaHuntDeck').innerHTML,/Elsa control/);assert.doesNotMatch(h.node('lorcanaHuntDeck').innerHTML,/Nothing wanted/);
+ assert.match(h.node('lorcanaHuntDeckBrowser').innerHTML,/Elsa control/);
+ h.node('lorcanaHuntDeck').value=wanted.id;h.node('lorcanaHuntDeck').change();
+ assert.match(h.node('lorcanaHuntGrid').innerHTML,/Elsa - Snow Queen/);assert.doesNotMatch(h.node('lorcanaHuntGrid').innerHTML,/Anna - Heir/);
+});

@@ -7,6 +7,7 @@ import {testCatalog} from './test-catalog-database.mjs';
 import {testAccountsSchema} from './test-accounts-schema-database.mjs';
 import {testWishlistMirror} from './test-wishlist-database.mjs';
 import {testCollectionApi} from './test-collection-database.mjs';
+import {testCollectionDecks} from './test-collection-decks-database.mjs';
 import {testCollectionSearch} from './test-collection-search-database.mjs';
 import {testCatalogPack} from './test-catalog-pack-database.mjs';
 import {testWishlistLists} from './test-wishlist-lists-database.mjs';
@@ -205,6 +206,7 @@ try {
   await testLorcana({admin,actor,check,alice,bob,claire,outsider,listId});
   await testWishlistMirror({admin,actor,check,alice,bob,listId});
   await testCollectionApi({admin,actor,check,alice,bob,claire});
+  await testCollectionDecks({admin,actor,check,alice,bob,claire,outsider});
   await testCollectionSearch({admin,actor,check,alice,bob,claire,outsider});
   await testCatalogPack({admin,actor,check,alice,bob});
   await testWishlistLists({admin,actor,check,alice,bob,claire,outsider});

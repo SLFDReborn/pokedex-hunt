@@ -2,6 +2,30 @@
 
 Newest first. Version numbers follow `npm run version:set`; several patch versions are often committed together. "Migration" means a SQL file in `supabase/migrations/` that David applies by hand (see [SUPABASE_SETUP.md](SUPABASE_SETUP.md)).
 
+## 0.17 — Decks
+
+### 0.19.0 · 2026-12-27
+Phase 3 of decks ([LORCANA.md](LORCANA.md#missing-cards-copies-and-deck-lists)). No migration.
+- **Add missing to wishlist…** on a deck page adds the missing cards as Need wants to a wishlist you own (the deck's quantity when the wishlist compares with the same collection, otherwise what is missing; existing Needs only grow).
+- **Copy as my deck** turns a published deck into one of your own; **Copy list** exports a deck as text; **Paste a deck list** in the builder imports text such as `3 Elsa - Snow Queen`.
+
+### 0.18.0 · 2026-12-27
+Phase 2 of decks: build your own ([LORCANA.md](LORCANA.md#your-own-decks)). **Apply migration 038 before deploying** (it needs 037).
+- **＋ New deck** in the Decks tab: name, description, a card search, a finish (any, regular or foil) and a count for each card, at most 60 cards, a warning above four copies of a card name, unowned cards allowed (marked as missing), and a picture of up to two cards you pick with ★. New decks are owned by default. Edit, delete and the Owned toggle are on the deck's page; owned decks show under Collection.
+- **Hunt** offers your own decks while one of their cards is still wanted.
+- **Backups are version 2** and include decks; version 1 files still restore, and restoring adds the file's decks to the ones already there.
+- Built decks count an *any finish* entry for either finish (wishlist deck relevance too).
+- Migration 038 validates decks on the server.
+
+### 0.17.0 · 2026-12-27
+Phase 1 of decks: a **Decks** sub-tab next to **Cards** on Database and Collection (more in [LORCANA.md](LORCANA.md#the-decks-tab)). **Apply migration 037 before deploying.**
+- **Gallery and deck pages.** Each deck shows a picture made of two of its cards, name, type, inks, release date, an Owned badge and how much of it the collection covers. A deck's page lists its cards with owned against needed copies, and has the Owned toggle, **Add missing copies to my collection** and **Show in Cards tab**. Addresses like `#lorcana/database/decks/Q3-2` can be shared and reloaded.
+- **Owned** is saved per collection (migration 037, `collection_decks_get` / `collection_decks_save`) and never changes the inventory. Collection lists only owned decks and its deck filter offers only those; Hunt's deck filter no longer offers published decks that are owned in a collection linked to the selected wishlists.
+- **Gateway is two decks, not six.** The four reward packs are merged into the two Gateway starter decks by ink (66 cards each); see [LORCANA.md](LORCANA.md#the-decks-tab).
+- **Release dates** for the published decks come from `deck-meta.js` (starter decks: the retail date of their set; the Gateway date is the least certain).
+- The **Browse product decks** panel moved from Database and Collection into the Decks tab (wishlist relevance is on a deck's page); Hunt keeps its panel.
+- Deck state has a reserved `decks` list for the decks people will build themselves (next release).
+
 ## 0.15 — Visual changes and variants
 
 ### 0.15.0 · 2026-12-26

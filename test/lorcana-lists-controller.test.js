@@ -181,3 +181,21 @@ test('settings rename, share and delete go through the wishlist functions',async
  await h.node('lorcanaListDelete').onclick();await flush();
  assert.deepEqual(h.names('wishlist_delete')[0][1],{p_list_id:L1});assert.equal(h.node('lorcanaListShareDialog').open,false);
 });
+test('the missing cards of a deck are added as Need wants: the deck quantity when the list compares with the same collection, otherwise what is missing',async t=>{
+ const OTHER='dddddddd-dddd-4ddd-8ddd-dddddddddddd',THIRD='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+ const wants=[wantRow({mode:'need',quantity:2,version:3}),wantRow({id:'w2',cardId:OTHER,mode:'upgrade',quantity:1,version:1})];
+ const h=harness(t,{handlers:{wishlist_get:args=>({...listRow(args.p_list_id,args.p_list_id===L2?{permission:'viewer',collectionId:null}:{}),wants})}});
+ h.controller.setActive(true);await flush();
+ const items=[{card:{id:CARD},finish:null,needed:3,missing:2},{card:{id:OTHER},finish:null,needed:2,missing:1},{card:{id:THIRD},finish:'foil',needed:1,missing:1}];
+ const targets=await h.controller.deckTargets();
+ assert.deepEqual(targets.lists.map(l=>[l.id,l.collectionId]),[[L1,C1]]);
+ const result=await h.controller.addNeeds(L1,items,C1);
+ assert.deepEqual([result.added,result.raised,result.unchanged,result.skipped,result.listName],[1,1,0,1,'Elsa binder']);
+ const sets=h.names('wishlist_set_want').map(c=>[c[1].p_target,c[1].p_mode,c[1].p_expected_version]);
+ assert.deepEqual(sets,[[{kind:'card',id:CARD,finish:null},'need',3],[{kind:'card',id:THIRD,finish:'foil'},'need',0]]);
+ // Against another collection the copies still missing are asked for; a Need that is already large enough is left as it is.
+ const before=h.names('wishlist_set_want').length;
+ const other=await h.controller.addNeeds(L1,[items[0]],null);
+ assert.deepEqual([other.added,other.raised,other.unchanged],[0,0,1]);assert.equal(h.names('wishlist_set_want').length,before);
+ await assert.rejects(h.controller.addNeeds(L2,items,C1),/Only the owners/);
+});

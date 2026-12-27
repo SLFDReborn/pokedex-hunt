@@ -1,4 +1,4 @@
-import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.15.0';
+import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.19.0';
 
 const SELECTED_KEY=userId=>`dex-hunt-lorcana-list-v1:${userId}`;
 
@@ -336,8 +336,33 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue}) {
     if(listId===selectedId)await reloadList();
     return `${card.name} added to ${full.name} as ${MODE_LABEL[mode]}.`;
   }
-  function contextChanged(){
-    const next=getAccount();
+  // ---- adding the missing cards of a deck as Need wants (Decks tab)
+  async function deckTargets(){
+    if(!cloud())throw Error('Sign in under Profile to use wishlists.');
+    if(!online())throw Error('Connect to add cards to a wishlist.');
+    const owned=(await loadLists(rpc)).filter(l=>l.permission==='owner');
+    return {lists:owned.map(l=>({id:l.id,name:l.name,collectionId:l.collectionId})),selectedId:owned.find(l=>l.id===selectedId)?.id||owned[0]?.id||null};
+  }
+  // items: [{card, finish (null = any), needed, missing}]. A Need compares its quantity with the copies in the wishlist's linked collection,
+  // so when that is the collection the deck was measured against the want asks for the copies the deck needs; otherwise for those still missing.
+  // Wants that are already Need grow to that quantity and never shrink; a card already wanted as Upgrade or Collect is left alone.
+  async function addNeeds(listId,items,collectionId=null){
+    if(!cloud()||!online())throw Error('Connect to add cards to a wishlist.');
+    const full=await loadList(rpc,listId);
+    if(full.permission!=='owner')throw Error('Only the owners of a wishlist can add to it.');
+    const compared=!!collectionId&&full.collectionId===collectionId,result={added:0,raised:0,unchanged:0,skipped:0,listName:full.name};
+    for(const item of items){
+      const quantity=Math.min(999,compared?item.needed:item.missing),finish=item.finish||null;
+      const existing=full.wants.find(w=>w.kind==='card'&&w.targetId===item.card.id&&(w.finish||null)===finish);
+      if(existing?.mode&&existing.mode!=='need'){result.skipped++;continue;}
+      if(existing?.mode==='need'&&existing.quantity>=quantity){result.unchanged++;continue;}
+      await saveWant(rpc,full,{kind:'card',id:item.card.id,finish},'need',quantity);
+      if(existing?.mode==='need')result.raised++;else result.added++;
+    }
+    if(listId===selectedId)await reloadList();
+    return result;
+  }
+  function contextChanged(){    const next=getAccount();
     if(accountKey(next)===accountKey(account)){account=next;return false;}
     account=next;lists=[];collections=[];selectedId=null;list=null;loaded=false;loadedAt=null;generation++;busy=false;render();
     if(active){refresh();return true;}
@@ -345,5 +370,5 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue}) {
   }
   // Coming back to the screen keeps what is loaded; Refresh (or a change of account) fetches again.
   function setActive(value){active=value;const started=contextChanged();if(active&&!started){if(loaded)render();else refresh();}}
-  return {contextChanged,setActive,addTargets,addCard};
+  return {contextChanged,setActive,addTargets,addCard,deckTargets,addNeeds};
 }
