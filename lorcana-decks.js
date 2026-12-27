@@ -1,9 +1,9 @@
-import {allDecks,collectionDecks,findDeck,deckSlug,deckSize,deckTypeLabel,deckIsOwned,deckDate,sortDecks,deckInks,deckCover,deckCompletion,missingCopies,wishlistNeeds,externalIndex,isProductDeck,deckRelevance} from './product-decks.js?v=0.22.1';
-import {sortLorcanaCards,splitCardName} from './lorcana-catalogue.js?v=0.22.1';
-import {inkIcons} from './card-filters.js?v=0.22.1';
-import {setupDeckBuilder} from './lorcana-deck-builder.js?v=0.22.1';
-import {setupDeckWishlist} from './lorcana-deck-wishlist.js?v=0.22.1';
-import {formatDeckList} from './deck-list.js?v=0.22.1';
+import {allDecks,collectionDecks,findDeck,deckSlug,deckSize,deckTypeLabel,deckIsOwned,deckDate,sortDecks,deckInks,deckCover,deckCompletion,missingCopies,wishlistNeeds,externalIndex,isProductDeck,deckRelevance} from './product-decks.js?v=0.23.0';
+import {sortLorcanaCards,splitCardName} from './lorcana-catalogue.js?v=0.23.0';
+import {inkIcons} from './card-filters.js?v=0.23.0';
+import {setupDeckBuilder} from './lorcana-deck-builder.js?v=0.23.0';
+import {setupDeckWishlist} from './lorcana-deck-wishlist.js?v=0.23.0';
+import {formatDeckList} from './deck-list.js?v=0.23.0';
 
 const FILTERS={
   database:[['all','All decks'],['sold','Sold decks'],['mine','My decks'],['owned','Owned'],['missing','Not owned']],

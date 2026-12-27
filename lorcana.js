@@ -1,19 +1,19 @@
-import {deckContains,deckCopies,deckOptions,wishlistMatches,isProductDeck} from './product-decks.js?v=0.22.1';
-import {emptyDeckState,setProductOwned,setDeckOwned,draftToDeck,upsertDeck,removeDeck,mergeDeckState,readDeckSnapshot,storeDeckSnapshot,saveLocalDeckState,deckStorageKey,fetchDeckState,saveDeckState,decksUnsupported} from './lorcana-deck-state.js?v=0.22.1';
-import {setupLorcanaDecks} from './lorcana-decks.js?v=0.22.1';
-import {setupLorcanaViews} from './lorcana-views.js?v=0.22.1';
-import {setupLorcanaGroups} from './lorcana-groups.js?v=0.22.1';
-import {kindInfo,groupRefOfWant} from './card-groups.js?v=0.22.1';
-import {loadLists,loadList,loadHunt} from './lorcana-wishlists.js?v=0.22.1';
-import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,importedQuantity,decodeBackupDecks} from './lorcana-core.js?v=0.22.1';
-import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,inventoryStorageKey} from './lorcana-storage.js?v=0.22.1';
-import {loadLorcanaCatalogue,browserSnapshotStore,lorcanaFacts,sortLorcanaCards,matchesLorcanaQuery,lorcanaFilterOptions,groupVariants,versionsOf,splitCardName} from './lorcana-catalogue.js?v=0.22.1';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,fetchCollectionSnapshot,saveCollectionSnapshot} from './lorcana-collections.js?v=0.22.1';
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.22.1';
-import {copiesText} from './card-detail.js?v=0.22.1';
-import {autoLoadMore} from './auto-more.js?v=0.22.1';
-import {createMultiSelect} from './multiselect.js?v=0.22.1';
-import {inkIcon,inkIcons,passesAny} from './card-filters.js?v=0.22.1';
+import {deckContains,deckCopies,deckOptions,wishlistMatches,isProductDeck} from './product-decks.js?v=0.23.0';
+import {emptyDeckState,setProductOwned,setDeckOwned,draftToDeck,upsertDeck,removeDeck,mergeDeckState,readDeckSnapshot,storeDeckSnapshot,saveLocalDeckState,deckStorageKey,fetchDeckState,saveDeckState,decksUnsupported} from './lorcana-deck-state.js?v=0.23.0';
+import {setupLorcanaDecks} from './lorcana-decks.js?v=0.23.0';
+import {setupLorcanaViews} from './lorcana-views.js?v=0.23.0';
+import {setupLorcanaGroups} from './lorcana-groups.js?v=0.23.0';
+import {kindInfo,groupRefOfWant} from './card-groups.js?v=0.23.0';
+import {loadLists,loadList,loadHunt} from './lorcana-wishlists.js?v=0.23.0';
+import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,importedQuantity,decodeBackupDecks} from './lorcana-core.js?v=0.23.0';
+import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,inventoryStorageKey} from './lorcana-storage.js?v=0.23.0';
+import {loadLorcanaCatalogue,browserSnapshotStore,lorcanaFacts,sortLorcanaCards,matchesLorcanaQuery,lorcanaFilterOptions,groupVariants,versionsOf,splitCardName} from './lorcana-catalogue.js?v=0.23.0';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,fetchCollectionSnapshot,saveCollectionSnapshot} from './lorcana-collections.js?v=0.23.0';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.23.0';
+import {copiesText} from './card-detail.js?v=0.23.0';
+import {autoLoadMore} from './auto-more.js?v=0.23.0';
+import {createMultiSelect} from './multiselect.js?v=0.23.0';
+import {inkIcon,inkIcons,passesAny} from './card-filters.js?v=0.23.0';
 
 // getAccount() returns {local:true} without Supabase, {userId} when signed in, or null. Signed-in people work in collections
 // stored in the database; the local-only mode keeps one inventory in this browser and the bundled catalogue.
@@ -109,7 +109,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
       cataloguePromise=(async()=>{
         let data;
         if(mode==='local'){
-          const response=await fetch('./data/lorcana-en.json?v=0.22.1');
+          const response=await fetch('./data/lorcana-en.json?v=0.23.0');
           if(!response.ok)throw Error('English Lorcana catalogue could not load.');
           data=await response.json();if(data.language!=='en'||!Array.isArray(data.cards))throw Error('Invalid Lorcana catalogue.');
         }else{

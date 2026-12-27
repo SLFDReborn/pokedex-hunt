@@ -2,6 +2,11 @@
 
 Newest first. Version numbers follow `npm run version:set`; several patch versions are often committed together. "Migration" means a SQL file in `supabase/migrations/` that David applies by hand (see [SUPABASE_SETUP.md](SUPABASE_SETUP.md)).
 
+## 0.23 — Hunt
+
+### 0.23.0 · 2026-12-27
+- **One Got it button per card in Hunt.** The per-row buttons and finish pickers are gone. A card with several versions (printings with the same art), a regular and a foil finish, or several wants asking for it opens a popup to choose the version you got, the finish and which want it counts for; a clear card is recorded at once. Viewers' lists say **I found one** in the same popup.
+
 ## 0.20 — Card groups
 
 ### 0.22.1 · 2026-12-27

@@ -1,10 +1,10 @@
-import {decksFor,huntDecks,deckContains,deckMatchesWant,deckOptions,deckBrowser,deckRelevance} from './product-decks.js?v=0.22.1';
-import {fetchHuntDecks} from './lorcana-deck-state.js?v=0.22.1';
-import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind,groupHuntRows} from './lorcana-wishlists.js?v=0.22.1';
-import {createMultiSelect} from './multiselect.js?v=0.22.1';
-import {inkIcon,inkIcons} from './card-filters.js?v=0.22.1';
-import {splitCardName} from './lorcana-catalogue.js?v=0.22.1';
-import {autoLoadMore} from './auto-more.js?v=0.22.1';
+import {decksFor,huntDecks,deckContains,deckMatchesWant,deckOptions,deckBrowser,deckRelevance} from './product-decks.js?v=0.23.0';
+import {fetchHuntDecks} from './lorcana-deck-state.js?v=0.23.0';
+import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind,groupHuntRows} from './lorcana-wishlists.js?v=0.23.0';
+import {createMultiSelect} from './multiselect.js?v=0.23.0';
+import {inkIcon,inkIcons} from './card-filters.js?v=0.23.0';
+import {splitCardName} from './lorcana-catalogue.js?v=0.23.0';
+import {autoLoadMore} from './auto-more.js?v=0.23.0';
 
 const SELECTION_KEY=userId=>`dex-hunt-lorcana-hunt-lists-v1:${userId}`;
 
@@ -62,22 +62,30 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
     inkSelect.setOptions(inks.map(ink=>({id:ink,label:ink,icon:inkIcon(ink)})),huntInks);raritySelect.setOptions(rarities.map(rarity=>({id:rarity,label:rarity})),huntRarities);
   }
   function matchRow(card,match){
-    const list=listOf(match.listId),owner=list?.permission==='owner';
+    const list=listOf(match.listId);
     const finish=match.finish?` · ${FINISH_LABEL[match.finish]||esc(match.finish)}`:'';
-    const picker=owner&&!match.finish&&card.finishes.length>1?`<select data-finish aria-label="Finish of the copy you have">${card.finishes.map(f=>`<option value="${esc(f)}">${FINISH_LABEL[f]||esc(f)}</option>`).join('')}</select>`:'';
-    const action=owner?`${picker}<button class="primary" type="button" data-action="found"${busy||!online()?' disabled':''}>Got it</button>`:`<button class="secondary" type="button" data-action="report"${busy||!online()?' disabled':''}>I found one</button>`;
-    return `<div class="lorcana-hunt-match" data-want="${esc(match.wantId)}" data-list="${esc(match.listId)}"><span class="lorcana-mode ${esc(match.mode)}">${MODE_LABEL[match.mode]}${match.mode==='collect'?'':` ×${match.remaining}`}</span><span class="meta">${esc(list?.name||'Wishlist')}${finish}</span><div class="lorcana-hunt-actions">${action}</div></div>`;
+    return `<div class="lorcana-hunt-match" data-want="${esc(match.wantId)}" data-list="${esc(match.listId)}"><span class="lorcana-mode ${esc(match.mode)}">${MODE_LABEL[match.mode]}${match.mode==='collect'?'':` ×${match.remaining}`}</span><span class="meta">${esc(list?.name||'Wishlist')}${finish}</span></div>`;
   }
+  // One button per card. Owners say "Got it" (a viewer's list only allows "I found one", which tells the owners).
+  const isOwner=match=>listOf(match.listId)?.permission==='owner';
+  const finishOptions=(card,match)=>match.finish?[match.finish]:card.finishes;
+  const groupAction=group=>group.blocks.some(entry=>entry.matches.some(isOwner))?'found':'report';
+  const actionLabel=action=>action==='found'?'Got it':'I found one';
+  let groupsByKey=new Map();
   function renderGrid(){
     const grid=$('lorcanaHuntGrid');
     $('lorcanaHuntDeckBrowser').innerHTML=deckBrowser(decks(),hunt,lists.filter(list=>selected.has(list.id)),$('lorcanaHuntDeck').value);
     if(!cloud()){grid.innerHTML='<div class="empty">Sign in to hunt for the cards on your Lorcana wishlists.</div>';$('lorcanaHuntMore').hidden=true;return;}
     if(!hunt){grid.innerHTML='';$('lorcanaHuntMore').hidden=true;return;}
     const rows=groupHuntRows(huntRows(hunt,{set:$('lorcanaHuntSet').value,mode:$('lorcanaHuntMode').value,query:$('lorcanaHuntSearch').value,inks:huntInks,rarities:huntRarities}).filter(row=>deckContains(chosenDeck(),row.card)).map(row=>({...row,matches:row.matches.filter(match=>deckMatchesWant(chosenDeck(),row.card,match))})).filter(row=>row.matches.length));
+    groupsByKey=new Map(rows.map(group=>[group.key,group]));
     $('lorcanaHuntResults').textContent=`${rows.length} cards to look for${hunt.complete?'':' (showing the first batch; narrow the wishlists to see the rest)'}`;
     // Printings with the same art are one card to look for: any of them will do, and each says where it is from.
     const block=(card,matches,labelled)=>`<div${labelled?' class="variant-block"':''} data-card="${esc(card.id)}">${labelled?`<p class="variant-label">${esc(card.setName)} · ${esc(card.identifier||card.number)}${card.rarity?' · '+esc(card.rarity):''}</p>`:''}${matches.map(match=>matchRow(card,match)).join('')}</div>`;
-    grid.innerHTML=rows.slice(0,limit).map(({card,blocks})=>`<article class="card lorcana-hunt-card"${blocks.length===1?` data-card="${esc(card.id)}"`:''}>${card.image?`<img src="${esc(card.image)}" alt="${esc(card.name)}" loading="lazy" decoding="async">`:'<div class="card-preview">No image available</div>'}${(({title,subtitle})=>`<div class="card-heading${subtitle?' has-sub':''}"><h3>${esc(title)}</h3>${subtitle?`<p class="card-subtitle">${esc(subtitle)}</p>`:''}</div>`)(splitCardName(card.name))}<p class="meta">${esc(card.setName)} · ${esc(card.identifier||card.number)}${card.rarity?' · '+esc(card.rarity):''}</p><div class="card-foot"><span class="foot-note">${blocks.length>1?`${blocks.length} versions · any will do`:''}</span>${inkIcons(card.ink)}</div>${blocks.length===1?blocks[0].matches.map(match=>matchRow(card,match)).join(''):blocks.map(entry=>block(entry.card,entry.matches,true)).join('')}</article>`).join('')
+    grid.innerHTML=rows.slice(0,limit).map(group=>{
+      const {card,blocks}=group,action=groupAction(group);
+      return `<article class="card lorcana-hunt-card" data-group="${esc(group.key)}">${card.image?`<img src="${esc(card.image)}" alt="${esc(card.name)}" loading="lazy" decoding="async">`:'<div class="card-preview">No image available</div>'}${(({title,subtitle})=>`<div class="card-heading${subtitle?' has-sub':''}"><h3>${esc(title)}</h3>${subtitle?`<p class="card-subtitle">${esc(subtitle)}</p>`:''}</div>`)(splitCardName(card.name))}<p class="meta">${esc(card.setName)} · ${esc(card.identifier||card.number)}${card.rarity?' · '+esc(card.rarity):''}</p><div class="card-foot"><span class="foot-note">${blocks.length>1?`${blocks.length} versions · any will do`:''}</span>${inkIcons(card.ink)}</div>${blocks.length===1?blocks[0].matches.map(match=>matchRow(card,match)).join(''):blocks.map(entry=>block(entry.card,entry.matches,true)).join('')}<div class="lorcana-hunt-actions"><button class="${action==='found'?'primary':'secondary'}" type="button" data-action="${action}"${busy||!online()?' disabled':''}>${actionLabel(action)}</button></div></article>`;
+    }).join('')
       ||`<div class="empty">${selected.size?'Nothing to look for right now. Add wants to your wishlists, or everything is already in your collections.':'Choose at least one wishlist.'}</div>`;    $('lorcanaHuntMore').hidden=rows.length<=limit;
   }
   function render(){
@@ -120,14 +128,49 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
     try{const message=await work();busy=false;await refresh(true);status(typeof message==='string'&&message?message:done);}
     catch(error){busy=false;render();status(error.code==='40001'?'Someone changed this wishlist at the same time. Refresh and try again.':error.message);}
   }
+  // Recording a card: straight away when it is clear (one printing, one want, one finish), otherwise the person picks the version, the finish
+  // and, when several wants ask for it, which one it counts for.
+  function record(match,card,finish){
+    if(isOwner(match))act(async()=>{const result=await foundOperation(rpc,match,card.id,finish);return result.addedToCollection?`Added ${card.name} to your collection.`:`Recorded ${card.name}.`;},`Recorded ${card.name}.`);
+    else act(()=>reportFind(rpc,match,card.id),`The owners were told you found ${card.name}.`);
+  }
+  let found=null;
+  const matchKey=match=>`${match.wantId}|${match.listId}`;
+  const foundChoice=()=>{
+    const block=found.group.blocks.find(entry=>entry.card.id===found.cardId)||found.group.blocks[0];
+    const match=block.matches.find(item=>matchKey(item)===found.matchKey)||block.matches[0];
+    const options=finishOptions(block.card,match);
+    return {block,match,options,finish:options.includes(found.finish)?found.finish:options[0]||null};
+  };
+  function renderFound(){
+    const {block,match,options,finish}=foundChoice(),{group}=found;
+    $('lorcanaHuntFoundTitle').textContent=group.card.name;
+    $('lorcanaHuntFoundVersionsRow').hidden=group.blocks.length<2;
+    $('lorcanaHuntFoundVersions').innerHTML=group.blocks.map(entry=>`<label class="hunt-version"><input type="radio" name="lorcanaHuntFoundVersion" value="${esc(entry.card.id)}"${entry.card.id===block.card.id?' checked':''}>${thumb(entry.card.image)}<span><strong>${esc(entry.card.setName)} · ${esc(entry.card.identifier||entry.card.number)}</strong><small>${esc(entry.card.rarity||'')}</small></span></label>`).join('');
+    $('lorcanaHuntFoundWantRow').hidden=block.matches.length<2;
+    $('lorcanaHuntFoundWant').innerHTML=block.matches.map(item=>`<option value="${esc(matchKey(item))}"${matchKey(item)===matchKey(match)?' selected':''}>${esc(listOf(item.listId)?.name||'Wishlist')} · ${MODE_LABEL[item.mode]}${item.mode==='collect'?'':` ×${item.remaining}`}${item.finish?` · ${FINISH_LABEL[item.finish]||esc(item.finish)}`:''}</option>`).join('');
+    $('lorcanaHuntFoundFinishRow').hidden=options.length<2;
+    $('lorcanaHuntFoundFinish').innerHTML=options.map(option=>`<option value="${esc(option)}"${option===finish?' selected':''}>${FINISH_LABEL[option]||esc(option)}</option>`).join('');
+    $('lorcanaHuntFoundConfirm').textContent=actionLabel(isOwner(match)?'found':'report');
+    $('lorcanaHuntFoundConfirm').disabled=busy||!online();
+  }
   $('lorcanaHuntGrid').addEventListener('click',event=>{
     const button=event.target.closest('[data-action]');if(!button)return;
-    const row=button.closest('[data-want]'),cardId=button.closest('[data-card]')?.dataset.card;if(!row||!cardId)return;
-    const match=hunt?.matches.find(m=>m.wantId===row.dataset.want&&m.cardId===cardId&&m.listId===row.dataset.list),card=hunt?.cards.get(cardId);if(!match||!card)return;
-    if(button.dataset.action==='found'){
-      const finish=row.querySelector('[data-finish]')?.value||match.finish||null;
-      act(async()=>{const result=await foundOperation(rpc,match,cardId,finish);return result.addedToCollection?`Added ${card.name} to your collection.`:`Recorded ${card.name}.`;},`Recorded ${card.name}.`);
-    }else if(button.dataset.action==='report')act(()=>reportFind(rpc,match,cardId),`The owners were told you found ${card.name}.`);
+    const group=groupsByKey.get(button.closest('[data-group]')?.dataset.group);if(!group)return;
+    const [only]=group.blocks;
+    if(group.blocks.length===1&&only.matches.length===1&&finishOptions(only.card,only.matches[0]).length<=1){record(only.matches[0],only.card,only.matches[0].finish||null);return;}
+    found={group,cardId:only.card.id,matchKey:null,finish:null};
+    renderFound();$('lorcanaHuntFoundDialog').showModal();
+  });
+  $('lorcanaHuntFoundVersions').addEventListener('change',event=>{if(!found||!event.target?.value)return;found.cardId=event.target.value;found.matchKey=null;found.finish=null;renderFound();});
+  $('lorcanaHuntFoundWant').addEventListener('change',()=>{if(!found)return;found.matchKey=$('lorcanaHuntFoundWant').value;found.finish=null;renderFound();});
+  $('lorcanaHuntFoundFinish').addEventListener('change',()=>{if(found)found.finish=$('lorcanaHuntFoundFinish').value;});
+  $('lorcanaHuntFoundForm').addEventListener('submit',event=>{
+    event.preventDefault();
+    if(!found)return;
+    const {block,match,options,finish}=foundChoice();
+    $('lorcanaHuntFoundDialog').close();found=null;
+    record(match,block.card,options.length>1?finish:match.finish||null);
   });
   $('lorcanaHuntInbox').addEventListener('click',event=>{
     const button=event.target.closest('[data-action]'),id=button?.closest('[data-find]')?.dataset.find;if(!id)return;
