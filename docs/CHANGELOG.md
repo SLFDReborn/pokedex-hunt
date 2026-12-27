@@ -2,6 +2,15 @@
 
 Newest first. Version numbers follow `npm run version:set`; several patch versions are often committed together. "Migration" means a SQL file in `supabase/migrations/` that David applies by hand (see [SUPABASE_SETUP.md](SUPABASE_SETUP.md)).
 
+## 0.20 — Card groups
+
+### 0.20.0 · 2026-12-27
+Characters, Franchises and Sets ([LORCANA.md](LORCANA.md#characters-franchises-and-sets)). No migration.
+- **New sub-tabs** on Database and Collection: **Characters**, **Franchises** and **Sets**, each a gallery with a picture, the number of cards and the completion in the selected collection. A group's page shows every card, owned ones in colour and missing ones grey, with an all / missing / owned filter. Characters with one card are hidden by default.
+- **Wishlists:** Collect wants show `owned / total · percent` with a bar, and character, set, franchise, ink and type wants open their group. Opening a group from a wishlist switches the selected collection and the Group variants setting to the wishlist's, so the numbers agree.
+- Progress uses Hunt's rule: any finish counts, and printings with the same art count once unless Group variants is off.
+- Internals: the sub-view router moved to `lorcana-views.js` (Decks and the groups share it) and the inventory counts are cached per snapshot.
+
 ## 0.17 — Decks
 
 ### 0.19.0 · 2026-12-27

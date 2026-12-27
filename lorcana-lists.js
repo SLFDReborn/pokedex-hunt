@@ -1,14 +1,18 @@
-import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.19.0';
+import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.20.0';
+import {fetchCollectionSnapshot} from './lorcana-collections.js?v=0.20.0';
+import {groupsOf,groupProgress,groupRefOfWant} from './card-groups.js?v=0.20.0';
 
 const SELECTED_KEY=userId=>`dex-hunt-lorcana-list-v1:${userId}`;
 
 // Lorcana wishlists: pick a wishlist, see what it asks for, add cards, characters, sets and inks, and manage sharing.
 // getAccount() returns {local:true}, {userId} or null. Everything here talks to the database, so it needs a connection.
-export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue}) {
+export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup=()=>{}}) {
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let account=null,lists=[],collections=[],selectedId=null,list=null,active=false,busy=false,generation=0,sharingToken=0,searchTimer=null,searchToken=0,loaded=false,loadedAt=null;
   let catalogue=null,traits=null,results=[],chosen=null;
+  // Wants that stand for a group of cards (a character, franchise, set, ink, type) know which group, and Collect wants how far along it is.
+  let refs=new Map(),progress=new Map();
   const accountKey=value=>value?.local?'local':value?.userId||'';
   const cloud=()=>!!account&&!account.local&&!!account.userId;
   const online=()=>navigator.onLine!==false;
@@ -55,7 +59,10 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue}) {
       const modes=modesFor(want.kind).filter(mode=>mode!==want.mode&&(mode!=='collect'||list.collectionId));
       const controls=!can?`<span class="lorcana-want-qty">${want.mode==='collect'?'Collect':`×${want.quantity}`}</span>`
         :`<div class="lorcana-want-controls">${want.mode==='collect'?'':`<button class="secondary" type="button" data-action="less" aria-label="One fewer">−</button><span class="lorcana-want-qty">×${want.quantity}</span><button class="secondary" type="button" data-action="more" aria-label="One more">＋</button>`}${modes.length?`<select data-action="mode" aria-label="Change how ${esc(want.label)} counts"><option value="">Change…</option>${modes.map(mode=>`<option value="${mode}">${MODE_LABEL[mode]}</option>`).join('')}</select>`:''}<button class="secondary" type="button" data-action="remove" aria-label="Remove ${esc(want.label)}">✕</button></div>`;
-      return `<article class="lorcana-want" data-want="${esc(want.id)}">${image}<div class="lorcana-want-text"><strong>${esc(want.label)}</strong><small>${esc(want.detail)}${finish}</small></div>${controls}</article>`;
+      const ref=refs.get(want.id),done=progress.get(want.id);
+      const title=ref?`<button type="button" class="lorcana-want-open" data-open-group aria-label="Show the cards of ${esc(want.label)}"><strong>${esc(want.label)}</strong></button>`:`<strong>${esc(want.label)}</strong>`;
+      const meter=done?`<div class="lorcana-want-progress"><div class="deck-progress" role="img" aria-label="${done.percent}% collected"><span style="width:${done.percent}%"></span></div><small>${done.owned} / ${done.total} · ${done.percent}%</small></div>`:'';
+      return `<article class="lorcana-want" data-want="${esc(want.id)}">${image}<div class="lorcana-want-text">${title}<small>${esc(want.detail)}${finish}</small>${meter}</div>${controls}</article>`;
     }).join('')).join('');
   }
   const render=()=>{renderPicker();renderWants();};
@@ -63,12 +70,35 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue}) {
   async function loadCollections(){
     try{collections=await rpc('collection_list_mine',{});}catch{collections=[];}
   }
+  // Which group each such want stands for, and how much of it the list's collection holds. Needs the catalogue; the inventory only for Collect.
+  async function loadProgress(){
+    refs=new Map();progress=new Map();
+    const token=generation,shown=list;
+    if(!shown||!shown.wants.some(want=>want.kind!=='card'))return;
+    try{
+      const wantsCollect=!!shown.collectionId&&shown.wants.some(want=>want.mode==='collect');
+      const [cat,inventory]=await Promise.all([loadCatalogue(),wantsCollect?fetchCollectionSnapshot(rpc,shown.collectionId).catch(()=>null):null]);
+      if(!current(token)||list!==shown||!cat)return;
+      const copies=new Map();
+      for(const row of inventory?.entries||[])copies.set(row.cardId,(copies.get(row.cardId)||0)+row.quantity);
+      for(const want of shown.wants){
+        const ref=groupRefOfWant(want,cat);if(!ref)continue;
+        refs.set(want.id,ref);
+        if(want.mode==='collect'&&inventory){
+          const found=groupProgress(groupsOf(cat,ref.kind).get(ref.key),card=>copies.get(card.id)||0,shown.variants);
+          progress.set(want.id,{owned:found.owned,total:found.total,percent:found.percent});
+        }
+      }
+      render();
+    }catch{/* the wants stay as they are without links or percentages */}
+  }
   async function loadSelected(token){
     list=null;render();
     if(!selectedId)return;
     const loaded=await loadList(rpc,selectedId);
     if(!current(token))return;
     list=loaded;
+    loadProgress();
   }
   async function refresh(){
     if(!active)return;
@@ -88,7 +118,7 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue}) {
   }
   async function reloadList(message){
     const token=generation,id=selectedId;
-    try{const loadedList=await loadList(rpc,id);if(!current(token)||id!==selectedId)return;list=loadedList;fresh();if(message)status(message);}
+    try{const loadedList=await loadList(rpc,id);if(!current(token)||id!==selectedId)return;list=loadedList;fresh();loadProgress();if(message)status(message);}
     catch(error){if(current(token))status(`Could not refresh the wishlist. ${error.message}`);}
     render();
   }
@@ -132,6 +162,12 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue}) {
     }
   }
   $('lorcanaWants').addEventListener('click',event=>{
+    const open=event.target.closest('[data-open-group]');
+    if(open){
+      const ref=refs.get(open.closest('[data-want]')?.dataset.want);
+      if(ref&&list)openGroup(ref,list.collectionId||null,list.variants);
+      return;
+    }
     const button=event.target.closest('[data-action]');if(!button||button.dataset.action==='mode')return;
     act(button.closest('[data-want]')?.dataset.want,button.dataset.action);
   });

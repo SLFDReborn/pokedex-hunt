@@ -9,7 +9,7 @@ const catalogue={cards:[{id:CARD,name:'Elsa - Snow Queen',setName:'First',setCod
 const wantRow=(extra={})=>({id:'w1',kind:'card',mode:'need',cardId:CARD,finish:null,quantity:2,version:3,label:'Elsa - Snow Queen',detail:'1 · 42',image:'https://img.test/elsa.jpg',...extra});
 const listRow=(id,extra={})=>({id,name:id===L1?'Elsa binder':'Shared',marker:'EB',permission:'owner',ownerId:'a',collectionId:C1,gameId:'lorcana',...extra});
 
-function harness(t,{account={userId:'a'},handlers={}}={}){
+function harness(t,{account={userId:'a'},handlers={},catalogue:shown=catalogue,openGroup=()=>{}}={}){
  const nodes=new Map(),calls=[],values=new Map(),events=new Map();
  const node=id=>{
   if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',innerHTML:'',hidden:false,disabled:false,open:false,children:[],
@@ -37,7 +37,7 @@ function harness(t,{account={userId:'a'},handlers={}}={}){
   catalog_traits:()=>[{type:'ink',label:'Ink',traits:[{id:5,label:'Sapphire'}]}]
  };
  const rpc=(name,args)=>{calls.push([name,args]);const handler=handlers[name]||defaults[name];if(!handler)return Promise.reject(Error('unexpected '+name));try{return Promise.resolve(handler(args));}catch(error){return Promise.reject(error);}};
- const controller=setupLorcanaLists({getAccount:()=>state.account,notify:()=>{},rpc,loadCatalogue:async()=>catalogue});
+ const controller=setupLorcanaLists({getAccount:()=>state.account,notify:()=>{},rpc,loadCatalogue:async()=>shown,openGroup});
  const names=n=>calls.filter(c=>c[0]===n);
  const click=(button,row)=>({target:{closest:selector=>selector==='[data-action]'?button:null}});
  return {node,calls,names,state,controller,values,events,click};
@@ -198,4 +198,33 @@ test('the missing cards of a deck are added as Need wants: the deck quantity whe
  const other=await h.controller.addNeeds(L1,[items[0]],null);
  assert.deepEqual([other.added,other.raised,other.unchanged],[0,0,1]);assert.equal(h.names('wishlist_set_want').length,before);
  await assert.rejects(h.controller.addNeeds(L2,items,C1),/Only the owners/);
+});
+
+test('Collect wants show how much of their group the linked collection holds, and group wants open the group',async t=>{
+ const E1='e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1',E2='e2e2e2e2-e2e2-4e2e-8e2e-e2e2e2e2e2e2',E3='e3e3e3e3-e3e3-4e3e-8e3e-e3e3e3e3e3e3';
+ const card=(id,name,extra={})=>({id,name,setCode:'1',setName:'First',number:id.slice(0,2),identifier:'x',color:'Sapphire',kind:'Character',franchise:['Frozen'],subtypes:[],family:null,variants:['normal','foil'],sourceListed:true,...extra});
+ const cat={sets:[{id:SET,code:'1',name:'The First Chapter',releaseDate:'2023-08-18'}],cards:[card(E1,'Elsa - Snow Queen',{family:'ffffffff-ffff-4fff-8fff-ffffffffffff'}),card(E2,'Elsa - Spirit of Winter'),card(E3,'Elsa - Gloves Off',{family:'ffffffff-ffff-4fff-8fff-ffffffffffff'})]};
+ const opened=[];
+ const wants=[wantRow({id:'w1',kind:'subject',mode:'collect',cardId:undefined,label:'Elsa',detail:'Character',targetId:'sub1',quantity:0}),
+  wantRow({id:'w2',kind:'set',mode:'collect',label:'The First Chapter',detail:'Set 1',targetId:SET,quantity:0}),
+  wantRow({id:'w3',kind:'subject',mode:'need',label:'Nobody',detail:'Character',targetId:'sub2',quantity:2}),wantRow({id:'w4'})];
+ const h=harness(t,{catalogue:cat,openGroup:(...args)=>opened.push(args),handlers:{
+  wishlist_get:args=>({...listRow(args.p_list_id,{variants:'grouped'}),wants}),
+  collection_get:()=>({id:C1,revision:1,items:[{cardId:E3,game:'lorcana',finish:'foil',quantity:1}]})}});
+ h.controller.setActive(true);await flush();await flush();
+ const html=h.node('lorcanaWants').innerHTML;
+ // E1 and E3 are the same art: owning one counts once, so 1 of 2 (a character), 1 of 2 (the set).
+ assert.equal((html.match(/1 \/ 2 · 50%/g)||[]).length,2);
+ assert.equal((html.match(/data-open-group/g)||[]).length,2,'only wants that are groups of the catalogue can be opened');
+ assert.deepEqual(h.names('collection_get').map(c=>c[1].p_collection_id),[C1]);
+ h.node('lorcanaWants').click({target:{closest:selector=>selector==='[data-open-group]'?{closest:()=>({dataset:{want:'w1'}})}:null}});
+ h.node('lorcanaWants').click({target:{closest:selector=>selector==='[data-open-group]'?{closest:()=>({dataset:{want:'w2'}})}:null}});
+ assert.deepEqual(opened,[[{kind:'character',key:'elsa'},C1,'grouped'],[{kind:'set',key:'1'},C1,'grouped']]);
+});
+
+test('a want without a readable collection still links to its group but shows no percentage',async t=>{
+ const cat={sets:[],cards:[{id:CARD,name:'Elsa - Snow Queen',setCode:'1',setName:'First',number:'1',color:'Sapphire',kind:'Character',franchise:[],subtypes:[],variants:['normal'],sourceListed:true}]};
+ const h=harness(t,{catalogue:cat,handlers:{wishlist_get:args=>({...listRow(args.p_list_id,{collectionId:null}),wants:[wantRow({id:'w1',kind:'subject',mode:'need',label:'Elsa',detail:'Character',targetId:'sub1'})]})}});
+ h.controller.setActive(true);await flush();await flush();
+ assert.match(h.node('lorcanaWants').innerHTML,/data-open-group/);assert.doesNotMatch(h.node('lorcanaWants').innerHTML,/lorcana-want-progress/);assert.equal(h.names('collection_get').length,0);
 });

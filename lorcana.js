@@ -1,16 +1,19 @@
-import {deckContains,deckCopies,deckOptions,wishlistMatches,isProductDeck} from './product-decks.js?v=0.19.0';
-import {emptyDeckState,setProductOwned,setDeckOwned,draftToDeck,upsertDeck,removeDeck,mergeDeckState,readDeckSnapshot,storeDeckSnapshot,saveLocalDeckState,deckStorageKey,fetchDeckState,saveDeckState,decksUnsupported} from './lorcana-deck-state.js?v=0.19.0';
-import {setupLorcanaDecks} from './lorcana-decks.js?v=0.19.0';
-import {loadLists,loadHunt} from './lorcana-wishlists.js?v=0.19.0';
-import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,importedQuantity,decodeBackupDecks} from './lorcana-core.js?v=0.19.0';
-import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,inventoryStorageKey} from './lorcana-storage.js?v=0.19.0';
-import {loadLorcanaCatalogue,browserSnapshotStore,lorcanaFacts,sortLorcanaCards,matchesLorcanaQuery,lorcanaFilterOptions,groupVariants,versionsOf,splitCardName} from './lorcana-catalogue.js?v=0.19.0';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,fetchCollectionSnapshot,saveCollectionSnapshot} from './lorcana-collections.js?v=0.19.0';
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.19.0';
-import {copiesText} from './card-detail.js?v=0.19.0';
-import {autoLoadMore} from './auto-more.js?v=0.19.0';
-import {createMultiSelect} from './multiselect.js?v=0.19.0';
-import {inkIcon,inkIcons,passesAny} from './card-filters.js?v=0.19.0';
+import {deckContains,deckCopies,deckOptions,wishlistMatches,isProductDeck} from './product-decks.js?v=0.20.0';
+import {emptyDeckState,setProductOwned,setDeckOwned,draftToDeck,upsertDeck,removeDeck,mergeDeckState,readDeckSnapshot,storeDeckSnapshot,saveLocalDeckState,deckStorageKey,fetchDeckState,saveDeckState,decksUnsupported} from './lorcana-deck-state.js?v=0.20.0';
+import {setupLorcanaDecks} from './lorcana-decks.js?v=0.20.0';
+import {setupLorcanaViews} from './lorcana-views.js?v=0.20.0';
+import {setupLorcanaGroups} from './lorcana-groups.js?v=0.20.0';
+import {kindInfo} from './card-groups.js?v=0.20.0';
+import {loadLists,loadHunt} from './lorcana-wishlists.js?v=0.20.0';
+import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,importedQuantity,decodeBackupDecks} from './lorcana-core.js?v=0.20.0';
+import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,inventoryStorageKey} from './lorcana-storage.js?v=0.20.0';
+import {loadLorcanaCatalogue,browserSnapshotStore,lorcanaFacts,sortLorcanaCards,matchesLorcanaQuery,lorcanaFilterOptions,groupVariants,versionsOf,splitCardName} from './lorcana-catalogue.js?v=0.20.0';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,fetchCollectionSnapshot,saveCollectionSnapshot} from './lorcana-collections.js?v=0.20.0';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.20.0';
+import {copiesText} from './card-detail.js?v=0.20.0';
+import {autoLoadMore} from './auto-more.js?v=0.20.0';
+import {createMultiSelect} from './multiselect.js?v=0.20.0';
+import {inkIcon,inkIcons,passesAny} from './card-filters.js?v=0.20.0';
 
 // getAccount() returns {local:true} without Supabase, {userId} when signed in, or null. Signed-in people work in collections
 // stored in the database; the local-only mode keeps one inventory in this browser and the bundled catalogue.
@@ -87,7 +90,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
       cataloguePromise=(async()=>{
         let data;
         if(mode==='local'){
-          const response=await fetch('./data/lorcana-en.json?v=0.19.0');
+          const response=await fetch('./data/lorcana-en.json?v=0.20.0');
           if(!response.ok)throw Error('English Lorcana catalogue could not load.');
           data=await response.json();if(data.language!=='en'||!Array.isArray(data.cards))throw Error('Invalid Lorcana catalogue.');
         }else{
@@ -104,7 +107,9 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
     renderCollectionPicker('lorcana',{collections,selectedId,signedIn:cloud(),busy:loading||saving,online:online()});
   }
   const ownedOf=(counts,card)=>(counts.get(inventoryKey(card.id,'normal'))||0)+(counts.get(inventoryKey(card.id,'foil'))||0);
-  const countsOf=()=>new Map((snapshot?.entries||[]).map(row=>[inventoryKey(row.cardId,row.variant),row.quantity]));
+  // Rebuilt only when the inventory changes: decks and groups ask for the copies of thousands of cards.
+  let countsFor=null,countsMap=null;
+  const countsOf=()=>{if(countsFor!==snapshot||!countsMap){countsFor=snapshot;countsMap=new Map((snapshot?.entries||[]).map(row=>[inventoryKey(row.cardId,row.variant),row.quantity]));}return countsMap;};
   const clearGrid=message=>{$('lorcanaGrid').innerHTML=`<div class="empty">${message}</div>`;$('lorcanaResults').textContent='';$('lorcanaMore').hidden=true;};
   const ownershipFilter=()=>mode==='collection'?'owned':($('lorcanaFilter').value||'all');
 
@@ -144,7 +149,12 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
     try{await saveDecks(edit(deckSnapshot.state));return true;}
     catch(error){notify(`Could not save the deck. ${error.message}`,true);if(context?.cloud&&online())loadDecks(context,generation).then(render);return false;}
   }
-  const decksUi=setupLorcanaDecks({
+  const views=setupLorcanaViews({changed:()=>{render();onRoute();}});
+  const setGroupVariants=grouped=>{groupVariantsOn=grouped;try{localStorage.setItem(GROUP_KEY,groupVariantsOn?'1':'0');}catch{/* not remembered */}$('lorcanaGroup').checked=groupVariantsOn;limit=60;render();};
+  const groupsUi=setupLorcanaGroups({views,catalogue:()=>catalogue,ready:()=>!!account&&!!catalogue&&!!context&&!loading,message:deckMessage,hasInventory:()=>!!snapshot,
+    ownedOf:card=>{const counts=countsOf();return (counts.get(inventoryKey(card.id,'normal'))||0)+(counts.get(inventoryKey(card.id,'foil'))||0);},
+    variants:()=>groupOn()?'grouped':'all',setVariants:setGroupVariants,openCard:id=>openCard(id),collectionName:()=>context?.name||'this collection'});
+  const decksUi=setupLorcanaDecks({views,
     catalogue:()=>catalogue,hasInventory:()=>!!snapshot,state:()=>deckSnapshot?.state||emptyDeckState(),stateAvailable:()=>deckAvailable&&!!deckSnapshot,
     ownedOf:(card,finish)=>countsOf().get(inventoryKey(card.id,finish))||0,
     ready:()=>!!account&&!!catalogue&&!!context&&!loading,canEdit:()=>canEdit(),message:deckMessage,
@@ -153,8 +163,8 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
     canWishlist:()=>!!wishlist?.deckTargets&&cloud()&&online(),collectionId:()=>context?.collectionId||null,
     wishlistTargets:()=>wishlist.deckTargets(),
     async addNeeds(listId,items){const result=await wishlist.addNeeds(listId,items,context?.collectionId||null);refreshRelevance();return result;},
-    openCard:id=>openCard(id),changed:()=>onRoute(),
-    showCards:deck=>{$('lorcanaDeck').value=deck.id;limit=60;decksUi.open('cards');render();onRoute();window.scrollTo({top:0,behavior:'instant'});},
+    openCard:id=>openCard(id),
+    showCards:deck=>{$('lorcanaDeck').value=deck.id;limit=60;views.open('cards');render();onRoute();window.scrollTo({top:0,behavior:'instant'});},
     async setOwned(deck,owned){
       await changeDecks(state=>isProductDeck(deck)?setProductOwned(state,deck.code,owned):setDeckOwned(state,deck.id,owned));
     },
@@ -170,7 +180,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
       await save(items.map(item=>({cardId:item.card.id,variant:item.finish,quantity:(counts.get(inventoryKey(item.card.id,item.finish))||0)+item.quantity})),snapshot.revision);
     }
   });
-  function render(){renderCards();fillDeckOptions();decksUi.render();}
+  function render(){views.render();renderCards();fillDeckOptions();decksUi.render();groupsUi.render();}
   function renderCards(){
     $('lorcanaWishlist').disabled=!relevance;
     $('lorcanaManage').disabled=!account;
@@ -342,7 +352,7 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
   });
   for(const id of ['lorcanaSearch','lorcanaSet','lorcanaFilter','lorcanaDeck','lorcanaWishlist'])$(id).addEventListener(id==='lorcanaSearch'?'input':'change',()=>{limit=60;render();});
   $('lorcanaGroup').checked=groupVariantsOn;
-  $('lorcanaGroup').addEventListener('change',()=>{groupVariantsOn=$('lorcanaGroup').checked;try{localStorage.setItem(GROUP_KEY,groupVariantsOn?'1':'0');}catch{/* not remembered */}limit=60;render();});
+  $('lorcanaGroup').addEventListener('change',()=>setGroupVariants($('lorcanaGroup').checked));
   $('lorcanaMore').onclick=()=>{limit+=60;render();};
   autoLoadMore($('lorcanaMore'),()=>{limit+=60;render();});
   $('lorcanaRefresh').onclick=refresh;
@@ -432,7 +442,18 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
     if(active){refresh();return true;}
     return false;
   }
-  function setMode(next){if(mode===next)return;mode=next;limit=60;decksUi.setMode(next);if(catalogue)render();}
+  function setMode(next){if(mode===next)return;mode=next;limit=60;views.setMode(next);if(catalogue)render();}
+  // A wishlist opens a group on the Database tab: count with the wishlist's collection and its printing rule, so both show the same numbers.
+  function prepareGroup(ref,collectionId,variants){
+    const acct=getAccount();
+    if(collectionId&&acct&&!acct.local){
+      try{localStorage.setItem(selectedCollectionKey(acct.userId),collectionId);}catch{/* remembered next time */}
+      if(cloud()&&selectedId!==collectionId&&collections.some(item=>item.id===collectionId))selectCollection(collectionId);
+    }
+    if(variants){groupVariantsOn=variants!=='all';try{localStorage.setItem(GROUP_KEY,groupVariantsOn?'1':'0');}catch{/* not remembered */}$('lorcanaGroup').checked=groupVariantsOn;}
+    views.open(kindInfo(ref.kind)?.sub||'cards',ref.key,'database');
+    render();
+  }
   function setActive(value){const was=active;active=value;const started=contextChanged();if(!active)closePreview();else if(!started&&!was)refresh();}
-  return {contextChanged,setActive,setMode,loadCatalogue,route:()=>decksUi.route(),open:(sub,slug)=>decksUi.open(sub,slug)};
+  return {contextChanged,setActive,setMode,loadCatalogue,prepareGroup,route:()=>views.route(),open:(sub,slug)=>{views.open(sub,slug);render();}};
 }

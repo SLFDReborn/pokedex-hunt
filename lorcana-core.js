@@ -1,4 +1,4 @@
-import {validDeckState} from './lorcana-deck-state.js?v=0.19.0';
+import {validDeckState} from './lorcana-deck-state.js?v=0.20.0';
 export const MAX_OWNED = 9999;
 export const inventoryKey = (id, variant) => `${id}|${variant}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

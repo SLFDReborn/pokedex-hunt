@@ -7,8 +7,8 @@ const flush=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediat
 const ID1='11111111-1111-4111-8111-111111111111',ID2='22222222-2222-4222-8222-222222222222';
 const COL_A='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',COL_B='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',COL_C='cccccccc-cccc-4ccc-8ccc-cccccccccccc',COL_N='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const cards=[
- {id:ID1,externalId:'1',name:'Ariel',setCode:'1',setName:'First',number:'1',identifier:'1/204',image:null,rarity:'Rare',ink:['Amber'],finishes:['normal','foil'],dreamborn:'1/1',sourceListed:true},
- {id:ID2,externalId:'2',name:'Belle',setCode:'1',setName:'First',number:'2',identifier:'2/204',image:null,rarity:'Common',ink:['Amber','Steel'],finishes:['normal'],dreamborn:'1/2',sourceListed:true}];
+ {id:ID1,externalId:'1',name:'Ariel',setCode:'1',setName:'First',number:'1',identifier:'1/204',image:null,rarity:'Rare',ink:['Amber'],kind:'Character',franchise:['Test Story'],finishes:['normal','foil'],dreamborn:'1/1',sourceListed:true},
+ {id:ID2,externalId:'2',name:'Belle',setCode:'1',setName:'First',number:'2',identifier:'2/204',image:null,rarity:'Common',ink:['Amber','Steel'],kind:'Character',franchise:['Test Story'],finishes:['normal'],dreamborn:'1/2',sourceListed:true}];
 const collections=[{id:COL_A,name:'A',permission:'owner',revision:1},{id:COL_B,name:'B',permission:'owner',revision:2},{id:COL_C,name:'C',permission:'viewer',revision:3}];
 
 // A minimal browser: nodes keep what the controller sets, globals are restored after the test.
@@ -368,4 +368,50 @@ test('a pasted deck list adds the cards it finds, reports the rest and stops at 
  h.node('deckBuilderImport').value='70 Ariel';h.node('deckBuilderImportApply').click();
  assert.equal(h.node('deckBuilderCount').textContent,'60 / 60 cards');assert.match(h.node('deckBuilderImportStatus').textContent,/Another 14 did not fit/);
  h.node('deckBuilderImport').value='';h.node('deckBuilderImportApply').click();assert.match(h.node('deckBuilderImportStatus').textContent,/Nothing to add/);
+});
+
+test('Franchises, Characters and Sets list their groups with progress, open a group page and follow the Group variants setting',async t=>{
+ const h=harness(t,{account:{userId:'g'},handlers:{collection_get:()=>({id:COL_A,revision:1,items:[{cardId:ID1,finish:'foil',quantity:2}]})}});
+ h.controller.setActive(true);await flush();
+ h.controller.open('franchises');
+ assert.equal(h.node('lorcanaGroupsPanel').hidden,false);assert.equal(h.node('lorcanaCardsPanel').hidden,true);
+ assert.match(h.node('lorcanaGroupGrid').innerHTML,/data-open-group="test-story"/);assert.match(h.node('lorcanaGroupGrid').innerHTML,/1 \/ 2 · 50%/);assert.match(h.node('lorcanaGroupResults').textContent,/^1 franchise ·/);
+ // Characters with a single card are hidden until asked for.
+ h.controller.open('characters');
+ assert.equal(h.node('lorcanaGroupSinglesLabel').hidden,false);assert.equal(h.node('lorcanaGroupGrid').innerHTML.includes('data-open-group'),false);
+ h.node('lorcanaGroupSingles').checked=true;h.node('lorcanaGroupSingles').change();
+ assert.match(h.node('lorcanaGroupGrid').innerHTML,/data-open-group="ariel"/);assert.match(h.node('lorcanaGroupGrid').innerHTML,/data-open-group="belle"/);
+ h.node('lorcanaGroupSearch').value='bel';h.node('lorcanaGroupSearch').input();
+ assert.doesNotMatch(h.node('lorcanaGroupGrid').innerHTML,/data-open-group="ariel"/);
+ // A group page lists every card: the ones the collection holds in colour, the others without.
+ h.controller.open('sets');
+ assert.match(h.node('lorcanaGroupGrid').innerHTML,/data-open-group="1"/);
+ h.node('lorcanaGroupGrid').click({target:{closest:selector=>selector==='[data-open-group]'?{dataset:{openGroup:'1'}}:null}});
+ assert.equal(h.controller.route(),'/sets/1');
+ const page=h.node('lorcanaGroupDetail').innerHTML;
+ assert.match(page,/<h2>First<\/h2>/);assert.match(page,/<strong>50%<\/strong> · 1 of 2 in A/);assert.match(page,/browse-card owned[^>]*data-lorcana-card="11111111/);assert.match(page,/browse-card unowned[^>]*data-lorcana-card="22222222/);
+ assert.match(page,/2 copies owned/);assert.match(page,/Not owned/);assert.match(page,/Missing \(1\)/);
+ // Opening a card from the page uses the shared popup.
+ h.node('lorcanaGroupDetail').click({target:{closest:selector=>selector==='[data-lorcana-card]'?{dataset:{lorcanaCard:ID2}}:null}});
+ assert.equal(h.detail.view.key,ID2);
+ // Back returns to the list; the variants switch is shared with the Cards tab.
+ h.node('lorcanaGroupDetail').click({target:{closest:selector=>selector==='[data-group-action="back"]'?{}:null}});
+ assert.equal(h.controller.route(),'/sets');
+ h.node('lorcanaGroupVariants').checked=false;h.node('lorcanaGroupVariants').change();
+ assert.equal(h.node('lorcanaGroup').checked,false);assert.equal(h.storage.getItem('dex-hunt-lorcana-group-v1'),'0');
+});
+
+test('a wishlist opens a group with its own collection and printing rule, and the offline catalogue says what it lacks',async t=>{
+ const h=harness(t,{account:{userId:'p'},handlers:{collection_get:args=>({id:args.p_collection_id,revision:1,items:args.p_collection_id===COL_B?[{cardId:ID2,finish:'normal',quantity:1}]:[]})}});
+ h.controller.setActive(true);await flush();
+ h.controller.prepareGroup({kind:'franchise',key:'test-story'},COL_B,'all');await flush();
+ assert.equal(h.storage.getItem('dex-hunt-lorcana-selected-v1:p'),COL_B);assert.deepEqual(h.names('collection_get').map(c=>c[1].p_collection_id),[COL_A,COL_B]);
+ assert.equal(h.controller.route(),'/franchises/test-story');assert.equal(h.node('lorcanaGroup').checked,false);
+ assert.match(h.node('lorcanaGroupDetail').innerHTML,/1 of 2 in B/);
+ // The offline file has no franchises.
+ const local=harness(t,{account:{local:true}});
+ local.setGlobal('fetch',async()=>({ok:true,json:async()=>({language:'en',generatedOn:'2026-01-01',cards:[{id:'lorcana:lorcanajson:en:1',externalId:'1',name:'Ariel - Test',setCode:'1',setName:'First',number:'1',variants:['normal'],dreamborn:null}]})}));
+ local.controller.setActive(true);await flush();local.controller.open('franchises');
+ assert.match(local.node('lorcanaGroupStatus').textContent,/need the online catalogue/);
+ local.controller.open('sets');assert.match(local.node('lorcanaGroupGrid').innerHTML,/data-open-group="1"/);
 });

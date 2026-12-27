@@ -448,3 +448,13 @@ details.fold>:not(summary){margin-top:10px}
 .deck-import textarea{width:100%;margin-top:8px;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px}
 .deck-wishlist{display:flex;flex-direction:column;gap:8px}
 .deck-wishlist select{width:100%}
+/* Card groups (Characters, Franchises, Sets) */
+.lorcana-subtabs{max-width:720px;overflow-x:auto;scrollbar-width:none}
+.lorcana-subtabs button{flex:1 0 auto;padding-left:14px;padding-right:14px;white-space:nowrap}
+.group-toolbar{display:flex;justify-content:flex-end;margin:0 0 8px}
+.group-tile .deck-cover{min-height:130px}
+.lorcana-want-open{all:unset;cursor:pointer;color:var(--accent);font-weight:700;text-decoration:underline dotted;text-underline-offset:3px}
+.lorcana-want-open:focus-visible{outline:3px solid #65a5c8;outline-offset:2px}
+.lorcana-want-progress{display:flex;align-items:center;gap:8px;margin-top:4px}
+.lorcana-want-progress .deck-progress{flex:1;margin:0;min-width:60px}
+.lorcana-want-progress small{white-space:nowrap}

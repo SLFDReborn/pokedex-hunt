@@ -1,5 +1,5 @@
-import {PRODUCT_DECKS} from './deck-data.js?v=0.19.0';
-import {DECK_META} from './deck-meta.js?v=0.19.0';
+import {PRODUCT_DECKS} from './deck-data.js?v=0.20.0';
+import {DECK_META} from './deck-meta.js?v=0.20.0';
 
 // Published products carry curated extras (release date, optional cover cards) from deck-meta.js; decks people build themselves
 // have kind 'custom' and are stored with the collection (lorcana-deck-state.js).
@@ -39,7 +39,7 @@ export function externalIndex(catalogue) {
 }
 
 const INK_ORDER = ['Amber', 'Amethyst', 'Emerald', 'Ruby', 'Sapphire', 'Steel'];
-const RARITY_RANK = {Common: 1, Special: 2, Uncommon: 2, Rare: 3, 'Super Rare': 4, Legendary: 5, Epic: 6, Enchanted: 7, Iconic: 7};
+export const RARITY_RANK = {Common: 1, Special: 2, Uncommon: 2, Rare: 3, 'Super Rare': 4, Legendary: 5, Epic: 6, Enchanted: 7, Iconic: 7};
 const regexEscape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const character = card => String(card.name || '').split(' - ')[0];
 const mentions = (text, word) => new RegExp(`(^|[^\\p{L}\\p{N}])${regexEscape(word)}($|[^\\p{L}\\p{N}])`, 'iu').test(text);

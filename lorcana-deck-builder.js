@@ -1,8 +1,8 @@
-import {matchesLorcanaQuery,sortLorcanaCards,splitCardName} from './lorcana-catalogue.js?v=0.19.0';
-import {inkIcons} from './card-filters.js?v=0.19.0';
-import {externalIndex,copyWarnings,deckCover,deckCompletion} from './product-decks.js?v=0.19.0';
-import {MAX_DECK_COPIES} from './lorcana-deck-state.js?v=0.19.0';
-import {parseDeckList,matchDeckList} from './deck-list.js?v=0.19.0';
+import {matchesLorcanaQuery,sortLorcanaCards,splitCardName} from './lorcana-catalogue.js?v=0.20.0';
+import {inkIcons} from './card-filters.js?v=0.20.0';
+import {externalIndex,copyWarnings,deckCover,deckCompletion} from './product-decks.js?v=0.20.0';
+import {MAX_DECK_COPIES} from './lorcana-deck-state.js?v=0.20.0';
+import {parseDeckList,matchDeckList} from './deck-list.js?v=0.20.0';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const FINISH_LABEL={any:'Any finish',normal:'Regular',foil:'Foil'};

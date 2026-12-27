@@ -1,9 +1,9 @@
-import {allDecks,collectionDecks,findDeck,deckSlug,deckSize,deckTypeLabel,deckIsOwned,deckDate,sortDecks,deckInks,deckCover,deckCompletion,missingCopies,wishlistNeeds,externalIndex,isProductDeck,deckRelevance} from './product-decks.js?v=0.19.0';
-import {sortLorcanaCards,splitCardName} from './lorcana-catalogue.js?v=0.19.0';
-import {inkIcons} from './card-filters.js?v=0.19.0';
-import {setupDeckBuilder} from './lorcana-deck-builder.js?v=0.19.0';
-import {setupDeckWishlist} from './lorcana-deck-wishlist.js?v=0.19.0';
-import {formatDeckList} from './deck-list.js?v=0.19.0';
+import {allDecks,collectionDecks,findDeck,deckSlug,deckSize,deckTypeLabel,deckIsOwned,deckDate,sortDecks,deckInks,deckCover,deckCompletion,missingCopies,wishlistNeeds,externalIndex,isProductDeck,deckRelevance} from './product-decks.js?v=0.20.0';
+import {sortLorcanaCards,splitCardName} from './lorcana-catalogue.js?v=0.20.0';
+import {inkIcons} from './card-filters.js?v=0.20.0';
+import {setupDeckBuilder} from './lorcana-deck-builder.js?v=0.20.0';
+import {setupDeckWishlist} from './lorcana-deck-wishlist.js?v=0.20.0';
+import {formatDeckList} from './deck-list.js?v=0.20.0';
 
 const FILTERS={
   database:[['all','All decks'],['sold','Sold decks'],['mine','My decks'],['owned','Owned'],['missing','Not owned']],
@@ -19,16 +19,15 @@ export function formatDeckDate(iso){
 // (catalogue, inventory, deck state, saving) and hands it over through `host`; this module only draws and reports what was chosen.
 //   host.catalogue() host.ownedOf(card,finish) host.hasInventory() host.state() -> {ownedProducts,decks}
 //   host.stateAvailable() host.canEdit() host.message() host.relevance() -> {hunt,lists}|null
-//   host.setOwned(deck,owned) host.addMissing(items) host.openCard(cardId) host.showCards(deck) host.changed() host.ready()
+//   host.setOwned(deck,owned) host.addMissing(items) host.openCard(cardId) host.showCards(deck) host.ready() host.views (lorcana-views)
 //   host.saveDeck(draft,previousDeck|null) -> the saved deck or null; host.deleteDeck(deck) -> true when it is gone
 //   host.canWishlist() host.wishlistTargets() host.addNeeds(listId,items) host.collectionId() host.notify(message,isError) host.download(text,name)
 export function setupLorcanaDecks(host){
   const $=id=>document.getElementById(id);
-  const views={database:{sub:'cards',slug:''},collection:{sub:'cards',slug:''}};
-  let mode='database',busy=false;
-  const view=()=>views[mode];
+  let busy=false;
+  const view=()=>host.views.view(),mode=()=>host.views.mode();
   const all=()=>allDecks('lorcana',host.state());
-  const visible=()=>mode==='collection'?collectionDecks(all(),host.state()):all();
+  const visible=()=>mode()==='collection'?collectionDecks(all(),host.state()):all();
   const byExternal=()=>externalIndex(host.catalogue());
   const completionOf=deck=>host.hasInventory()&&host.catalogue()?deckCompletion(deck,host.ownedOf,byExternal()):null;
 
@@ -43,7 +42,7 @@ export function setupLorcanaDecks(host){
   };
 
   function filterOptions(){
-    const select=$('lorcanaDeckFilter'),keep=select.value,options=FILTERS[mode];
+    const select=$('lorcanaDeckFilter'),keep=select.value,options=FILTERS[mode()];
     select.innerHTML=options.map(([value,label])=>`<option value="${value}">${label}</option>`).join('');
     select.value=options.some(([value])=>value===keep)?keep:'all';
   }
@@ -63,7 +62,7 @@ export function setupLorcanaDecks(host){
     $('lorcanaDeckGrid').innerHTML=decks.map(deck=>{
       const completion=completionOf(deck),owned=deckIsOwned(deck,host.state()),inks=deckInks(deck,byExternal()),date=dateLine(deck);
       return `<article class="deck-tile${owned?' owned':''}" data-open-deck="${esc(deckSlug(deck))}" role="button" tabindex="0" aria-label="${esc(deck.name)}, ${esc(deckTypeLabel(deck))}${owned?', owned':''}${completion?`, ${completion.percent}% in the collection`:''}">${cover(deck)}<div class="deck-body"><h3>${esc(deck.name)}</h3><p class="meta">${esc(deckTypeLabel(deck))} · ${deckSize(deck)} cards</p>${inkIcons(inks)}${date?`<p class="meta">${date}</p>`:''}${progress(completion)}<div class="card-foot"><span class="owned-line">${completion?`${completion.percent}% in collection`:''}</span>${owned?'<span class="deck-owned">Owned</span>':''}</div></div></article>`;
-    }).join('')||`<div class="empty">${mode==='collection'&&!visible().length?'No owned decks yet. Mark a deck as owned from the Database tab.':'No decks match.'}</div>`;
+    }).join('')||`<div class="empty">${mode()==='collection'&&!visible().length?'No owned decks yet. Mark a deck as owned from the Database tab.':'No decks match.'}</div>`;
   }
 
   function relevanceLines(deck){
@@ -102,12 +101,6 @@ ${completion?`${progress(completion)}<p class="deck-completion"><strong>${comple
 
   function render(){
     const current=view();
-    for(const button of document.querySelectorAll('[data-lorcana-sub]')){
-      const selected=button.dataset.lorcanaSub===current.sub;
-      button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
-    }
-    $('lorcanaCardsPanel').hidden=current.sub!=='cards';
-    $('lorcanaDecksPanel').hidden=current.sub!=='decks';
     if(current.sub!=='decks')return;
     const ready=host.catalogue()&&host.ready();
     $('lorcanaDeckStatus').textContent=ready?'':host.message()||'Loading…';
@@ -118,17 +111,8 @@ ${completion?`${progress(completion)}<p class="deck-completion"><strong>${comple
     $('lorcanaDeckList').hidden=!!deck;$('lorcanaDeckDetail').hidden=!deck;
     if(deck)renderDetail(deck);else renderList();
   }
-  const navigate=(sub,slug='')=>{const current=view();current.sub=sub;current.slug=slug;render();host.changed();window.scrollTo({top:0,behavior:'instant'});};
+  const navigate=(sub,slug='')=>host.views.navigate(sub,slug);
 
-  for(const button of document.querySelectorAll('[data-lorcana-sub]')){
-    button.addEventListener('click',()=>navigate(button.dataset.lorcanaSub,view().sub===button.dataset.lorcanaSub?view().slug:''));
-    button.addEventListener('keydown',event=>{
-      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
-      event.preventDefault();
-      const next=event.key==='Home'||(event.key==='ArrowLeft'&&view().sub==='decks')?'cards':'decks';
-      navigate(next,'');$(next==='cards'?'lorcanaCardsTab':'lorcanaDecksTab').focus();
-    });
-  }
   const openTile=event=>{const tile=event.target.closest?.('[data-open-deck]');if(tile)navigate('decks',tile.dataset.openDeck);};
   $('lorcanaDeckGrid').addEventListener('click',openTile);
   $('lorcanaDeckGrid').addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openTile(event);}});
@@ -168,12 +152,5 @@ ${completion?`${progress(completion)}<p class="deck-completion"><strong>${comple
   });
   detail.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.closest?.('[data-lorcana-card]')){event.preventDefault();openCard(event);}});
 
-  return {
-    render,visible,all,
-    setMode(next){mode=next==='collection'?'collection':'database';render();},
-    // The address part after the tab: '' (cards), '/decks' or '/decks/<deck>'.
-    route(){const current=view();return current.sub==='decks'?'/decks'+(current.slug?'/'+encodeURIComponent(current.slug):''):'';},
-    open(sub,slug=''){const current=view();current.sub=sub==='decks'?'decks':'cards';current.slug=current.sub==='decks'?slug:'';render();},
-    subtab:()=>view().sub
-  };
+  return {render,visible,all};
 }

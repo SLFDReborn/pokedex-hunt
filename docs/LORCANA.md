@@ -23,8 +23,17 @@ Open **Manage lists** with Disney Lorcana selected. A Lorcana wishlist belongs t
 
 **Sharing:** owners invite people by email as Owner or Viewer. Someone who already has an account is added immediately; otherwise the invitation is accepted automatically when they sign in with that email. Owners can change access levels and remove people, and a collection always keeps at least one owner. Collections you were invited to appear in the same menu; view-only ones are marked. If you used the previous list-based inventory, a collection named after its list was created for you with the same members.
 
-## Hunt
+## Characters, franchises and sets
 
+Database and Collection have the sub-tabs **Cards, Decks, Characters, Franchises and Sets** (the tab bar scrolls sideways on a narrow screen). Each of the last three is a gallery of *card groups* with a picture (the two rarest cards with different art), the number of cards and how much of the group the selected collection holds. Opening one shows its page: the progress bar, a filter (all, missing, owned) and every card of the group, in colour when the collection holds it and grey when it does not. The same screen opens for the inks, card types and subtypes a wishlist can collect (`#lorcana/database/inks/amber`); they have no tab of their own.
+
+- **Groups.** *Characters* are the Character-type cards grouped by the name before " - " (as the server's character wants are; an action or item is not a character). *Franchises* come from the card's franchise, *Sets* from its set. Characters with a single card are hidden until you tick **Include characters with one card** (866 of about 1,400). Galleries can be searched and sorted (most cards, name, most or least complete; sets also by release date). Addresses are `#lorcana/database/characters/elsa`, `…/franchises/frozen`, `…/sets/1`; the same views exist under Collection.
+- **Counting** follows the rule Hunt uses for Collect: a card counts as owned when the collection holds at least one copy in any finish, and with **Group variants** on, printings with the same art count once (off: every printing counts). The switch is shared with the Cards tab.
+- **From a wishlist.** In **Lists**, a character, set, franchise, ink or type want is a link to its group, and every **Collect** want shows `12 / 30 · 40%` with a bar, counted in the wishlist's linked collection with the wishlist's own printing rule (grouped or master set). Clicking the link switches the selected collection on Database and Collection to the wishlist's collection (it is remembered like any selection), sets Group variants to the wishlist's rule so both screens show the same numbers, and opens the group on the Database tab. A wishlist without a linked collection, or one you cannot read, still links but shows no percentage.
+- **Offline file.** The bundled catalogue has no card types or franchises, so without the database Characters and Franchises explain that they need the online catalogue; Sets and Inks work.
+- No migration is needed: groups are worked out on your device from the catalogue and the collection you already load.
+
+## Hunt
 Open **Hunt** with Disney Lorcana selected. It lists the cards your wishlists are looking for, loaded when you open it (use **Refresh** to reload). Tick the wishlists to include (your choice is remembered per account), then filter by set, kind of want or text.
 
 - **Need ×n:** n is what is still missing (the quantity minus the copies the linked collection holds). A character want counts copies of any card of that character.
