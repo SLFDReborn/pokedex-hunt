@@ -1,10 +1,11 @@
-import {decksFor,huntDecks,deckContains,deckMatchesWant,deckOptions,deckBrowser,deckRelevance} from './product-decks.js?v=0.23.0';
-import {fetchHuntDecks} from './lorcana-deck-state.js?v=0.23.0';
-import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind,groupHuntRows} from './lorcana-wishlists.js?v=0.23.0';
-import {createMultiSelect} from './multiselect.js?v=0.23.0';
-import {inkIcon,inkIcons} from './card-filters.js?v=0.23.0';
-import {splitCardName} from './lorcana-catalogue.js?v=0.23.0';
-import {autoLoadMore} from './auto-more.js?v=0.23.0';
+import {decksFor,huntDecks,deckContains,deckMatchesWant,deckOptions,deckBrowser,deckRelevance} from './product-decks.js?v=0.25.0';
+import {cardInfo,cardNumber,setLine} from './card-tile.js?v=0.25.0';
+import {fetchHuntDecks} from './lorcana-deck-state.js?v=0.25.0';
+import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind,groupHuntRows} from './lorcana-wishlists.js?v=0.25.0';
+import {createMultiSelect} from './multiselect.js?v=0.25.0';
+import {inkIcon,inkIcons} from './card-filters.js?v=0.25.0';
+import {splitCardName} from './lorcana-catalogue.js?v=0.25.0';
+import {autoLoadMore} from './auto-more.js?v=0.25.0';
 
 const SELECTION_KEY=userId=>`dex-hunt-lorcana-hunt-lists-v1:${userId}`;
 
@@ -63,8 +64,9 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
   }
   function matchRow(card,match){
     const list=listOf(match.listId);
-    const finish=match.finish?` · ${FINISH_LABEL[match.finish]||esc(match.finish)}`:'';
-    return `<div class="lorcana-hunt-match" data-want="${esc(match.wantId)}" data-list="${esc(match.listId)}"><span class="lorcana-mode ${esc(match.mode)}">${MODE_LABEL[match.mode]}${match.mode==='collect'?'':` ×${match.remaining}`}</span><span class="meta">${esc(list?.name||'Wishlist')}${finish}</span></div>`;
+    // The wishlist is only named when there is more than one to tell apart.
+    const label=[selected.size>1?(list?.name||'Wishlist'):'',match.finish?(FINISH_LABEL[match.finish]||match.finish):''].filter(Boolean).join(' · ');
+    return `<div class="lorcana-hunt-match" data-want="${esc(match.wantId)}" data-list="${esc(match.listId)}"><span class="lorcana-mode ${esc(match.mode)}">${MODE_LABEL[match.mode]}${match.mode==='collect'?'':` ×${match.remaining}`}</span>${label?`<span class="meta">${esc(label)}</span>`:''}</div>`;
   }
   // One button per card. Owners say "Got it" (a viewer's list only allows "I found one", which tells the owners).
   const isOwner=match=>listOf(match.listId)?.permission==='owner';
@@ -80,11 +82,12 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
     const rows=groupHuntRows(huntRows(hunt,{set:$('lorcanaHuntSet').value,mode:$('lorcanaHuntMode').value,query:$('lorcanaHuntSearch').value,inks:huntInks,rarities:huntRarities}).filter(row=>deckContains(chosenDeck(),row.card)).map(row=>({...row,matches:row.matches.filter(match=>deckMatchesWant(chosenDeck(),row.card,match))})).filter(row=>row.matches.length));
     groupsByKey=new Map(rows.map(group=>[group.key,group]));
     $('lorcanaHuntResults').textContent=`${rows.length} cards to look for${hunt.complete?'':' (showing the first batch; narrow the wishlists to see the rest)'}`;
-    // Printings with the same art are one card to look for: any of them will do, and each says where it is from.
-    const block=(card,matches,labelled)=>`<div${labelled?' class="variant-block"':''} data-card="${esc(card.id)}">${labelled?`<p class="variant-label">${esc(card.setName)} · ${esc(card.identifier||card.number)}${card.rarity?' · '+esc(card.rarity):''}</p>`:''}${matches.map(match=>matchRow(card,match)).join('')}</div>`;
+    // Printings with the same art are one card to look for: one tile (the printing of the chosen set when filtering, else the first), with the wants of all
+    // its printings; the popup of Got it lists the versions.
+    const wantRows=(card,blocks)=>{const seen=new Map();for(const entry of blocks)for(const match of entry.matches)if(!seen.has(matchKey(match)))seen.set(matchKey(match),match);return [...seen.values()].map(match=>matchRow(card,match)).join('');};
     grid.innerHTML=rows.slice(0,limit).map(group=>{
       const {card,blocks}=group,action=groupAction(group);
-      return `<article class="card lorcana-hunt-card" data-group="${esc(group.key)}">${card.image?`<img src="${esc(card.image)}" alt="${esc(card.name)}" loading="lazy" decoding="async">`:'<div class="card-preview">No image available</div>'}${(({title,subtitle})=>`<div class="card-heading${subtitle?' has-sub':''}"><h3>${esc(title)}</h3>${subtitle?`<p class="card-subtitle">${esc(subtitle)}</p>`:''}</div>`)(splitCardName(card.name))}<p class="meta">${esc(card.setName)} · ${esc(card.identifier||card.number)}${card.rarity?' · '+esc(card.rarity):''}</p><div class="card-foot"><span class="foot-note">${blocks.length>1?`${blocks.length} versions · any will do`:''}</span>${inkIcons(card.ink)}</div>${blocks.length===1?blocks[0].matches.map(match=>matchRow(card,match)).join(''):blocks.map(entry=>block(entry.card,entry.matches,true)).join('')}<div class="lorcana-hunt-actions"><button class="${action==='found'?'primary':'secondary'}" type="button" data-action="${action}"${busy||!online()?' disabled':''}>${actionLabel(action)}</button></div></article>`;
+      return `<article class="card lorcana-hunt-card" data-group="${esc(group.key)}"><div class="card-art">${card.image?`<img src="${esc(card.image)}" alt="${esc(card.name)}" loading="lazy" decoding="async">`:'<div class="card-preview">No image available</div>'}${blocks.length>1?`<span class="card-badges"><span class="version-badge" title="Printings with the same art">${blocks.length} versions</span></span>`:''}</div>${(({title,subtitle})=>`<div class="card-heading${subtitle?' has-sub':''}"><h3>${esc(title)}</h3>${subtitle?`<p class="card-subtitle">${esc(subtitle)}</p>`:''}</div>`)(splitCardName(card.name))}${cardInfo(card)}<div class="card-foot">${inkIcons(card.ink)}</div>${wantRows(card,blocks)}<div class="lorcana-hunt-actions"><button class="${action==='found'?'primary':'secondary'}" type="button" data-action="${action}"${busy||!online()?' disabled':''}>${actionLabel(action)}</button></div></article>`;
     }).join('')
       ||`<div class="empty">${selected.size?'Nothing to look for right now. Add wants to your wishlists, or everything is already in your collections.':'Choose at least one wishlist.'}</div>`;    $('lorcanaHuntMore').hidden=rows.length<=limit;
   }
@@ -146,7 +149,7 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
     const {block,match,options,finish}=foundChoice(),{group}=found;
     $('lorcanaHuntFoundTitle').textContent=group.card.name;
     $('lorcanaHuntFoundVersionsRow').hidden=group.blocks.length<2;
-    $('lorcanaHuntFoundVersions').innerHTML=group.blocks.map(entry=>`<label class="hunt-version"><input type="radio" name="lorcanaHuntFoundVersion" value="${esc(entry.card.id)}"${entry.card.id===block.card.id?' checked':''}>${thumb(entry.card.image)}<span><strong>${esc(entry.card.setName)} · ${esc(entry.card.identifier||entry.card.number)}</strong><small>${esc(entry.card.rarity||'')}</small></span></label>`).join('');
+    $('lorcanaHuntFoundVersions').innerHTML=group.blocks.map(entry=>`<label class="hunt-version"><input type="radio" name="lorcanaHuntFoundVersion" value="${esc(entry.card.id)}"${entry.card.id===block.card.id?' checked':''}>${thumb(entry.card.image)}<span><strong>${esc(setLine(entry.card))}</strong><small>${esc(cardNumber(entry.card))}${entry.card.rarity?' · '+esc(entry.card.rarity):''}</small></span></label>`).join('');
     $('lorcanaHuntFoundWantRow').hidden=block.matches.length<2;
     $('lorcanaHuntFoundWant').innerHTML=block.matches.map(item=>`<option value="${esc(matchKey(item))}"${matchKey(item)===matchKey(match)?' selected':''}>${esc(listOf(item.listId)?.name||'Wishlist')} · ${MODE_LABEL[item.mode]}${item.mode==='collect'?'':` ×${item.remaining}`}${item.finish?` · ${FINISH_LABEL[item.finish]||esc(item.finish)}`:''}</option>`).join('');
     $('lorcanaHuntFoundFinishRow').hidden=options.length<2;

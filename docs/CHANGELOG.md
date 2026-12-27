@@ -2,6 +2,20 @@
 
 Newest first. Version numbers follow `npm run version:set`; several patch versions are often committed together. "Migration" means a SQL file in `supabase/migrations/` that David applies by hand (see [SUPABASE_SETUP.md](SUPABASE_SETUP.md)).
 
+## 0.25 — Layout polish
+
+### 0.25.0 · 2026-12-27
+- **Phones:** decks, characters, franchises, sets and wishlist wants show two tiles per row. The filters of the Cards tab and of Hunt fold behind a **Filters (n)** button that counts the ones you set; the search box stays in view. The sub-tabs fit on one line, and the collection name and **Manage…** share a row.
+- **Set line:** sets read `The First Chapter (Set 1)`; sets with other codes (Q1, D23, promos) keep their code.
+- **Wishlist card wants** are card tiles: name, subtitle, set and number. **Hunt** names the wishlist on a want row only when several wishlists are hunted, and its tile no longer carries an empty note.
+- **Smaller fixes:** progress bars and the collection line sit at the bottom of every deck tile, so rows line up. Group pages lose the repeated explanation and the Group variants switch (still on the list). The empty-state message no longer says "decks" on other tabs. The deck list source link is styled, and a disabled **Add missing to wishlist…** says why. Icon buttons and title links are at least 40–44 px.
+
+## 0.24 — Card tiles
+
+### 0.24.0 · 2026-12-27
+- **One tile per card in Hunt.** Printings with the same art show as one tile with an "N versions" note (under a set filter: the printing of that set only), and each want is listed once instead of once per version. The popup of **Got it** still lists the versions.
+- **Cleaner card tiles** (Database, Collection, characters, franchises, decks, Hunt and the Pokémon collection): name, subtitle, `Set name (SET)` and the card number on its own row. Language and rarity are no longer on the tile; the card popup still shows them.
+
 ## 0.23 — Hunt
 
 ### 0.23.0 · 2026-12-27

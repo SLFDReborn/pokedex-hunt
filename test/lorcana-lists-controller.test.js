@@ -46,13 +46,14 @@ const openEdit=h=>h.node('lorcanaWants').click({target:{closest:selector=>select
 
 test('an owner opens a wishlist, sees its wants and controls, and a viewer sees them read-only',async t=>{
  const h=harness(t);
- h.controller.setActive(true);await flush();
+ h.controller.setActive(true);await flush();await flush();
  assert.deepEqual(h.calls.map(c=>c[0]).slice(0,3).sort(),['accounts_claim_invites','collection_list_mine','wishlist_list_mine']);
  assert.deepEqual(h.names('wishlist_get').map(c=>c[1].p_list_id),[L1]);
  assert.equal(h.node('lorcanaListPicker').hidden,false);assert.equal(h.node('lorcanaListAdd').disabled,false);
  assert.match(h.node('lorcanaListSelect').innerHTML,/Elsa binder/);assert.match(h.node('lorcanaListSelect').innerHTML,/Shared \(view only\)/);
  assert.match(h.node('lorcanaWants').innerHTML,/<h3>Need · 1<\/h3>/);assert.match(h.node('lorcanaWants').innerHTML,/Elsa - Snow Queen/);assert.match(h.node('lorcanaWants').innerHTML,/data-action="edit"/);assert.match(h.node('lorcanaWants').innerHTML,/Need ×2/);
  assert.match(h.node('lorcanaWants').innerHTML,/https:\/\/img\.test\/elsa\.jpg/);
+ assert.match(h.node('lorcanaWants').innerHTML,/<h3>Elsa<\/h3><p class="card-subtitle">Snow Queen<\/p>.*First \(Set 1\)<\/p><p class="meta card-number">42\/204</,'a card want is a card tile: name, subtitle, set and number');
  assert.match(h.node('lorcanaListAccess').textContent,/Family binder/);
  h.node('lorcanaListSelect').value=L2;h.node('lorcanaListSelect').onchange();await flush();
  assert.equal(h.node('lorcanaListAdd').disabled,true);assert.doesNotMatch(h.node('lorcanaWants').innerHTML,/data-action/);assert.match(h.node('lorcanaWants').innerHTML,/×2/);

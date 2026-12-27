@@ -1,12 +1,13 @@
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.23.0';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.23.0';
-import {resolveDexRows} from './dextcg-core.js?v=0.23.0';
-import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages,skipReasons,isIdleRow,cardFacts,mergeIndexes} from './pokemon-collection-core.js?v=0.23.0';
-import {copiesText} from './card-detail.js?v=0.23.0';
-import {createMultiSelect} from './multiselect.js?v=0.23.0';
-import {energyIcon, pokemonTypeIcons} from './card-filters.js?v=0.23.0';
-import {autoLoadMore} from './auto-more.js?v=0.23.0';
-import {largeImageUrl} from './catalog-images.js?v=0.23.0';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.25.0';
+import {cardInfo} from './card-tile.js?v=0.25.0';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.25.0';
+import {resolveDexRows} from './dextcg-core.js?v=0.25.0';
+import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages,skipReasons,isIdleRow,cardFacts,mergeIndexes} from './pokemon-collection-core.js?v=0.25.0';
+import {copiesText} from './card-detail.js?v=0.25.0';
+import {createMultiSelect} from './multiselect.js?v=0.25.0';
+import {energyIcon, pokemonTypeIcons} from './card-filters.js?v=0.25.0';
+import {autoLoadMore} from './auto-more.js?v=0.25.0';
+import {largeImageUrl} from './catalog-images.js?v=0.25.0';
 
 const PAGE = 48, EXPORT_PAGE = 500, SAVE_CHUNK = 5000, ROWS_SHOWN = 1000, MAX_ROWS = 200000, MAX_JSON_BYTES = 40 * 1024 * 1024;
 const OWNERSHIP_TEXT = {owned: 'owned', all: 'in the catalogue', missing: 'not owned yet'};
@@ -88,7 +89,7 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
     $('pcolResults').textContent = `${page.total} cards ${OWNERSHIP_TEXT[page.ownership]}${page.total > page.cards.length ? ` · showing ${page.cards.length}` : ''}`;
     $('pcolGrid').innerHTML = page.cards.map(card => {
       const copies = ownedCopies(card), badge = multiLanguage ? `<span class="lang-badge">${esc(card.language.toUpperCase())}</span>` : '';
-      return `<article class="card browse-card ${copies ? 'owned' : 'unowned'}" data-card="${esc(card.uuid)}" role="button" tabindex="0" aria-label="${esc(card.name)}, ${esc(card.setName)} ${esc(card.number)}. ${esc(copiesText(copies))}"><div class="card-art">${card.image ? `<img src="${esc(card.image)}" alt="" loading="lazy" decoding="async">` : '<div class="card-preview">No image available</div>'}${badge ? `<span class="card-badges">${badge}</span>` : ''}</div><h3>${esc(card.name)}</h3><p class="meta">${esc(card.setName)} · ${esc(card.number)}${card.rarity ? ' · ' + esc(card.rarity) : ''}</p><div class="card-foot"><span class="owned-line">${esc(copiesText(copies))}</span>${pokemonTypeIcons(card)}</div></article>`;
+      return `<article class="card browse-card ${copies ? 'owned' : 'unowned'}" data-card="${esc(card.uuid)}" role="button" tabindex="0" aria-label="${esc(card.name)}, ${esc(card.setName)} ${esc(card.number)}. ${esc(copiesText(copies))}"><div class="card-art">${card.image ? `<img src="${esc(card.image)}" alt="" loading="lazy" decoding="async">` : '<div class="card-preview">No image available</div>'}${badge ? `<span class="card-badges">${badge}</span>` : ''}</div><h3>${esc(card.name)}</h3>${cardInfo(card)}<div class="card-foot"><span class="owned-line">${esc(copiesText(copies))}</span>${pokemonTypeIcons(card)}</div></article>`;
     }).join('') || `<div class="empty">${mode === 'collection' ? 'No owned cards match these filters. Open a card in the Database tab to add copies.' : 'No cards match these filters.'}</div>`;
     $('pcolMore').hidden = page.cards.length >= page.total;
   }

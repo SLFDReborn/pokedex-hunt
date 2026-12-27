@@ -1,9 +1,10 @@
-import {allDecks,collectionDecks,findDeck,deckSlug,deckSize,deckTypeLabel,deckIsOwned,deckDate,sortDecks,deckInks,deckCover,deckCompletion,missingCopies,wishlistNeeds,externalIndex,isProductDeck,deckRelevance} from './product-decks.js?v=0.23.0';
-import {sortLorcanaCards,splitCardName} from './lorcana-catalogue.js?v=0.23.0';
-import {inkIcons} from './card-filters.js?v=0.23.0';
-import {setupDeckBuilder} from './lorcana-deck-builder.js?v=0.23.0';
-import {setupDeckWishlist} from './lorcana-deck-wishlist.js?v=0.23.0';
-import {formatDeckList} from './deck-list.js?v=0.23.0';
+import {allDecks,collectionDecks,findDeck,deckSlug,deckSize,deckTypeLabel,deckIsOwned,deckDate,sortDecks,deckInks,deckCover,deckCompletion,missingCopies,wishlistNeeds,externalIndex,isProductDeck,deckRelevance} from './product-decks.js?v=0.25.0';
+import {cardInfo} from './card-tile.js?v=0.25.0';
+import {sortLorcanaCards,splitCardName} from './lorcana-catalogue.js?v=0.25.0';
+import {inkIcons} from './card-filters.js?v=0.25.0';
+import {setupDeckBuilder} from './lorcana-deck-builder.js?v=0.25.0';
+import {setupDeckWishlist} from './lorcana-deck-wishlist.js?v=0.25.0';
+import {formatDeckList} from './deck-list.js?v=0.25.0';
 
 const FILTERS={
   database:[['all','All decks'],['sold','Sold decks'],['mine','My decks'],['owned','Owned'],['missing','Not owned']],
@@ -91,7 +92,7 @@ export function setupLorcanaDecks(host){
     if(!card)return `<article class="card browse-card unowned"><div class="card-art"><div class="card-preview">Card not in the catalogue</div></div><div class="card-heading"><h3>Unknown card</h3></div><p class="meta">${esc(entry.setCode)} · ${esc(entry.number)}</p><div class="card-foot"><span class="owned-line">${needed} needed</span></div></article>`;
     const {title,subtitle}=splitCardName(card.name),finish=entry.finish==='foil'?'Foil':entry.finish==='any'?'Any finish':'';
     const have=host.hasInventory()?`${covered}/${needed} owned`:`${needed} in deck`,wanted=cardWanted(card,entry);
-    return `<article class="card browse-card ${host.hasInventory()&&covered>=needed?'owned':'unowned'}" data-lorcana-card="${esc(card.id)}" role="button" tabindex="0" aria-label="${esc(card.name)}, ${esc(have)}${finish?', '+finish:''}"><div class="card-art">${card.image?`<img src="${esc(card.image)}" alt="" loading="lazy" decoding="async">`:'<div class="card-preview">No image available</div>'}${finish||wanted?`<span class="card-badges">${finish?`<span class="version-badge">${finish}</span>`:''}${wantedBadge(wanted)}</span>`:''}</div><div class="card-heading${subtitle?' has-sub':''}"><h3>${esc(title)}</h3>${subtitle?`<p class="card-subtitle">${esc(subtitle)}</p>`:''}</div><p class="meta">${esc(card.setName)} · ${esc(card.identifier||card.number)}${card.rarity?' · '+esc(card.rarity):''}</p><div class="card-foot"><span class="owned-line">${esc(have)}</span>${inkIcons(card.color)}</div></article>`;
+    return `<article class="card browse-card ${host.hasInventory()&&covered>=needed?'owned':'unowned'}" data-lorcana-card="${esc(card.id)}" role="button" tabindex="0" aria-label="${esc(card.name)}, ${esc(have)}${finish?', '+finish:''}"><div class="card-art">${card.image?`<img src="${esc(card.image)}" alt="" loading="lazy" decoding="async">`:'<div class="card-preview">No image available</div>'}${finish||wanted?`<span class="card-badges">${finish?`<span class="version-badge">${finish}</span>`:''}${wantedBadge(wanted)}</span>`:''}</div><div class="card-heading${subtitle?' has-sub':''}"><h3>${esc(title)}</h3>${subtitle?`<p class="card-subtitle">${esc(subtitle)}</p>`:''}</div>${cardInfo(card)}<div class="card-foot"><span class="owned-line">${esc(have)}</span>${inkIcons(card.color)}</div></article>`;
   }
   function renderDetail(deck){
     const state=host.state(),owned=deckIsOwned(deck,state),completion=completionOf(deck),can=host.canEdit()&&host.stateAvailable();
@@ -102,10 +103,10 @@ export function setupLorcanaDecks(host){
       .sort((a,b)=>(order.get(a.card?.id)??1e9)-(order.get(b.card?.id)??1e9)||a.entry.finish.localeCompare(b.entry.finish));
     const ownedButton=`<button class="${owned?'secondary':'primary'}" type="button" data-deck-action="owned"${can&&!busy?'':' disabled'} aria-pressed="${owned}">${owned?'✓ Owned · tap to remove':'I own this deck'}</button>`;
     const mineButtons=isProductDeck(deck)?'':`<button class="secondary" type="button" data-deck-action="edit"${can&&!busy?'':' disabled'}>Edit</button><button class="secondary" type="button" data-deck-action="delete"${can&&!busy?'':' disabled'}>Delete</button>`;
-    const note=!can?`<p class="meta">${host.stateAvailable()?esc(host.message()||'Only the owners of this collection can change it.'):'Saving decks needs the latest database update.'}</p>`:'';
     const copyButton=isProductDeck(deck)?`<button class="secondary" type="button" data-deck-action="copy"${can&&!busy?'':' disabled'}>Copy as my deck</button>`:'';
     const listButton=`<button class="secondary" type="button" data-deck-action="export">Copy list</button>`;
     const wishlistButton=completion&&missing.length?`<button class="secondary" type="button" data-deck-action="wishlist"${host.canWishlist()&&!busy?'':' disabled'} title="${host.canWishlist()?'':'Needs an account and a connection'}">Add missing to wishlist…</button>`:'';
+    const note=(!can?`<p class="meta">${host.stateAvailable()?esc(host.message()||'Only the owners of this collection can change it.'):'Saving decks needs the latest database update.'}</p>`:'')+(wishlistButton&&!host.canWishlist()?'<p class="meta">Adding to a wishlist needs an account and a connection.</p>':'');
     const hint=owned&&completion&&!completion.complete&&missing.length?`<div class="deck-hint" role="status"><p>You marked this deck as owned, but ${completion.missing} of its ${completion.total} cards are not in this collection yet.</p><button class="secondary" type="button" data-deck-action="add-missing"${host.canEdit()&&!busy?'':' disabled'}>Add ${completion.missing} missing ${completion.missing===1?'copy':'copies'} to my collection</button></div>`:'';
     $('lorcanaDeckDetail').innerHTML=`<div class="deck-detail-head"><button class="secondary" type="button" data-deck-action="back">← All decks</button></div>
 <section class="deck-hero">${cover(deck)}<div class="deck-hero-text"><h2>${esc(deck.name)}</h2><p class="meta">${esc(deckTypeLabel(deck))}${deck.code?' · '+esc(deck.code):''} · ${deckSize(deck)} cards</p>${inkIcons(inks)}${date?`<p class="meta">${date}</p>`:''}${deck.description?`<p>${esc(deck.description)}</p>`:''}${deck.includes?.length?`<p class="meta">Includes the cards of ${deck.includes.map(part=>esc(part.name)).join(', ')} that share its inks.</p>`:''}

@@ -1,4 +1,4 @@
-import {MODE_LABEL} from './lorcana-wishlists.js?v=0.23.0';
+import {MODE_LABEL} from './lorcana-wishlists.js?v=0.25.0';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const HELP={need:'Need: any card of this character will do; Hunt hides it once the linked collection holds that many.',upgrade:'Upgrade: you want another copy even if you already own one.',collect:'Collect: Hunt shows every matching card the linked collection does not hold yet.'};

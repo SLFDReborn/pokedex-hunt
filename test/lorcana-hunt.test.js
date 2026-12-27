@@ -108,17 +108,27 @@ test('a card with several versions has one button; the popup lists the versions 
   matches:[match(C1,L1,'w1','need',1),match(C2,L1,'w1','need',1)],next:null})}});
  h.controller.setActive(true);await flush();
  const grid=h.node('lorcanaHuntGrid').innerHTML;
- assert.equal((grid.match(/<article/g)||[]).length,1);assert.equal((grid.match(/data-action=/g)||[]).length,1);assert.match(grid,/2 versions/);
+ assert.equal((grid.match(/<article/g)||[]).length,1);assert.equal((grid.match(/data-action=/g)||[]).length,1);assert.match(grid,/2 versions/);assert.doesNotMatch(grid,/variant-block/);assert.equal((grid.match(/Need ×1/g)||[]).length,1,'the want is listed once, not per version');assert.match(grid,/Set 1 \(Set 1\)/);assert.match(grid,/class="meta card-number">42</);assert.doesNotMatch(grid,/EN|Rare/);
  h.node('lorcanaHuntGrid').click(gridClick('found',family));
  assert.equal(h.node('lorcanaHuntFoundDialog').open,true);assert.equal(h.node('lorcanaHuntFoundVersionsRow').hidden,false);
  const versions=h.node('lorcanaHuntFoundVersions').innerHTML;
- assert.equal((versions.match(/type="radio"/g)||[]).length,2);assert.match(versions,new RegExp(`value="${C1}" checked`));assert.match(versions,/Set 2 ·/);
+ assert.equal((versions.match(/type="radio"/g)||[]).length,2);assert.match(versions,new RegExp(`value="${C1}" checked`));assert.match(versions,/Set 2 \(Set 2\)/);
  h.node('lorcanaHuntFoundVersions').change({target:{value:C2}});
  assert.match(h.node('lorcanaHuntFoundVersions').innerHTML,new RegExp(`value="${C2}" checked`));
  h.node('lorcanaHuntFoundFinish').value='foil';h.node('lorcanaHuntFoundFinish').change();
  h.node('lorcanaHuntFoundForm').submit({preventDefault(){}});await flush();
  const found=h.names('wishlist_found')[0][1];assert.deepEqual([found.p_want_id,found.p_card_id,found.p_finish],['w1',C2,'foil']);
 });
+test('filtering Hunt on a set shows the version from that set only',async t=>{
+ const family='ffffffff-ffff-4fff-8fff-ffffffffffff';
+ const h=harness(t,{handlers:{wishlist_hunt:()=>({cards:[payload(C1,'Elsa - Snow Queen','1','42',{familyId:family}),payload(C2,'Elsa - Snow Queen','2','7',{familyId:family})],
+  matches:[match(C1,L1,'w1','need',1),match(C2,L1,'w1','need',1)],next:null})}});
+ h.controller.setActive(true);await flush();
+ h.node('lorcanaHuntSet').value='2';h.node('lorcanaHuntSet').change();
+ const grid=h.node('lorcanaHuntGrid').innerHTML;
+ assert.match(grid,/Set 2 \(Set 2\)/);assert.doesNotMatch(grid,/Set 1/);assert.doesNotMatch(grid,/versions/);
+});
+
 test('owners accept or decline found cards and senders acknowledge feedback; unchecking a wishlist searches again',async t=>{
  const items=[{id:'f1',kind:'received',cardName:'Elsa',setName:'First',number:'42',image:null,finderName:'Sam',listName:'Elsa binder',targetLabel:'Exact card · Any finish',note:'In the shop'},{id:'f2',kind:'feedback',cardName:'Anna',status:'declined',reviewerName:'Ann',feedback:'Have it'}];
  const h=harness(t,{handlers:{wishlist_find_inbox:()=>({pendingCount:1,feedbackCount:1,items})}});

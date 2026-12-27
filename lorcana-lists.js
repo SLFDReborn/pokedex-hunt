@@ -1,6 +1,8 @@
-import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.23.0';
-import {fetchCollectionSnapshot} from './lorcana-collections.js?v=0.23.0';
-import {groupsOf,groupProgress,groupCover,groupRefOfWant,slug} from './card-groups.js?v=0.23.0';
+import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.25.0';
+import {fetchCollectionSnapshot} from './lorcana-collections.js?v=0.25.0';
+import {groupsOf,groupProgress,groupCover,groupRefOfWant,slug} from './card-groups.js?v=0.25.0';
+import {splitCardName} from './lorcana-catalogue.js?v=0.25.0';
+import {cardInfo} from './card-tile.js?v=0.25.0';
 
 const SELECTED_KEY=userId=>`dex-hunt-lorcana-list-v1:${userId}`;
 
@@ -47,17 +49,22 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup
     $('lorcanaListAccess').textContent=!signedIn?'':!list?(lists.length?'':'Create one to start collecting wants.')
       :list.permission==='owner'?(list.collectionId?`Hunt compares it with ${collectionName(list.collectionId)}${list.variants==='all'?' · master set':''}`:'No collection linked'):'View only';
   }
+  let cardIndex=null,indexedCatalogue=null;
+  const cardById=id=>{if(indexedCatalogue!==catalogue){indexedCatalogue=catalogue;cardIndex=new Map(catalogue.cards.map(item=>[item.id,item]));}return cardIndex.get(id);};
   const PENCIL='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17Z"/><path d="m14.5 7.5 3 3"/></svg>';
   // A want is a tile like those of the Decks and Characters views: the cards that stand for it, its name, how far along it is, and a small edit icon.
   function wantTile(want,canEdit){
     const ref=refs.get(want.id),done=progress.get(want.id),size=sizes.get(want.id),images=(covers.get(want.id)?.length?covers.get(want.id):[safeImage(want.image)]).filter(Boolean);
     const finish=want.finish?` · ${FINISH_LABEL[want.finish]||esc(want.finish)}`:'',label=esc(want.label);
     const cover=`<div class="deck-cover${images.length<2?' single':''}"${ref?' data-open-group':''}>${images.map(url=>`<img src="${esc(url)}" alt="" loading="lazy" decoding="async">`).join('')||'<span class="deck-cover-blank"></span>'}</div>`;
-    const title=ref?`<button type="button" class="lorcana-want-open" data-open-group aria-label="Show the cards of ${label}"><h3>${label}</h3></button>`:`<h3>${label}</h3>`;
+    const cardOf=want.kind==='card'&&catalogue?cardById(want.targetId):null;
+    const split=cardOf?splitCardName(want.label):null;
+    const title=ref?`<button type="button" class="lorcana-want-open" data-open-group aria-label="Show the cards of ${label}"><h3>${label}</h3></button>`:split?`<div class="card-heading${split.subtitle?' has-sub':''}"><h3>${esc(split.title)}</h3>${split.subtitle?`<p class="card-subtitle">${esc(split.subtitle)}</p>`:''}</div>`:`<h3>${label}</h3>`;
     const badge=want.mode==='collect'?'Collect':`${MODE_LABEL[want.mode]} ×${want.quantity}`;
     const meter=done?`<div class="deck-progress" role="img" aria-label="${done.percent}% collected"><span style="width:${done.percent}%"></span></div>`:'';
     const edit=owner()?`<button type="button" class="want-edit" data-action="edit" aria-label="Edit ${label}"${canEdit?'':' disabled'}>${PENCIL}</button>`:'';
-    return `<article class="deck-tile lorcana-want-tile" data-want="${esc(want.id)}">${edit}${cover}<div class="deck-body">${title}<p class="meta">${esc(want.detail)}${finish}${size?` · ${size} ${size===1?'card':'cards'}`:''}</p>${meter}<div class="card-foot"><span class="owned-line">${done?`${done.owned} / ${done.total} · ${done.percent}%`:''}</span><span class="lorcana-mode ${esc(want.mode)}">${badge}</span></div></div></article>`;
+    const info=cardOf?`${cardInfo(cardOf)}${want.finish?`<p class="meta">${FINISH_LABEL[want.finish]||esc(want.finish)}</p>`:''}`:`<p class="meta">${esc(want.detail)}${finish}${size?` · ${size} ${size===1?'card':'cards'}`:''}</p>`;
+    return `<article class="deck-tile lorcana-want-tile" data-want="${esc(want.id)}">${edit}${cover}<div class="deck-body">${title}${info}${meter}<div class="card-foot"><span class="owned-line">${done?`${done.owned} / ${done.total} · ${done.percent}%`:''}</span><span class="lorcana-mode ${esc(want.mode)}">${badge}</span></div></div></article>`;
   }
   function renderWants(){
     const holder=$('lorcanaWants');
@@ -97,11 +104,12 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup
   async function loadProgress(){
     refs=new Map();progress=new Map();covers=new Map();sizes=new Map();
     const token=generation,shown=list;
-    if(!shown||!shown.wants.some(want=>want.kind!=='card'))return;
+    if(!shown||!shown.wants.length)return;
     try{
       const wantsCollect=!!shown.collectionId&&shown.wants.some(want=>want.mode==='collect');
       const [cat,inventory]=await Promise.all([loadCatalogue(),wantsCollect?fetchCollectionSnapshot(rpc,shown.collectionId).catch(()=>null):null]);
       if(!current(token)||list!==shown||!cat)return;
+      catalogue=catalogue||cat;
       const copies=new Map();
       for(const row of inventory?.entries||[])copies.set(row.cardId,(copies.get(row.cardId)||0)+row.quantity);
       for(const want of shown.wants){
