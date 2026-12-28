@@ -1,6 +1,6 @@
 # Data model
 
-Status: **implemented through migration 038** (see [section 12](#12-implementation-status)). Sections 1–11 are the original design, kept as the reference for why things are shaped this way; where implementation deviated, section 12 says so. Remaining design items: retiring the legacy-named RPC wrappers and the binders extension (section 13). This model replaced the Pokémon-only `public.catalogue_*` / `species_wants` / `exact_card_wants` tables and the Lorcana JSON inventory with one model for every trading card game (TCG).
+Status: **implemented through migration 039** (see [section 12](#12-implementation-status)). Sections 1–11 are the original design, kept as the reference for why things are shaped this way; where implementation deviated, section 12 says so. Remaining design items: retiring the legacy-named RPC wrappers and the binders extension (section 13). This model replaced the Pokémon-only `public.catalogue_*` / `species_wants` / `exact_card_wants` tables and the Lorcana JSON inventory with one model for every trading card game (TCG).
 
 ## 1. Principles
 
@@ -595,7 +595,16 @@ Migration 037 (`202612270037_collection_decks.sql`) adds `collection.deck_state`
 
 Migration 038 (`202612270038_collection_decks_custom.sql`) adds `collection.deck_is_valid(jsonb)` and replaces `collection_decks_save` so every deck in the state is validated: `{id (uuid), game 'lorcana', name (trimmed, 1–80), description (≤500), addedAt/updatedAt (UTC timestamps), owned (boolean), cover (≤2 distinct card IDs), entries:[{externalId (LorcanaJSON id), finish 'normal'|'foil'|'any', quantity 1–60}]}` with no extra keys, no duplicate (card, finish) entries and **at most 60 copies in all**; deck ids are unique and a state holds at most 100 decks. A failed check raises `check_violation` ("Invalid deck"). Cards are named by LorcanaJSON id rather than card UUID so a deck means the same in every collection, in backups and in the local collection. Tests: `scripts/test-collection-decks-database.mjs`.
 
+### Stage 4j: Pokémon Characters and Decks (migration 039)
+
+Migration 039 (`202612280039_pokemon_species_decks.sql`) makes the deck document of 037/038 hold the decks of every game, because a collection is not tied to a game. `collection.deck_is_valid` now takes `game` `lorcana` or `pokemon`: a Pokémon deck is `{id, game:'pokemon', name, description, addedAt, updatedAt, owned, cover (≤2 distinct card UUIDs), entries:[{cardId (catalogue card UUID, one printing in one language), finish 'any' or a finish code, quantity 1–60}]}`, again with **at most 60 copies in all**; Lorcana decks keep their rules. Three read functions are new: `collection_species(collection, language)` lists every Pokémon species that has cards with the card count and how many of those cards the collection holds (one count per card, in any finish; unlisted cards count only when owned) and a representative image; `collection_species_cards(collection, species, language, ownership, limit, offset)` pages the cards of one species like `collection_search` (oldest set first, copies owned per finish); `collection_cards(collection, card ids)` returns at most 120 cards in the order asked with their copies, which is what a deck page shows. All need membership; none changes data. Completion of a species counts printings (every printing is its own card). Tests: `scripts/test-pokemon-species-decks-database.mjs` (118 checks in all).
+
 ## 13. Future extension: binders (not in the first migration)
+
+The original ideas below are historical. The current product decisions and
+implementation phases are in [POKEDEX_HUNT_PLAN.md](POKEDEX_HUNT_PLAN.md).
+In that plan Collect uses ownership by default, binder requirements surface as
+linked Needs, and collections become game-specific.
 
 The model deliberately leaves room, without changes to the tables above:
 

@@ -9,6 +9,7 @@ import {testWishlistMirror} from './test-wishlist-database.mjs';
 import {testCollectionApi} from './test-collection-database.mjs';
 import {testCollectionDecks} from './test-collection-decks-database.mjs';
 import {testCollectionSearch} from './test-collection-search-database.mjs';
+import {testPokemonSpeciesDecks} from './test-pokemon-species-decks-database.mjs';
 import {testCatalogPack} from './test-catalog-pack-database.mjs';
 import {testWishlistLists} from './test-wishlist-lists-database.mjs';
 import {testWishlistWants} from './test-wishlist-wants-database.mjs';
@@ -218,6 +219,7 @@ try {
   await testWishlistGames({admin,actor,check,alice,bob,claire,outsider,applyGames:async()=>admin.query(await readFile(join('supabase/migrations',games),'utf8')),applyImages:async()=>admin.query(await readFile(join('supabase/migrations',images),'utf8'))});
   await testLorcanaHunt({admin,actor,check,alice,bob,claire,outsider,applyHunt:async()=>admin.query(await readFile(join('supabase/migrations',huntMigration),'utf8'))});
     await testCatalogImages({admin,actor,check,alice,bob});
+  await testPokemonSpeciesDecks({admin,actor,check,alice,bob,claire,outsider});
   await testCardVariants({admin,actor,check,alice,bob,claire,outsider,applyVariants:async()=>admin.query(await readFile(join('supabase/migrations',variantsMigration),'utf8'))});
   await check('Hunt cards carry their energy types once migration 036 is applied', async () => {
     await admin.query(await readFile(join('supabase/migrations',typesMigration),'utf8'));

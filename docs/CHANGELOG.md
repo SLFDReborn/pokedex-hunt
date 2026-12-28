@@ -2,6 +2,15 @@
 
 Newest first. Version numbers follow `npm run version:set`; several patch versions are often committed together. "Migration" means a SQL file in `supabase/migrations/` that David applies by hand (see [SUPABASE_SETUP.md](SUPABASE_SETUP.md)).
 
+## 0.26 — Pokémon Characters and Decks
+
+### 0.26.0 · 2026-12-28
+**Apply migration 039 before deploying** (it needs 038).
+- **Characters** (Pokémon species) in the Database and Collection tabs: a tile per species with its picture, Pokédex number and completion, a species page with all its cards, search by name or number and four sorts.
+- **Decks** for Pokémon in both tabs: build decks of up to 60 cards from the database search, pick the two cards for the picture, mark a deck as owned, see how much of it the collection covers, copy it as a text list. Collection shows the owned ones. Decks are saved in the collection's deck document, now shared by both games; the Lorcana screens ignore Pokémon decks and keep them when they save.
+- Migration 039 adds `collection_species`, `collection_species_cards` and `collection_cards` and lets `collection_decks_save` accept Pokémon decks. The Pokémon screen shares one card object per card between the grid, the species pages and the decks, so a copy added in the popup shows everywhere.
+- Not included: published Pokémon decks, wishlist actions on these views, deck list import, Franchise/Set views.
+
 ## 0.25 — Layout polish
 
 ### 0.25.0 · 2026-12-27

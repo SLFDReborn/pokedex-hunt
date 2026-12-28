@@ -21,6 +21,7 @@ The app is static HTML/CSS and browser ES modules, with no build step or runtime
 | catalog-search.js, catalogue-cache.js | Catalogue discovery/search over the index; expiring index requests, revision refresh batches, metadata merge. |
 | model.js, database.js | Local catalogue model (species parsing, filtering, matching) and IndexedDB snapshot for local-only/offline metadata. |
 | images.js / image-policy.js | Scan resolution/cache management; source/language/revision identity of image URLs. |
+| pokemon-species.js / pokemon-species-core.js, pokemon-decks.js / pokemon-deck-builder.js / pokemon-deck-core.js, pokemon-tile.js | Pokémon Characters (species) and Decks views of both tabs: the species list and page, the gallery, deck page and builder dialog; the cores (species search and sort, copy limits, completion, cover, text list) are pure. They share one card object per card with `pokemon-collection.js`, which also hosts the views (`lorcana-views.js` serves both games). |
 | pokemon-collection.js / pokemon-collection-core.js | Pokémon Collection tab; core holds finish mapping, import planning (`planOwned`, skip reasons, idle rows), backup v2 and exports (pure). |
 | dextcg-core.js / dextcg-import.js | DexTCG CSV parsing and matching (pure): English by set name + number + name, other languages by set code/alias + number narrowed by printed total, plus the older-set fallbacks; popup for the wishlist import. |
 | collection-sharing.js | Collection picker, create, rename and sharing dialogs shared by both games (elements found by id prefix). |

@@ -20,6 +20,15 @@ The database direction (one catalogue, collection, wishlist and account domain f
 
 ## Open work
 
+### Pokedex completion plan
+
+[POKEDEX_HUNT_PLAN.md](POKEDEX_HUNT_PLAN.md) records the agreed direction and
+phased implementation for game-specific collections with one wishlist each,
+owned/reserved/available counts, active decks and custom binders, constrained
+Needs and sticky manual completion. The Pokedex binder template remains a
+future to-do to discuss after the necessary tools are built. This plan supersedes
+the older copies-in-binders candidate below; it is not shipped functionality.
+
 ### Near term
 
 1. **Phone and browser acceptance** of everything added in 0.13.x (Lorcana wishlists and Hunt, Pokémon Collection, language switching, pack imports). Only automated tests and one local visual check exist.

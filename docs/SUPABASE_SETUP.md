@@ -81,6 +81,9 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 36. `supabase/migrations/202612210036_hunt_card_types.sql`
 37. `supabase/migrations/202612270037_collection_decks.sql`
 38. `supabase/migrations/202612270038_collection_decks_custom.sql`
+39. `supabase/migrations/202612280039_pokemon_species_decks.sql`
+
+Migration 039 adds the Pokémon Characters and Decks views (see [the data model](DATA_MODEL.md#stage-4j-pokémon-characters-and-decks-migration-039)). It replaces `collection.deck_is_valid` so the deck document also accepts Pokémon decks, and adds three read functions: `collection_species`, `collection_species_cards` and `collection_cards`. Apply it after 038 and **before** deploying the client that shows those tabs; until then the Pokémon Decks tab says it needs the latest database update and Characters reports an error. A client older than this release cannot read a document that holds a Pokémon deck, so update the app together with the migration.
 
 Migration 038 makes the server check the decks people build (shape, name, finishes, at most 60 cards, cover, unique ids; see [the data model](DATA_MODEL.md#stage-4i-built-decks-migration-038)). It adds `collection.deck_is_valid` and replaces `collection_decks_save` in place (same signature and grants). Apply it after 037 and **before** deploying the client that builds decks.
 

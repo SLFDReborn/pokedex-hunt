@@ -1,27 +1,27 @@
-import {setupLorcana} from './lorcana.js?v=0.25.0';
-import {setupCardDetail} from './card-detail.js?v=0.25.0';
-import {createMultiSelect} from './multiselect.js?v=0.25.0';
-import {autoLoadMore} from './auto-more.js?v=0.25.0';
-import {energyIcon,pokemonTypeIcons,ENERGY_TYPES,TIER_OPTIONS,rarityTierOf,passesAny,energyCodesOf} from './card-filters.js?v=0.25.0';
-import {setupLorcanaLists} from './lorcana-lists.js?v=0.25.0';
-import {setupLorcanaHunt} from './lorcana-hunt.js?v=0.25.0';
-import {foldFilters} from './filter-fold.js?v=0.25.0';
-import {setupPokemonCollection} from './pokemon-collection.js?v=0.25.0';
-import {imageDisplayUrl} from './image-policy.js?v=0.25.0';
-import {refreshSavedCards,mergeCatalogueMetadata} from './catalogue-cache.js?v=0.25.0';
-import {exactIdentity,exactKey,decodeCollectionBackup,mergeCollection} from './collection.js?v=0.25.0';
-import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.25.0';
-import {demo} from './demo.js?v=0.25.0';
-import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.25.0';
-import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue,clearSavedImages} from './images.js?v=0.25.0';
-import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.25.0';
-import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.25.0';
-import {sharedCatalogueIndex,sharedCardsByIds,searchSharedCards,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex,pokemonCatalogueLanguages,languageName} from './shared-catalogue.js?v=0.25.0';
-import {setupCatalogDatabaseAdmin} from './catalog-admin.js?v=0.25.0';
-import {setupSocialFinds} from './social-finds.js?v=0.25.0';
-import {setupDexImport} from './dextcg-import.js?v=0.25.0';
-import {createSharingLoader} from './list-sharing.js?v=0.25.0';
-import {setupTestAccounts} from './test-accounts.js?v=0.25.0';
+import {setupLorcana} from './lorcana.js?v=0.26.0';
+import {setupCardDetail} from './card-detail.js?v=0.26.0';
+import {createMultiSelect} from './multiselect.js?v=0.26.0';
+import {autoLoadMore} from './auto-more.js?v=0.26.0';
+import {energyIcon,pokemonTypeIcons,ENERGY_TYPES,TIER_OPTIONS,rarityTierOf,passesAny,energyCodesOf} from './card-filters.js?v=0.26.0';
+import {setupLorcanaLists} from './lorcana-lists.js?v=0.26.0';
+import {setupLorcanaHunt} from './lorcana-hunt.js?v=0.26.0';
+import {foldFilters} from './filter-fold.js?v=0.26.0';
+import {setupPokemonCollection} from './pokemon-collection.js?v=0.26.0';
+import {imageDisplayUrl} from './image-policy.js?v=0.26.0';
+import {refreshSavedCards,mergeCatalogueMetadata} from './catalogue-cache.js?v=0.26.0';
+import {exactIdentity,exactKey,decodeCollectionBackup,mergeCollection} from './collection.js?v=0.26.0';
+import {pad,sprite,parseNumbers,applyWants,decodeBackup,encodeBackup,mergeWants,matches,sortResults,physicalCatalogue,groupSets,setSeriesCode,normalizeCard} from './model.js?v=0.26.0';
+import {demo} from './demo.js?v=0.26.0';
+import {loadDb,storeDb,fullUpdate,targetedUpdate,pool,get} from './database.js?v=0.26.0';
+import {resolveCardImage,loadImage,saveVerifiedImage,MissingScanError,createImageQueue,clearSavedImages} from './images.js?v=0.26.0';
+import {createSyncEngine,isSupabaseConfigured,signInWithGoogle,authenticatedRpc} from './supabase-sync.js?v=0.26.0';
+import {searchIndex,searchCardBriefs,cardSearchPage,fold} from './catalog-search.js?v=0.26.0';
+import {sharedCatalogueIndex,sharedCardsByIds,searchSharedCards,huntSharedCards,setupCatalogueAdmin,clearCatalogueIndex,pokemonCatalogueLanguages,languageName} from './shared-catalogue.js?v=0.26.0';
+import {setupCatalogDatabaseAdmin} from './catalog-admin.js?v=0.26.0';
+import {setupSocialFinds} from './social-finds.js?v=0.26.0';
+import {setupDexImport} from './dextcg-import.js?v=0.26.0';
+import {createSharingLoader} from './list-sharing.js?v=0.26.0';
+import {setupTestAccounts} from './test-accounts.js?v=0.26.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const trustedUrl=s=>{try{const u=new URL(s);return u.protocol==='https:'?u.href:'./icon.svg'}catch{return './icon.svg'}};
@@ -59,7 +59,7 @@ const lorcana=setupLorcana({rpc:authenticatedRpc,notify,getAccount:lorcanaAccoun
 const lorcanaLists=setupLorcanaLists({rpc:authenticatedRpc,notify,getAccount:lorcanaAccount,loadCatalogue:()=>lorcana.loadCatalogue(),openGroup:(ref,collectionId,variants)=>{lorcana.prepareGroup(ref,collectionId,variants);openTab('database');pushRoute()}});
 const lorcanaHunt=setupLorcanaHunt({rpc:authenticatedRpc,notify,getAccount:lorcanaAccount});
 foldFilters(document.querySelector('#lorcanaCardsPanel .browse-filters'));foldFilters(document.getElementById('lorcanaHuntSearch').parentElement);
-const pokemonCollection=setupPokemonCollection({rpc:authenticatedRpc,notify,getAccount:lorcanaAccount,cardDetail,
+const pokemonCollection=setupPokemonCollection({rpc:authenticatedRpc,notify,getAccount:lorcanaAccount,cardDetail,onRoute:()=>pushRoute(),
  wishlist:{load:()=>pokemonWishlistTargets(),add:(listId,priority,card)=>addPokemonCardToList(listId,priority,card)},
  catalogue:{index:(language='en')=>sharedCatalogueIndex(false,language),searchCards:searchSharedCards,cardsByExternalIds:sharedCardsByIds,languages:pokemonCatalogueLanguages,languageName}});
 const currentGame=()=>document.body.dataset.game==='lorcana'?'lorcana':'pokemon';
@@ -142,11 +142,11 @@ document.querySelectorAll('.bottom-nav [data-tab]').forEach(button=>button.oncli
 // The address mirrors the game and tab (#lorcana/catalog), so reloads, links and the back button return to the same screen.
 let routing=false;
 const ROUTE=/^#(pokemon|lorcana)\/(database|collection|catalog|shop|manage)(?:\/(decks|characters|franchises|sets|inks|types|subtypes)(?:\/([^/]+))?)?$/;
-function pushRoute(){if(routing)return;const tab=document.body.dataset.tab,suffix=currentGame()==='lorcana'&&(tab==='database'||tab==='collection')?lorcana.route():'';const hash=`#${currentGame()}/${tab}${suffix}`;if(location.hash!==hash)history.pushState(null,'',hash)}
+function pushRoute(){if(routing)return;const tab=document.body.dataset.tab,suffix=tab==='database'||tab==='collection'?(currentGame()==='lorcana'?lorcana:pokemonCollection).route():'';const hash=`#${currentGame()}/${tab}${suffix}`;if(location.hash!==hash)history.pushState(null,'',hash)}
 function applyRoute(){
  const match=ROUTE.exec(location.hash);if(!match)return;
  routing=true;
- try{if(currentGame()!==match[1])setGame(match[1]);openTab(match[2]);if(match[1]==='lorcana'&&(match[2]==='database'||match[2]==='collection'))lorcana.open(match[3]||'cards',match[4]?decodeURIComponent(match[4]):'')}finally{routing=false}
+ try{if(currentGame()!==match[1])setGame(match[1]);openTab(match[2]);if(match[2]==='database'||match[2]==='collection')(match[1]==='lorcana'?lorcana:pokemonCollection).open(match[3]||'cards',match[4]?decodeURIComponent(match[4]):'',match[2])}finally{routing=false}
 }
 window.addEventListener('popstate',applyRoute);
 document.querySelectorAll('[data-catalog-tab]').forEach(button=>{button.onclick=()=>selectCatalogTab(button.dataset.catalogTab);button.onkeydown=event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const tab=event.key==='Home'?'wants':event.key==='End'?'exact':catalogTab==='wants'?'exact':'wants';selectCatalogTab(tab);$(tab==='wants'?'pokemonTab':'cardsTab').focus()}}});

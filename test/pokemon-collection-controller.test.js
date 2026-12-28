@@ -21,8 +21,8 @@ function harness(t,{account={userId:'a'},handlers={},catalogue={}}={}){
  const originals=new Map();
  const setGlobal=(key,value)=>{originals.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});};
  t.after(()=>{for(const [key,descriptor] of originals){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}});
- setGlobal('document',{getElementById:node,createElement:()=>({click(){}})});
- setGlobal('window',{addEventListener(){}});
+ setGlobal('document',{getElementById:node,querySelectorAll:()=>[],createElement:()=>({click(){}})});
+ setGlobal('window',{addEventListener(){},scrollTo(){}});
  setGlobal('navigator',{onLine:true});
  setGlobal('localStorage',{getItem:key=>values.has(key)?values.get(key):null,setItem:(key,value)=>values.set(key,String(value)),removeItem:key=>values.delete(key)});
  setGlobal('URL',Object.assign(function(){},{createObjectURL:blob=>{downloads.push(blob);return 'blob:test';},revokeObjectURL(){}}));
@@ -182,4 +182,97 @@ test('exports read every owned card from the database, and signed-out or local v
  // Coming back to the tab keeps what was loaded; Refresh reloads.
  const before=h.calls.length;h.controller.setActive(false);h.controller.setActive(true);await flush();
  assert.equal(h.calls.length,before);h.node('pcolRefresh').onclick();await flush();assert.equal(h.names('collection_list_mine').length,2);
+});
+
+// ---- Characters (species) and Decks
+const SPECIES_ID='ffffffff-ffff-4fff-8fff-ffffffffffff';
+const species=(name,code,cards,owned)=>({id:code==='25'?SPECIES_ID:'f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2',code,sortKey:Number(code),name,cardCount:cards,ownedCount:owned,image:'https://img.test/'+code+'.png'});
+const speciesCard=(id,external,name,finishes,owned)=>({...payload(id,external,name,finishes,owned),subjects:[{id:SPECIES_ID,kind:'species',code:'25',name:'Pikachu'}]});
+const DECK_ID='dddddddd-dddd-4ddd-8ddd-dddddddddddd',STAMP='2026-12-28T10:00:00.000Z',U3='33333333-3333-4333-8333-333333333333',U4='44444444-4444-4444-8444-444444444444';
+const deck=(extra={})=>({id:DECK_ID,game:'pokemon',name:'Pika rush',description:'Fast and cheap',addedAt:STAMP,updatedAt:STAMP,owned:true,cover:[U3],entries:[{cardId:U3,finish:'any',quantity:4},{cardId:U4,finish:'holo',quantity:2}],...extra});
+const deckCards={cards:[payload(U3,'sv1-9','Pikachu ex',['normal','reverse'],{normal:2}),payload(U4,'sv1-10','Raichu ex',['holo'],{holo:1})]};
+const click=(selector,dataset)=>({target:{closest:s=>s===selector?{dataset}:null}});
+
+test('Characters lists the species with their completion; a species page loads its cards and follows copies added in the popup',async t=>{
+ const h=harness(t,{handlers:{collection_species:()=>[species('Pikachu','25',2,1),species('Bulbasaur','1',3,0)],
+  collection_species_cards:()=>({permission:'owner',total:2,cards:[speciesCard(U1,'sv1-7','Pikachu',['normal'],{}),speciesCard(U2,'sv1-8','Raichu',['holo'],{holo:1})]}),
+  collection_adjust_item:args=>({cardId:args.p_card_id,finish:args.p_finish,quantity:1,version:1})}});
+ h.controller.setActive(true);await flush();
+ h.controller.open('characters','','database');await flush();
+ assert.equal(h.node('pcolGroupsPanel').hidden,false);assert.equal(h.node('pcolCardsPanel').hidden,true);assert.equal(h.controller.route(),'/characters');
+ assert.deepEqual(h.names('collection_species')[0][1],{p_collection_id:COL_A,p_language:null});
+ let list=h.node('pspeciesGrid').innerHTML;
+ assert.match(list,/Pikachu/);assert.match(list,/#0025 · 2 cards/);assert.match(list,/1 \/ 2 · 50%/);assert.match(list,/Bulbasaur/);assert.match(h.node('pspeciesResults').textContent,/2 characters · counting Family/);
+ h.node('pspeciesSearch').value='bulba';h.node('pspeciesSearch').input();assert.doesNotMatch(h.node('pspeciesGrid').innerHTML,/Pikachu/);h.node('pspeciesSearch').value='';h.node('pspeciesSearch').input();
+ // The Collection tab only lists the species it holds a card of.
+ h.controller.setMode('collection');h.controller.open('characters','','collection');await flush();assert.doesNotMatch(h.node('pspeciesGrid').innerHTML,/Bulbasaur/);assert.match(h.node('pspeciesGrid').innerHTML,/Pikachu/);
+ h.controller.setMode('database');await flush();assert.match(h.node('pspeciesGrid').innerHTML,/Bulbasaur/);
+ h.node('pspeciesGrid').click(click('[data-open-species]',{openSpecies:'25'}));await flush();
+ assert.equal(h.controller.route(),'/characters/25');assert.equal(h.node('pspeciesDetail').hidden,false);
+ const asked=h.names('collection_species_cards')[0][1];
+ assert.deepEqual([asked.p_collection_id,asked.p_subject_id,asked.p_ownership,asked.p_offset],[COL_A,SPECIES_ID,'all',0]);
+ const page=h.node('pspeciesDetail').innerHTML;
+ assert.match(page,/<h2>Pikachu<\/h2>/);assert.match(page,/<strong>50%<\/strong> · 1 of 2 in Family/);assert.match(page,/data-card="1111/);assert.match(page,/data-card="2222/);assert.match(page,/data-species-filter/);
+ // Adding the first copy of Pikachu completes the species: the page and its counts follow without asking again.
+ h.node('pspeciesDetail').click(tile(U1));assert.equal(h.detail.view.title,'Pikachu');
+ await h.detail.view.adjust('normal',1);await flush();
+ assert.match(h.node('pspeciesDetail').innerHTML,/<strong>100%<\/strong> · 2 of 2 in Family · complete/);assert.equal(h.names('collection_species').length,1);
+ h.node('pspeciesDetail').click(click('[data-species-action="back"]',{}));await flush();
+ assert.equal(h.controller.route(),'/characters');assert.match(h.node('pspeciesGrid').innerHTML,/2 \/ 2 · 100%/);
+ // A species filter reloads the page with the ownership asked for.
+ h.node('pspeciesGrid').click(click('[data-open-species]',{openSpecies:'25'}));await flush();
+ h.node('pspeciesDetail').change({target:{closest:s=>s==='[data-species-filter]'?{value:'missing'}:null}});await flush();
+ assert.equal(h.names('collection_species_cards').at(-1)[1].p_ownership,'missing');
+});
+
+test('Decks lists the decks built in the collection with their completion; owners mark them owned, viewers only look',async t=>{
+ const saves=[];
+ const handlers={collection_decks_get:()=>({revision:2,state:{ownedProducts:{},decks:[deck(),{...deck({id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',name:'Lorcana one',game:'lorcana',cover:['1'],entries:[{externalId:'1',finish:'any',quantity:4}]})}]}}),
+  collection_cards:()=>deckCards,collection_decks_save:args=>{saves.push(args);return {revision:args.p_expected_revision+1,state:args.p_state};}};
+ const h=harness(t,{handlers});h.controller.setActive(true);await flush();
+ h.controller.open('decks','','database');await flush();
+ assert.equal(h.node('pcolDecksPanel').hidden,false);assert.deepEqual(h.names('collection_cards')[0][1].p_card_ids.sort(),[U3,U4].sort());
+ const gallery=h.node('pdeckGrid').innerHTML;
+ assert.match(gallery,/Pika rush/);assert.doesNotMatch(gallery,/Lorcana one/);assert.match(gallery,/6 cards/);assert.match(gallery,/50% in collection/);assert.match(gallery,/Owned/);
+ h.node('pdeckGrid').click(click('[data-open-deck]',{openDeck:DECK_ID}));await flush();
+ assert.equal(h.controller.route(),'/decks/'+DECK_ID);
+ const page=h.node('pdeckDetail').innerHTML;
+ assert.match(page,/<h2>Pika rush<\/h2>/);assert.match(page,/Fast and cheap/);assert.match(page,/<strong>50%<\/strong> in this collection · 3 of 6 cards/);assert.match(page,/2 of 4 owned/);assert.match(page,/1 of 2 owned · Holo/);assert.match(page,/Owned · tap to remove/);
+ h.node('pdeckDetail').click(click('[data-deck-action]',{deckAction:'owned'}));await flush();
+ assert.deepEqual([saves.length,saves[0].p_expected_revision,saves[0].p_state.decks.map(item=>[item.name,item.owned])],[1,2,[['Pika rush',false],['Lorcana one',true]]],'the other game\'s deck is saved along unchanged');
+ assert.match(h.node('pdeckDetail').innerHTML,/I own this deck/);
+ // The Collection tab shows owned decks only.
+ h.controller.setMode('collection');h.controller.open('decks','','collection');await flush();
+ assert.match(h.node('pdeckResults').textContent,/0 decks/,'the deck was just marked as not owned');
+ // A viewer cannot change anything.
+ const viewer=harness(t,{handlers:{...handlers,collection_list_mine:()=>[collections[1]],collection_search:()=>({...search,permission:'viewer'})}});
+ viewer.controller.setActive(true);await flush();viewer.controller.open('decks',DECK_ID,'database');await flush();
+ assert.equal(viewer.node('pdeckNew').disabled,true);assert.match(viewer.node('pdeckDetail').innerHTML,/data-deck-action="owned" disabled/);assert.match(viewer.node('pdeckDetail').innerHTML,/View only/);
+});
+
+test('a new deck is built from the database search, keeps at most 60 cards and is saved as a Pokémon deck in the collection\'s document',async t=>{
+ const saves=[];
+ const h=harness(t,{handlers:{collection_decks_get:()=>({revision:0,state:{ownedProducts:{},decks:[]}}),collection_cards:()=>({cards:[]}),
+  collection_decks_save:args=>{saves.push(args);return {revision:1,state:args.p_state};}}});
+ h.controller.setActive(true);await flush();h.controller.open('decks','','database');await flush();
+ assert.match(h.node('pdeckGrid').innerHTML,/No decks yet/);assert.equal(h.node('pdeckNew').disabled,false);
+ h.node('pdeckNew').click();assert.equal(h.node('pdeckBuilderDialog').open,true);assert.equal(h.node('pdeckBuilderTitle').textContent,'New deck');
+ h.node('pdeckBuilderSearch').value='pika';h.node('pdeckBuilderSearch').input();await new Promise(resolve=>setTimeout(resolve,380));await flush();
+ const searched=h.names('collection_search').at(-1)[1];assert.deepEqual([searched.p_query,searched.p_ownership,searched.p_language,searched.p_limit],['pika','all',null,24]);
+ assert.match(h.node('pdeckBuilderResults').innerHTML,/Pikachu/);assert.match(h.node('pdeckBuilderResults').innerHTML,/Reverse holo/);
+ const add=(id,finish)=>h.node('pdeckBuilderResults').click({target:{closest:s=>s==='[data-add]'?{closest:()=>({dataset:{cardId:id},querySelector:()=>({value:finish})})}:null}});
+ add(U1,'any');add(U1,'any');add(U2,'holo');
+ assert.equal(h.node('pdeckBuilderCount').textContent,'3 / 60 cards');assert.match(h.node('pdeckBuilderCards').innerHTML,/Pikachu/);
+ for(let i=0;i<60;i++)add(U1,'any');assert.equal(h.node('pdeckBuilderCount').textContent,'60 / 60 cards');assert.match(h.node('pdeckBuilderStatus').textContent,/at most 60/);assert.match(h.node('pdeckBuilderWarnings').textContent,/Pikachu \(\d+\)/);
+ h.node('pdeckBuilderCards').click({target:{closest:s=>s==='[data-act]'?{tagName:'BUTTON',dataset:{act:'remove'},closest:()=>({dataset:{cardId:U1,finish:'any'}})}:null}});
+ assert.equal(h.node('pdeckBuilderCount').textContent,'1 / 60 cards');
+ h.node('pdeckBuilderName').value='  Raichu pile  ';h.node('pdeckBuilderDescription').value='';h.node('pdeckBuilderOwned').checked=true;
+ h.node('pdeckBuilderForm').submit({preventDefault(){}});await flush();
+ assert.equal(saves.length,1);const saved=saves[0].p_state.decks[0];
+ assert.deepEqual([saves[0].p_expected_revision,saved.game,saved.name,saved.owned,saved.entries],[0,'pokemon','Raichu pile',true,[{cardId:U2,finish:'holo',quantity:1}]]);
+ assert.equal(h.node('pdeckBuilderDialog').open,false);assert.equal(h.controller.route(),'/decks/'+saved.id);
+ // Decks need the database update: without it the view says so instead of failing.
+ const old=harness(t,{handlers:{collection_decks_get:()=>{throw Object.assign(Error('function not found'),{code:'PGRST202'});}}});
+ old.controller.setActive(true);await flush();old.controller.open('decks','','database');await flush();
+ assert.match(old.node('pdeckStatus').textContent,/latest database update/);assert.equal(old.node('pdeckNew').disabled,true);
 });

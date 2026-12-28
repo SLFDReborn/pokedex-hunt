@@ -14,30 +14,42 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const STAMP = /^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$/;
 const EXTERNAL = /^[0-9]{1,9}$/;
 const DECK_KEYS = ['id', 'game', 'name', 'description', 'addedAt', 'updatedAt', 'owned', 'cover', 'entries'];
+// One collection can hold the cards of every game, so its deck document holds the decks of every game. Each game names its cards its own way:
+// Lorcana by LorcanaJSON ID, Pokémon by the catalogue's card UUID (a printing in one language).
+export const DECK_GAMES = {
+  lorcana: {key: 'externalId', card: EXTERNAL, finish: value => DECK_FINISHES.includes(value)},
+  pokemon: {key: 'cardId', card: ID, finish: value => value === 'any' || /^[a-z0-9_]{1,20}$/.test(value)}
+};
+export const deckEntryKey = game => (DECK_GAMES[game] || DECK_GAMES.lorcana).key;
 
-// A deck people build: {id, game, name, description, addedAt, updatedAt, owned, cover:[<2 card ids>], entries:[{externalId, finish, quantity}]}.
-// Entries name a card by its LorcanaJSON ID (the same in every collection and in the local catalogue); finish is 'any' when either will do.
+// A deck people build: {id, game, name, description, addedAt, updatedAt, owned, cover:[<2 card ids>], entries:[{externalId|cardId, finish, quantity}]}.
+// Lorcana entries name a card by its LorcanaJSON ID (the same in every collection and in the local catalogue), Pokémon entries by its UUID;
+// finish is 'any' when either will do.
 export function validDeck(value) {
   const fail = () => { throw Error('Invalid deck.'); };
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !DECK_KEYS.includes(key))) fail();
+  const rules = DECK_GAMES[value.game];
+  if (!rules) fail();
   const name = typeof value.name === 'string' ? value.name.trim() : '';
-  if (!ID.test(value.id) || value.game !== 'lorcana' || !name || name.length > MAX_NAME || typeof value.description !== 'string' || value.description.length > MAX_DESCRIPTION
+  if (!ID.test(value.id) || !name || name.length > MAX_NAME || typeof value.description !== 'string' || value.description.length > MAX_DESCRIPTION
     || !STAMP.test(value.addedAt) || !STAMP.test(value.updatedAt) || typeof value.owned !== 'boolean' || !Array.isArray(value.cover) || value.cover.length > 2
-    || value.cover.some(id => typeof id !== 'string' || !EXTERNAL.test(id)) || new Set(value.cover).size !== value.cover.length
+    || value.cover.some(id => typeof id !== 'string' || !rules.card.test(id)) || new Set(value.cover).size !== value.cover.length
     || !Array.isArray(value.entries) || value.entries.length > MAX_DECK_COPIES) fail();
   const seen = new Set();
   let total = 0;
   const entries = value.entries.map(entry => {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || Object.keys(entry).some(key => !['externalId', 'finish', 'quantity'].includes(key))
-      || typeof entry.externalId !== 'string' || !EXTERNAL.test(entry.externalId) || !DECK_FINISHES.includes(entry.finish)
-      || !Number.isInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > MAX_DECK_COPIES || seen.has(entry.externalId + '|' + entry.finish)) fail();
-    seen.add(entry.externalId + '|' + entry.finish);
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || Object.keys(entry).some(key => ![rules.key, 'finish', 'quantity'].includes(key))
+      || typeof entry[rules.key] !== 'string' || !rules.card.test(entry[rules.key]) || !rules.finish(entry.finish)
+      || !Number.isInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > MAX_DECK_COPIES || seen.has(entry[rules.key] + '|' + entry.finish)) fail();
+    seen.add(entry[rules.key] + '|' + entry.finish);
     total += entry.quantity;
-    return {externalId: entry.externalId, finish: entry.finish, quantity: entry.quantity};
+    return {[rules.key]: entry[rules.key], finish: entry.finish, quantity: entry.quantity};
   });
   if (total > MAX_DECK_COPIES) throw Error('A deck holds at most 60 cards.');
-  return {id: value.id, game: 'lorcana', name, description: value.description, addedAt: value.addedAt, updatedAt: value.updatedAt, owned: value.owned, cover: [...value.cover], entries};
+  return {id: value.id, game: value.game, name, description: value.description, addedAt: value.addedAt, updatedAt: value.updatedAt, owned: value.owned, cover: [...value.cover], entries};
 }
+// The part of a collection's deck document that belongs to one game (a Lorcana backup holds no Pokémon decks).
+export const stateOfGame = (state, game) => ({ownedProducts: game === 'lorcana' ? state.ownedProducts : {}, decks: state.decks.filter(deck => deck.game === game)});
 
 export const emptyDeckState = () => ({ownedProducts: {}, decks: []});
 export const deckStorageKey = context => `dex-hunt-lorcana-decks-v1:${context.key}`;
@@ -68,16 +80,17 @@ export function setProductOwned(state, code, owned, now = new Date().toISOString
   return {...state, ownedProducts};
 }
 
-// A deck from the builder's draft ({name, description, owned, cover, entries}); editing keeps the id and the date it was added.
+// A deck from the builder's draft ({game, name, description, owned, cover, entries}); editing keeps the id and the date it was added.
 export function draftToDeck(draft, previous = null, now = new Date().toISOString(), id = crypto.randomUUID()) {
+  const game = draft.game || previous?.game || 'lorcana', key = deckEntryKey(game);
   const entries = new Map();
   for (const entry of draft.entries || []) {
-    const key = entry.externalId + '|' + entry.finish, have = entries.get(key);
-    if (entry.quantity > 0) entries.set(key, {externalId: entry.externalId, finish: entry.finish, quantity: (have?.quantity || 0) + entry.quantity});
+    const mapKey = entry[key] + '|' + entry.finish, have = entries.get(mapKey);
+    if (entry.quantity > 0) entries.set(mapKey, {[key]: entry[key], finish: entry.finish, quantity: (have?.quantity || 0) + entry.quantity});
   }
   const list = [...entries.values()];
-  return validDeck({id: previous?.id || id, game: 'lorcana', name: String(draft.name || ''), description: String(draft.description || ''), addedAt: previous?.addedAt || now, updatedAt: now,
-    owned: draft.owned !== false, cover: (draft.cover || []).filter(card => list.some(entry => entry.externalId === card)), entries: list});
+  return validDeck({id: previous?.id || id, game, name: String(draft.name || ''), description: String(draft.description || ''), addedAt: previous?.addedAt || now, updatedAt: now,
+    owned: draft.owned !== false, cover: (draft.cover || []).filter(card => list.some(entry => entry[key] === card)), entries: list});
 }
 export function upsertDeck(state, deck) {
   const next = validDeck(deck), decks = state.decks.some(other => other.id === next.id) ? state.decks.map(other => other.id === next.id ? next : other) : [...state.decks, next];
@@ -136,7 +149,7 @@ export async function fetchHuntDecks(rpc, collectionIds) {
     try {
       const {state} = await fetchDeckState(rpc, id);
       for (const code of Object.keys(state.ownedProducts)) ownedProducts.add(code);
-      for (const deck of state.decks) custom.set(deck.id, {...deck, kind: 'custom'});
+      for (const deck of state.decks) if (deck.game === 'lorcana') custom.set(deck.id, {...deck, kind: 'custom'});
     } catch { /* shown as not owned */ }
   }));
   return {ownedProducts, customDecks: [...custom.values()]};
