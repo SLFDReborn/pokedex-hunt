@@ -1,10 +1,10 @@
-import {createRequirementDialog} from './workspace-requirement.js?v=0.27.0';
-import {createContainerActions} from './workspace-container.js?v=0.27.0';
-import {setupBinders} from './workspace-binders.js?v=0.27.0';
-import {setupWishlist} from './workspace-wishlist.js?v=0.27.0';
-import {setupDeckReservations} from './workspace-decks.js?v=0.27.0';
-import {fetchContainer, fetchAvailability} from './workspace-api.js?v=0.27.0';
-import {availabilityText} from './workspace-core.js?v=0.27.0';
+import {createRequirementDialog} from './workspace-requirement.js?v=0.28.0';
+import {createContainerActions} from './workspace-container.js?v=0.28.0';
+import {setupBinders} from './workspace-binders.js?v=0.28.0';
+import {setupWishlist} from './workspace-wishlist.js?v=0.28.0';
+import {setupDeckReservations} from './workspace-decks.js?v=0.28.0';
+import {fetchContainer, fetchAvailability} from './workspace-api.js?v=0.28.0';
+import {availabilityText} from './workspace-core.js?v=0.28.0';
 
 // The binder, wishlist and deck-reservation screens of one game's Collection tab. The game screen owns the collection; this module only needs to know which one is open.
 // host: {game, rpc, notify, online(), views, collection() -> {id,name,permission,gameId,wishlistId}|null, features() -> {reservations, perGameCollections},

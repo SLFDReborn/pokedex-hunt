@@ -60,12 +60,10 @@ test('an owner opens a wishlist, sees its wants and controls, and a viewer sees 
  assert.equal(h.values.get('dex-hunt-lorcana-list-v1:a'),L2);
 });
 
-test('signed-out and local-only people are told to sign in, and nothing is requested',async t=>{
+test('signed-out people are told to sign in, and nothing is requested',async t=>{
  const h=harness(t,{account:null});
  h.controller.setActive(true);await flush();
  assert.equal(h.calls.length,0);assert.match(h.node('lorcanaListStatus').textContent,/Sign in/);assert.equal(h.node('lorcanaListPicker').hidden,true);
- h.state.account={local:true};h.controller.contextChanged();await flush();
- assert.equal(h.calls.length,0);assert.match(h.node('lorcanaListStatus').textContent,/need an account/);
 });
 
 test('the edit icon opens the edit screen; quantity, mode and removal there send the expected-version operations and refresh the list',async t=>{

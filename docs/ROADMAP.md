@@ -54,7 +54,7 @@ the older copies-in-binders candidate below; it is not shipped functionality.
 
 - Keep [PROJECT_GUIDE.md](PROJECT_GUIDE.md) current when the working agreements or environment change.
 - The audit documents are historical; they are not updated except for pointers.
-- Refresh the Lorcana catalogue with `npm run update:lorcana` only for local-only installs; signed-in users get sets through the administration panel.
+- Refresh the Lorcana catalogue snapshot with `npm run update:lorcana` for the deck tooling; signed-in users get sets through the administration panel.
 
 ## Known limits
 

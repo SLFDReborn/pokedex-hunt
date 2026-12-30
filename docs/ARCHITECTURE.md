@@ -4,7 +4,7 @@ Current repository reference, updated 2026-12-23. The [historical audit](ARCHITE
 
 ## Runtime and modules
 
-The app is static HTML/CSS and browser ES modules, with no build step or runtime npm bundle. A configured installation uses the pinned Supabase browser SDK, Google Auth and public-key/session RPCs. Unconfigured installations keep a local Pokémon list, direct TCGdex downloads and the bundled Lorcana catalogue. Development-only PostgreSQL packages support isolated SQL testing.
+The app is static HTML/CSS and browser ES modules, with no build step or runtime npm bundle. It uses the pinned Supabase browser SDK, Google Auth and public-key/session RPCs, and needs its public configuration (`config.js`): without it the page shows a setup message and nothing else (there is no local-only mode any more). Development-only PostgreSQL packages support isolated SQL testing.
 
 | Module | Responsibility |
 | --- | --- |
@@ -19,7 +19,7 @@ The app is static HTML/CSS and browser ES modules, with no build step or runtime
 | catalog-pack.js | Catalogue packs (pure): validation, import planning, record conversion, `buildPack` (PTCG-database), `buildDexPack` (DexTCG export) and the TCGCSV matching/enrichment logic. Used by the browser and by `scripts/`. |
 | shared-catalogue.js | Pokémon catalogue index/search/Hunt client, language catalogues, and the administrator importers (TCGdex per language, pack upload with retries and resume). |
 | catalog-search.js, catalogue-cache.js | Catalogue discovery/search over the index; expiring index requests, revision refresh batches, metadata merge. |
-| model.js, database.js | Local catalogue model (species parsing, filtering, matching) and IndexedDB snapshot for local-only/offline metadata. |
+| model.js, database.js | Catalogue model (species parsing, filtering, matching) and IndexedDB snapshot for offline metadata. |
 | images.js / image-policy.js | Scan resolution/cache management; source/language/revision identity of image URLs. |
 | pokemon-species.js / pokemon-species-core.js, pokemon-decks.js / pokemon-deck-builder.js / pokemon-deck-core.js, pokemon-tile.js | Pokémon Characters (species) and Decks views of both tabs: the species list and page, the gallery, deck page and builder dialog; the cores (species search and sort, copy limits, completion, cover, text list) are pure. They share one card object per card with `pokemon-collection.js`, which also hosts the views (`lorcana-views.js` serves both games). |
 | pokemon-collection.js / pokemon-collection-core.js | Pokémon Collection tab; core holds finish mapping, import planning (`planOwned`, skip reasons, idle rows), backup v2 and exports (pure). |
@@ -27,7 +27,7 @@ The app is static HTML/CSS and browser ES modules, with no build step or runtime
 | collection-sharing.js | Collection picker, create, rename and sharing dialogs shared by both games (elements found by id prefix). |
 | lorcana.js / lorcana-core.js / lorcana-storage.js / lorcana-collections.js / lorcana-catalogue.js | Lorcana collection screen, Dreamborn CSV exchange and backups, scoped snapshots, collection list cache, revision-keyed catalogue snapshot. |
 | lorcana-lists.js / lorcana-wishlists.js / lorcana-hunt.js | Lorcana wishlists (screen and RPC helpers) and Hunt. |
-| data/lorcana-en.json / scripts/update-lorcana.mjs | Bundled English Lorcana snapshot for local-only mode and its refresh utility. |
+| data/lorcana-en.json / scripts/update-lorcana.mjs | English Lorcana snapshot used by the deck tooling and tests (not shipped to the browser) and its refresh utility. |
 | sw.js | Offline shell (`dex-hunt-shell-vNN`, advanced by the version script) including cached pinned SDK graph and image request lookup. |
 | scripts/ | `serve.mjs` dev server, `bump-version.mjs`, `check-static.mjs`, `test-unit.mjs`, `test-database.mjs` (+ per-domain SQL suites), `build-catalogue-pack.mjs`, `build-dextcg-pack.mjs`, `audit-sync.mjs`. |
 
@@ -106,7 +106,7 @@ Migration 010 creates no accounts automatically. An operator pairs a fresh Auth 
 | v2 backups keys | Five newly managed recovery copies per account/list; legacy backups preserved and filtered. |
 | dex-hunt-sync-v1 and legacy backups | Preserved during migration; late older-client operations remain discoverable. |
 | dex-hunt-wants-v1 keys / extras | Legacy local lists and first-context claiming. Configured current display is projected from sync storage. |
-| collection-v2 suffix | Atomic local-only collection snapshot, with legacy wants/extras fallback. |
+| collection-v2 suffix | Older device-side wants snapshot, still read by the legacy Pokémon sync engine. |
 | Supabase SDK storage | Persistent Auth session, managed by SDK; local-scope sign-out. |
 | IndexedDB pokedex-hunt-v1 | Shared metadata snapshot and catalogue revision, no private list IDs/wants. |
 | Lorcana and collection caches | `localStorage`: per-account collection lists and recently read collection snapshots (seven-day expiry, hidden on sign-out), selected collection and Lorcana Hunt wishlist choice. Cache Storage: the revision-keyed Lorcana catalogue snapshot. |

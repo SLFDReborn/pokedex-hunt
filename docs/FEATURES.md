@@ -47,7 +47,7 @@ Layout rules: a responsive grid of tiles (2 columns on phones, 165–190 px mini
 
 ## 3. Accounts, lists and sharing (both games)
 
-- **Sign in with Google** (Profile). Without configuration the app runs local-only on one device (Pokémon list on the device, Lorcana from the bundled catalogue).
+- **Sign in with Google** (Profile). The app needs an account and its Supabase configuration; the local-only mode was removed in 0.28.0.
 - **Lists and collections** each have members: **Owner** (edits everything, manages members) and **Viewer** (reads, can report finds). A list or collection always keeps at least one owner. Owners are equals, with no "creator" privilege.
 - **Invitations by e-mail.** An existing account is added immediately; otherwise the invitation is claimed automatically at sign-in (confirmed e-mail required).
 - **Wishlists** belong to one game; **collections** belong to nobody in particular, so one collection can serve Pokémon and Lorcana lists and both Collection tabs share the same picker.

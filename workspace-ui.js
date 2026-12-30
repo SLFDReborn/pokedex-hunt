@@ -1,4 +1,4 @@
-import {normalizeImage} from './model.js?v=0.27.0';
+import {normalizeImage} from './model.js?v=0.28.0';
 
 // Small rendering helpers shared by the workspace screens (binders, decks' reservations, wishlist).
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

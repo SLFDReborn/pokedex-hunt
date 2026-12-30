@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyDeckState,validDeckState,validDeckSnapshot,setProductOwned,readDeckSnapshot,saveLocalDeckState,storeDeckSnapshot,decksUnsupported,fetchOwnedProducts,fetchHuntDecks,saveDeckState,validDeck,draftToDeck,upsertDeck,removeDeck,setDeckOwned,mergeDeckState} from '../lorcana-deck-state.js';
+import {emptyDeckState,validDeckState,validDeckSnapshot,setProductOwned,readDeckSnapshot,storeDeckSnapshot,decksUnsupported,fetchOwnedProducts,fetchHuntDecks,saveDeckState,validDeck,draftToDeck,upsertDeck,removeDeck,setDeckOwned,mergeDeckState} from '../lorcana-deck-state.js';
 import {encodeInventory,decodeInventory,decodeBackupDecks} from '../lorcana-core.js';
 
 const memory=()=>{const values=new Map();return {getItem:key=>values.has(key)?values.get(key):null,setItem:(key,value)=>values.set(key,String(value))};};
-const local={key:'local',cloud:false},cloud={key:'a:c1',cloud:true};
+const cloud={key:'a:c1'};
 
 test('deck state accepts only owned deck codes with dates and a bounded list of decks',()=>{
   assert.deepEqual(validDeckState({ownedProducts:{'S1-1':'2026-12-27'},decks:[]}),{ownedProducts:{'S1-1':'2026-12-27'},decks:[]});
@@ -22,15 +22,13 @@ test('marking a published deck owned keeps the first date and removing it forget
   assert.deepEqual(first.decks,[]);
 });
 
-test('local deck state starts empty, is revision checked and cloud copies expire',()=>{
+test('the offline copy of a collection\'s decks is empty until stored and expires after a week',()=>{
   const storage=memory();
-  assert.deepEqual(readDeckSnapshot(storage,local),{revision:0,state:emptyDeckState()});
-  const saved=saveLocalDeckState(storage,local,0,setProductOwned(emptyDeckState(),'Q1-2',true,'2026-12-27'));
-  assert.equal(saved.revision,1);
-  assert.throws(()=>saveLocalDeckState(storage,local,0,emptyDeckState()),/another tab/);
   assert.equal(readDeckSnapshot(storage,cloud),null);
-  storeDeckSnapshot(storage,cloud,saved);
+  const saved=storeDeckSnapshot(storage,cloud,{revision:1,state:setProductOwned(emptyDeckState(),'Q1-2',true,'2026-12-27')});
+  assert.equal(saved.revision,1);
   assert.equal(readDeckSnapshot(storage,cloud).revision,1);
+  assert.equal(readDeckSnapshot(storage,{key:'b:c2'}),null);
   assert.equal(readDeckSnapshot(storage,cloud,Date.now()+8*86400000),null);
 });
 

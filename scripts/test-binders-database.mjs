@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {layoutPages, pokedexTemplate, PAGE_SIZES} from './binder-reference.mjs';
 import {pokemonCatalogRecord, pokemonCatalogSet} from '../catalog-pokemon.js';
 
@@ -222,6 +223,15 @@ export async function testBinders({admin, actor, check, alice, bob, claire, outs
   assert.equal(huntMs < 8000, true, `linked Hunt took ${huntMs} ms`);
   assert.equal((await call(alice, 'select public.wishlist_linked_hunt($1,$2,20,20) d', [list, binder.id])).slots.length, 20);
   await assert.rejects(call(outsider, 'select public.wishlist_linked_hunt($1,null,0,20) d', [list]), {code: '42501'});
+  // The audit script a person runs in the SQL editor: every one of the 725 empty slots belongs to a species the catalogue has no card for.
+  const audit = (await readFile('supabase/scripts/audit_binder_slots.sql', 'utf8')).replace("'Starters'::text", "'Pokédex'::text");
+  const report = JSON.parse((await admin.query(audit)).rows[0].unfilled_binder_slots);
+  assert.deepEqual([report.binders[0].slots, report.binders[0].unfilled, report.binders[0].lists_linked_to_the_collection.length], [1025, 725, 1]);
+  const verdicts = Object.entries(report.verdict_counts);
+  assert.equal(verdicts.reduce((sum, [, n]) => sum + n, 0), 725);
+  assert.equal(report.verdict_counts['NO PRINTING'] >= 700, true, 'species beyond the 300 imported cards have no card at all');
+  assert.equal(verdicts.every(([verdict]) => ['NO PRINTING', 'NO FITTING PRINTING', 'MUST BE FOUND', 'FREE COPY OWNED', 'NOT VISIBLE'].includes(verdict)), true);
+  assert.equal(report.unfilled_slots.length, 300);
   await flag(false);
   await admin.query('delete from collection.collection where id=$1', [collection]);
  });

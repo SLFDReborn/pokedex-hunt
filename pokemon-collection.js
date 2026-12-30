@@ -1,23 +1,23 @@
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.27.0';
-import {pokemonCardTile} from './pokemon-tile.js?v=0.27.0';
-import {setupLorcanaViews} from './lorcana-views.js?v=0.27.0';
-import {setupPokemonSpecies} from './pokemon-species.js?v=0.27.0';
-import {setupPokemonDecks} from './pokemon-decks.js?v=0.27.0';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,collectionsOfGame} from './lorcana-collections.js?v=0.27.0';
-import {setupWorkspace} from './workspace.js?v=0.27.0';
-import {friendlyError} from './workspace-core.js?v=0.27.0';
-import {resolveDexRows} from './dextcg-core.js?v=0.27.0';
-import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages,skipReasons,isIdleRow,cardFacts,mergeIndexes} from './pokemon-collection-core.js?v=0.27.0';
-import {createMultiSelect} from './multiselect.js?v=0.27.0';
-import {energyIcon} from './card-filters.js?v=0.27.0';
-import {autoLoadMore} from './auto-more.js?v=0.27.0';
-import {largeImageUrl} from './catalog-images.js?v=0.27.0';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.28.0';
+import {pokemonCardTile} from './pokemon-tile.js?v=0.28.0';
+import {setupLorcanaViews} from './lorcana-views.js?v=0.28.0';
+import {setupPokemonSpecies} from './pokemon-species.js?v=0.28.0';
+import {setupPokemonDecks} from './pokemon-decks.js?v=0.28.0';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,collectionsOfGame} from './lorcana-collections.js?v=0.28.0';
+import {setupWorkspace} from './workspace.js?v=0.28.0';
+import {friendlyError} from './workspace-core.js?v=0.28.0';
+import {resolveDexRows} from './dextcg-core.js?v=0.28.0';
+import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages,skipReasons,isIdleRow,cardFacts,mergeIndexes} from './pokemon-collection-core.js?v=0.28.0';
+import {createMultiSelect} from './multiselect.js?v=0.28.0';
+import {energyIcon} from './card-filters.js?v=0.28.0';
+import {autoLoadMore} from './auto-more.js?v=0.28.0';
+import {largeImageUrl} from './catalog-images.js?v=0.28.0';
 
 const PAGE = 48, EXPORT_PAGE = 500, SAVE_CHUNK = 5000, ROWS_SHOWN = 1000, MAX_ROWS = 200000, MAX_JSON_BYTES = 40 * 1024 * 1024;
 const OWNERSHIP_TEXT = {owned: 'owned', all: 'in the catalogue', missing: 'not owned yet'};
 const LANGUAGE_KEY = 'dex-hunt-pokemon-collection-language-v2';
 
-// getAccount() returns {local:true} without Supabase, {userId} when signed in, or null. Pokémon collections live in the database, so
+// getAccount() returns {userId} when signed in, or null. Pokémon collections live in the database, so
 // they need an account. `catalogue` supplies the shared Pokémon catalogue: {index(language), searchCards(query, offset, limit, language),
 // cardsByExternalIds(ids, language), languages(), languageName(code)}. Collections hold cards of every language and the screen shows them all
 // unless one language is chosen. The same screen serves the Database tab (every card, owned ones in colour) and the Collection tab (owned cards only).
@@ -36,8 +36,8 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
   const typeSelect = createMultiSelect($('pcolType'), {label: 'Energy', noun: 'energy types', filter: true, onChange: ids => { typeSelected = ids; research(); }});
   const raritySelect = createMultiSelect($('pcolRarity'), {label: 'Rarity', noun: 'rarities', filter: true, onChange: ids => { raritySelected = ids; research(); }});
   const languageName = code => catalogue.languageName?.(code) || code;
-  const accountKey = value => value?.local ? 'local' : value?.userId || '';
-  const cloud = () => !!account && !account.local;
+  const accountKey = value => value?.userId || '';
+  const cloud = () => !!account;
   const online = () => navigator.onLine !== false;
   const selected = () => collections.find(c => c.id === selectedId) || null;
   const editable = () => !!context && context.permission === 'owner' && online() && !loading;
@@ -178,7 +178,6 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
     status('Loading your collection…');
     try {
       if (!acct) { context = null; status('Sign in under Profile to open your Pokémon collections.'); return; }
-      if (acct.local) { context = null; status('Pokémon collections need an account. Sign in under Profile.'); return; }
       await loadCollections(acct); if (token !== generation) return;
       context = deriveContext(); renderPicker();
       if (!context) { page = {cards: [], total: 0, summary: {copies: 0, cards: 0}, ownership: 'all'}; loaded = false; status(''); return; }

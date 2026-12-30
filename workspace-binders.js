@@ -1,8 +1,8 @@
-import {fetchContainers, fetchContainer, createBinder, saveBinder, workspaceUnsupported} from './workspace-api.js?v=0.27.0';
+import {fetchContainers, fetchContainer, createBinder, saveBinder, workspaceUnsupported} from './workspace-api.js?v=0.28.0';
 import {PAGE_SIZES, DEFAULT_PAGE_SIZE, POKEDEX_TEMPLATE, FINISHES, RARITY_POLICIES, layoutPages, positionAfterPage, slotState, slotImage, progress, containerProgress, dexText,
-  requirementFacts, STATE_TEXT, friendlyError, isConflict, isReleaseWarning, errorDetail} from './workspace-core.js?v=0.27.0';
-import {esc, image, bar, makeDialog, closeButton, wireClose} from './workspace-ui.js?v=0.27.0';
-import {createContainerActions} from './workspace-container.js?v=0.27.0';
+  requirementFacts, STATE_TEXT, friendlyError, isConflict, isReleaseWarning, errorDetail} from './workspace-core.js?v=0.28.0';
+import {esc, image, bar, makeDialog, closeButton, wireClose} from './workspace-ui.js?v=0.28.0';
+import {createContainerActions} from './workspace-container.js?v=0.28.0';
 
 const COLUMNS = {4: 2, 6: 3, 9: 3, 12: 4, 16: 4, 18: 6};
 
@@ -39,7 +39,8 @@ export function setupBinders(host) {
     open = {...open, busy: true}; render();
     try {
       await saveBinder(host.rpc, open.id, open.container.revision, {ops, ...extra});
-      open = {...open, busy: false}; await reload(); list = {...list, key: ''}; if (success) host.notify(success); return true;
+      // Stay busy until the new revision is loaded: a click in between would send the old one and conflict with our own save.
+      await reload(); open = {...open, busy: false}; render(); list = {...list, key: ''}; if (success) host.notify(success); return true;
     } catch (error) {
       open = {...open, busy: false};
       if (isReleaseWarning(error) && !extra.confirmRelease) {

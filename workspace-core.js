@@ -90,7 +90,7 @@ export const isStockConflict = error => /no available copy|are reserved by activ
 // One sentence for the person; the raw message stays for anything unknown.
 export function friendlyError(error) {
   const message = String(error?.message || 'Something went wrong.'), detail = errorDetail(error);
-  if (isConflict(error)) return 'This changed on another device. It was reloaded; review your edit and try again.';
+  if (isConflict(error)) return 'This was out of date (changed in another tab or device, or by a quick second click). It was reloaded; try again.';
   if (isReleaseWarning(error)) return `This would release ${Number(detail?.copies) || 'some'} reserved copies.`;
   if (/copies are reserved by active/i.test(message)) return `Those copies are reserved. ${reservationText(detail?.containers)} Release them there first.`.trim();
   if (/no available copy/i.test(message)) return `No copy is available. ${reservationText(detail?.containers)}`.trim();

@@ -212,16 +212,6 @@ test('offline the screen uses the cached catalogue, collection list and inventor
  assert.match(offline.node('lorcanaStatus').textContent,/Offline snapshot/);assert.equal(offline.node('lorcanaImport').disabled,true);assert.equal(offline.node('lorcanaNewCollection').disabled,true);
 });
 
-test('local-only mode keeps one inventory in the browser with the bundled catalogue and legacy IDs',async t=>{
- const h=harness(t,{account:{local:true}});
- const legacy={id:'lorcana:lorcanajson:en:1',name:'Ariel',setCode:'1',setName:'First',number:'1',variants:['normal','foil'],dreamborn:{setNumber:'1',cardNumber:'1'}};
- h.setGlobal('fetch',async()=>({ok:true,json:async()=>({language:'en',generatedOn:'2026-01-01',cards:[legacy]})}));
- h.controller.setActive(true);await flush();
- assert.equal(h.node('lorcanaPicker').hidden,true);assert.equal(h.calls.length,0);assert.match(h.node('lorcanaStatus').textContent,/Saved on this device/);
- await adjust(h,legacy.id,'foil',2);
- assert.match(h.node('lorcanaSummary').textContent,/2 copies/);assert.equal(h.calls.length,0);
- assert.deepEqual(JSON.parse(h.storage.getItem('dex-hunt-lorcana-v1:local')).entries,[{cardId:legacy.id,variant:'foil',quantity:2}]);
-});
 const deckClick=(h,action)=>h.node('lorcanaDeckDetail').click({target:{closest:selector=>selector==='[data-deck-action]'?{dataset:{deckAction:action}}:null}});
 
 test('owning a published deck is saved with the collection, appears under Collection and offers the missing cards',async t=>{
@@ -407,19 +397,13 @@ test('Franchises, Characters and Sets list their groups with progress, open a gr
  assert.equal(h.node('lorcanaGroup').checked,false);assert.equal(h.storage.getItem('dex-hunt-lorcana-group-v1'),'0');
 });
 
-test('a wishlist opens a group with its own collection and printing rule, and the offline catalogue says what it lacks',async t=>{
+test('a wishlist opens a group with its own collection and printing rule',async t=>{
  const h=harness(t,{account:{userId:'p'},handlers:{collection_get:args=>({id:args.p_collection_id,revision:1,items:args.p_collection_id===COL_B?[{cardId:ID2,finish:'normal',quantity:1}]:[]})}});
  h.controller.setActive(true);await flush();
  h.controller.prepareGroup({kind:'franchise',key:'test-story'},COL_B,'all');await flush();
  assert.equal(h.storage.getItem('dex-hunt-lorcana-selected-v1:p'),COL_B);assert.deepEqual(h.names('collection_get').map(c=>c[1].p_collection_id),[COL_A,COL_B]);
  assert.equal(h.controller.route(),'/franchises/test-story');assert.equal(h.node('lorcanaGroup').checked,false);
  assert.match(h.node('lorcanaGroupDetail').innerHTML,/1 of 2 in B/);
- // The offline file has no franchises.
- const local=harness(t,{account:{local:true}});
- local.setGlobal('fetch',async()=>({ok:true,json:async()=>({language:'en',generatedOn:'2026-01-01',cards:[{id:'lorcana:lorcanajson:en:1',externalId:'1',name:'Ariel - Test',setCode:'1',setName:'First',number:'1',variants:['normal'],dreamborn:null}]})}));
- local.controller.setActive(true);await flush();local.controller.open('franchises');
- assert.match(local.node('lorcanaGroupStatus').textContent,/need the online catalogue/);
- local.controller.open('sets');assert.match(local.node('lorcanaGroupGrid').innerHTML,/data-open-group="1"/);
 });
 
 test('Collection offers Cards, Decks and Characters only, and its character pages show only the cards you own',async t=>{

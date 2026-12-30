@@ -53,7 +53,7 @@ test('database errors become sentences and keep their JSON detail', () => {
   assert.equal(reservationText([]), '');
   const stale = Object.assign(Error('This binder changed elsewhere. Refresh and review your edit again'), {code: '40001'});
   assert.equal(isConflict(stale), true);
-  assert.match(friendlyError(stale), /another device/);
+  assert.match(friendlyError(stale), /out of date/);
   const release = Object.assign(Error('Saving would release copies reserved by an active deck'), {details: '[{"name":"Deck A","release":2}]'});
   assert.equal(isReleaseWarning(release), true);
   assert.equal(errorDetail(Error('plain')), null);

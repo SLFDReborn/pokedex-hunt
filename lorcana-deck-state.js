@@ -1,8 +1,8 @@
 // Deck state of one collection: which published decks are owned and the decks people build. It is a small document
 // {ownedProducts:{<deck code>:<date>}, decks:[<custom deck>]} with its own revision, saved like the inventory: cloud collections through
-// collection_decks_get/save, the local-only collection in this browser. Older databases lack the functions; the screen then
+// collection_decks_get/save. Older databases lack the functions; the screen then
 // treats ownership as unavailable instead of failing.
-import {isReleaseWarning, errorDetail} from './workspace-core.js?v=0.27.0';
+import {isReleaseWarning, errorDetail} from './workspace-core.js?v=0.28.0';
 const CODE = /^[A-Za-z0-9._-]{1,40}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}(T[0-9:.]+Z)?$/;
 const WEEK = 7 * 86400000;
@@ -113,23 +113,18 @@ export function mergeDeckState(current, incoming) {
   return {ownedProducts, decks};
 }
 
-// ---- this browser (local-only collection, and the offline copy of a cloud collection)
+// ---- the offline copy of a collection's decks, kept in this browser for a week
 export function readDeckSnapshot(storage, context, now = Date.now()) {
   const raw = storage.getItem(deckStorageKey(context));
-  if (!raw) return context.cloud ? null : {revision: 0, state: emptyDeckState()};
+  if (!raw) return null;
   const value = JSON.parse(raw);
-  if (context.cloud && (!Number.isFinite(value.verifiedAt) || value.verifiedAt > now || now - value.verifiedAt > WEEK)) return null;
+  if (!Number.isFinite(value.verifiedAt) || value.verifiedAt > now || now - value.verifiedAt > WEEK) return null;
   return validDeckSnapshot(value);
 }
 export function storeDeckSnapshot(storage, context, value) {
   const snapshot = validDeckSnapshot(value);
   storage.setItem(deckStorageKey(context), JSON.stringify({...snapshot, verifiedAt: Date.now()}));
   return snapshot;
-}
-export function saveLocalDeckState(storage, context, expectedRevision, state) {
-  const current = readDeckSnapshot(storage, context);
-  if (current.revision !== expectedRevision) throw Error('Decks changed in another tab. Refresh and review your edit again.');
-  return storeDeckSnapshot(storage, context, {revision: current.revision + 1, state});
 }
 
 // ---- database

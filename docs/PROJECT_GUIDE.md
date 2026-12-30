@@ -50,7 +50,7 @@ card-detail.js, multiselect.js      card popup (details, copies, add to list) an
 ── Lorcana
 lorcana.js / -core.js / -storage.js / -collections.js / -catalogue.js   collection screen, Dreamborn CSV, snapshots
 lorcana-lists.js / -wishlists.js / -hunt.js                           wishlists, RPC helpers, Hunt
-data/lorcana-en.json              bundled catalogue, local-only mode only
+data/lorcana-en.json              English catalogue snapshot for deck tooling and tests (not shipped)
 supabase/migrations/              ordered SQL history (001–032)
 supabase/scripts/                 read-only diagnostics and one manual reset script for the SQL editor
 scripts/                          dev server, version bump, static checks, SQL test harness, pack builders

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {previewDreamborn,exportDreamborn,mergeInventory,encodeInventory,decodeInventory,parseDreambornCsv,normalizeLorcanaCatalogue} from '../lorcana-core.js';
-import {readInventorySnapshot,storeInventorySnapshot,saveLocalInventory,inventoryStorageKey} from '../lorcana-storage.js';
+import {readInventorySnapshot,storeInventorySnapshot,inventoryStorageKey} from '../lorcana-storage.js';
 const catalogue=JSON.parse(await readFile(new URL('../data/lorcana-en.json',import.meta.url),'utf8'));
 const fixture=await readFile(new URL('./fixtures/lorcana-starter-decks.csv',import.meta.url),'utf8');
 const head='Set Number,Card Number,Variant,Count\n';
@@ -59,13 +59,11 @@ test('provider normalization keeps promos distinct and preserves retired identit
  assert.equal(promo.cards.length,2);assert.equal(promo.cards[0].dreamborn,null);assert.equal(promo.cards[1].sourceListed,false);
  assert.throws(()=>normalizeLorcanaCatalogue({...raw,metadata:{language:'fr'}}));
 });
-test('snapshots are account/list scoped, expire offline, and reject stale local writes',()=>{
+test('snapshots are account/list scoped and expire offline',()=>{
  const values=new Map(),storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)};
- const a={key:'a:list',cloud:true},b={key:'b:list',cloud:true};
+ const a={key:'a:list'},b={key:'b:list'};
  storeInventorySnapshot(storage,a,{revision:1,entries:[]});assert.equal(readInventorySnapshot(storage,b),null);
  assert.equal(readInventorySnapshot(storage,a,Date.now()+8*86400000),null);
- const local={key:'local',cloud:false};saveLocalInventory(storage,local,0,[]);
- assert.throws(()=>saveLocalInventory(storage,local,0,[]),/another tab/);
- assert.equal(readInventorySnapshot(storage,local).revision,1);
+ assert.equal(readInventorySnapshot(storage,a).revision,1);
  values.set(inventoryStorageKey(a),'broken');assert.throws(()=>readInventorySnapshot(storage,a));
 });

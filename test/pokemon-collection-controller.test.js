@@ -168,7 +168,7 @@ test('with several languages every language is shown by default, one can be chos
  assert.equal(h.names('collection_search').at(-1)[1].p_language,null);
 });
 
-test('exports read every owned card from the database, and signed-out or local visitors are pointed to sign in',async t=>{
+test('exports read every owned card from the database, and signed-out visitors are pointed to sign in',async t=>{
  const h=harness(t);h.controller.setActive(true);await flush();
  h.node('pcolBackup').onclick();await flush();
  const backup=JSON.parse(await h.downloads.at(-1).text());
@@ -177,8 +177,6 @@ test('exports read every owned card from the database, and signed-out or local v
  h.node('pcolExport').onclick();await flush();assert.match(await h.downloads.at(-1).text(),/Set code,Set,Number/);
  const out=harness(t,{account:null});out.controller.setActive(true);await flush();
  assert.equal(out.calls.length,0);assert.match(out.node('pcolStatus').textContent,/Sign in/);assert.match(out.node('pcolGrid').innerHTML,/Sign in under Profile/);
- const local=harness(t,{account:{local:true}});local.controller.setActive(true);await flush();
- assert.equal(local.calls.length,0);assert.match(local.node('pcolStatus').textContent,/need an account/);
  // Coming back to the tab keeps what was loaded; Refresh reloads.
  const before=h.calls.length;h.controller.setActive(false);h.controller.setActive(true);await flush();
  assert.equal(h.calls.length,before);h.node('pcolRefresh').onclick();await flush();assert.equal(h.names('collection_list_mine').length,2);

@@ -70,13 +70,13 @@ Promo and other special-product mappings have not been verified by the supplied 
 
 **Signed-in apps read the catalogue from the database** (`catalog_snapshot`, migration 022). The snapshot is cached in the browser keyed by its revision, so a reload only downloads the cards again when an administrator has published something new; offline or on a flaky connection the cached copy is used. Images are linked to provider-supplied HTTPS URLs; they are not bundled or covered by the Pokémon offline-image download button. Attribution is in [third-party notices](../THIRD_PARTY_NOTICES.md).
 
-**Local-only apps** (no Supabase configured) still use the bundled `data/lorcana-en.json` (3,556 English printings from [LorcanaJSON](https://lorcanajson.org/), generated 2026-11-08, format 2.4.1) so the screen works without an account. The bundle is only refreshed with `npm run update:lorcana` (or `node scripts/update-lorcana.mjs path/to/allCards.json`); it no longer needs to be touched for cloud users, who get new sets through the admin panel below.
+The bundled `data/lorcana-en.json` (3,556 English printings from [LorcanaJSON](https://lorcanajson.org/), generated 2026-11-08, format 2.4.1) is no longer shipped to the browser; it feeds the deck tooling (`scripts/update-decks.mjs`) and the tests. Refresh it with `npm run update:lorcana` (or `node scripts/update-lorcana.mjs path/to/allCards.json`); signed-in people get new sets through the admin panel below.
 
 Owned counts are saved to the selected collection (`collection_set_items`, migrations 017/022). Writes are atomic and compare the loaded revision; a concurrent edit causes a refresh/review message instead of silently overwriting counts. Successful operation retries cannot reapply an old snapshot. Unknown save outcomes require refreshing before further edits. These edits are not queued offline. A successful read saves an account/collection-scoped snapshot for up to seven days; signed-out views hide it, and server access is checked when reconnecting. Browser storage failures do not imply cloud save failure.
 
 Backups and Dreamborn exports keep the provider IDs (`lorcana:lorcanajson:en:N`); on import they are mapped to the database's card IDs, so backups made by earlier versions still restore.
 
-Local-only apps save to this browser using Web Locks and revision checks. Export full backups regularly. Local inventory is not automatically transferred when configuring Supabase; explicitly export and import the JSON backup into the intended collection.
+Signed-in people keep an offline copy of the last collection they loaded in this browser (valid for a week, read-only while offline). Export full backups regularly.
 
 ## Updating the card database (administrators)
 

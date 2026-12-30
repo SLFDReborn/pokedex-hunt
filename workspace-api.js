@@ -1,4 +1,4 @@
-import {newOperationId} from './workspace-core.js?v=0.27.0';
+import {newOperationId} from './workspace-core.js?v=0.28.0';
 
 // Thin wrappers over the deck, binder and wishlist RPCs of migrations 041-044. Each takes the screen's `rpc(name, args)`; writes carry a fresh operation ID
 // (a retry of the same call may pass the same ID, so the database answers it once).

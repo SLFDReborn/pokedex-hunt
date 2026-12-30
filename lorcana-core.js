@@ -1,8 +1,8 @@
-import {validDeckState} from './lorcana-deck-state.js?v=0.27.0';
+import {validDeckState} from './lorcana-deck-state.js?v=0.28.0';
 export const MAX_OWNED = 9999;
 export const inventoryKey = (id, variant) => `${id}|${variant}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Local-only mode keeps the legacy provider IDs; database-backed collections use card UUIDs.
+// Backups keep the stable provider IDs (lorcana:lorcanajson:en:N); collections hold card UUIDs.
 export const validCardId = id => typeof id === 'string' && (/^lorcana:lorcanajson:en:[1-9]\d{0,8}$/.test(id) || UUID.test(id));
 export const validOwned = n => Number.isInteger(n) && n >= 0 && n <= MAX_OWNED;
 export function validateEntries(entries) {

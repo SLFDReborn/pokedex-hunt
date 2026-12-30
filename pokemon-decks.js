@@ -1,9 +1,9 @@
-import {fetchDeckState, saveDeckConfirmed, decksUnsupported, draftToDeck, upsertDeck, setDeckOwned, removeDeck, MAX_DECKS} from './lorcana-deck-state.js?v=0.27.0';
-import {deckSize, deckCompletion, deckCover, deckListText, deckCardIds} from './pokemon-deck-core.js?v=0.27.0';
-import {formatDeckDate} from './lorcana-decks.js?v=0.27.0';
-import {finishLabel} from './pokemon-collection-core.js?v=0.27.0';
-import {pokemonCardTile} from './pokemon-tile.js?v=0.27.0';
-import {setupPokemonDeckBuilder} from './pokemon-deck-builder.js?v=0.27.0';
+import {fetchDeckState, saveDeckConfirmed, decksUnsupported, draftToDeck, upsertDeck, setDeckOwned, removeDeck, MAX_DECKS} from './lorcana-deck-state.js?v=0.28.0';
+import {deckSize, deckCompletion, deckCover, deckListText, deckCardIds} from './pokemon-deck-core.js?v=0.28.0';
+import {formatDeckDate} from './lorcana-decks.js?v=0.28.0';
+import {finishLabel} from './pokemon-collection-core.js?v=0.28.0';
+import {pokemonCardTile} from './pokemon-tile.js?v=0.28.0';
+import {setupPokemonDeckBuilder} from './pokemon-deck-builder.js?v=0.28.0';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const FILTERS = {database: [['all', 'All decks'], ['owned', 'Owned'], ['missing', 'Not owned']], collection: [['all', 'All my decks']]};

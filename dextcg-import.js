@@ -1,9 +1,9 @@
-import {sharedCatalogueIndex,searchSharedCards} from './shared-catalogue.js?v=0.27.0';
+import {sharedCatalogueIndex,searchSharedCards} from './shared-catalogue.js?v=0.28.0';
 
-import {resolveDexRows,planDexImport} from './dextcg-core.js?v=0.27.0';
-export {parseDexCsv,resolveDexRows,planDexImport} from './dextcg-core.js?v=0.27.0';
+import {resolveDexRows,planDexImport} from './dextcg-core.js?v=0.28.0';
+export {parseDexCsv,resolveDexRows,planDexImport} from './dextcg-core.js?v=0.28.0';
 
-export function setupDexImport({configured,getContext,getCatalogue,getExisting,cacheCatalogue,applyCards,notify}){
+export function setupDexImport({getContext,getExisting,cacheCatalogue,applyCards,notify}){
  const $=id=>document.getElementById(id);let context=null,rows=[],catalogue=null,work=0,busy=false,applied=false,plan=null;
  const preferenceKey='dex-hunt-import-ignore-variants-v1';
  try{$('dexImportIgnoreVariants').checked=localStorage.getItem(preferenceKey)!=='false'}catch{$('dexImportIgnoreVariants').checked=true}
@@ -44,10 +44,9 @@ export function setupDexImport({configured,getContext,getCatalogue,getExisting,c
   const current=()=>token===work&&valid();
   try{
    $('dexImportStatus').textContent='Reading files and the English catalogue…';
-   if(configured&&!navigator.onLine)throw Error('Connect to match cards against the shared catalogue.');
-   catalogue=configured?await sharedCatalogueIndex(true):getCatalogue();
+   if(!navigator.onLine)throw Error('Connect to match cards against the shared catalogue.');
+   catalogue=await sharedCatalogueIndex(true);
    const matched=await resolveDexRows(files,{catalogue,current,progress:message=>{if(current())$('dexImportStatus').textContent=message},loadSet:async id=>{
-    if(!configured)return getCatalogue().cards.filter(card=>card.setId===id);
     const cards=[];for(let offset=0;;offset+=500){if(!current())return [];const page=await searchSharedCards({p_pokemon:'',p_set_ids:[id],p_number:''},offset,500);cards.push(...page.cards);if(offset+page.cards.length>=page.total)return cards;if(!page.cards.length)throw Error('The catalogue changed during matching; preview again.')}
    }});
    if(!current()||!matched)return;rows=matched;render();$('dexImportStatus').textContent=plan.cards.length>5000?'Choose fewer files: at most 5,000 distinct card variants per import.':'Preview ready. Review skipped rows before importing. Nothing has been added yet.';

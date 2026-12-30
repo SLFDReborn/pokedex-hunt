@@ -157,6 +157,7 @@ export async function testCollectionApi({admin, actor, check, alice, bob, claire
   assert.equal(await permissionOf(id, bob), null);
   await call(owner, 'select public.collection_remove_member($1,$2)', [id, bob]); // removing an absent member is a no-op
   await assert.rejects(get(bob, id), {code: '42501'});
+  await admin.query('delete from collection.collection where id=$1', [id]); // the race may leave either user as the final owner
   await admin.query('delete from auth.users where id=$1', [collector]);
  });
 }

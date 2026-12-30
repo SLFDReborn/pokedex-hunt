@@ -84,7 +84,7 @@ Catalogue metadata can be read by any signed-in account. Hunt RPCs use the calle
 
 While signed in, online and visible, the app checks catalogue revision roughly every 60 seconds and on foreground/search. A changed revision refreshes saved card IDs in batches of 500 through `catalog_cards_by_external_ids` and invalidates Hunt metadata. Image requests/remembered URLs include source, language, URL and revision, so corrected scans supersede older cached assets. URL memories expire after 30 days and are capped at 5,000; Profile can clear downloaded images without clearing wants or metadata.
 
-Unconfigured local-only installations retain their existing direct-download path. Collection export/import formats and quantity semantics are unchanged.
+The unconfigured local-only path was removed in 0.28.0. Collection export/import formats and quantity semantics are unchanged.
 
 ## Manual checks for you
 

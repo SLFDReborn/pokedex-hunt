@@ -1,7 +1,7 @@
-import {cardInfo} from './card-tile.js?v=0.27.0';
-import {copiesText} from './card-detail.js?v=0.27.0';
-import {pokemonTypeIcons} from './card-filters.js?v=0.27.0';
-import {ownedCopies} from './pokemon-collection-core.js?v=0.27.0';
+import {cardInfo} from './card-tile.js?v=0.28.0';
+import {copiesText} from './card-detail.js?v=0.28.0';
+import {pokemonTypeIcons} from './card-filters.js?v=0.28.0';
+import {ownedCopies} from './pokemon-collection-core.js?v=0.28.0';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 

@@ -1,13 +1,13 @@
-import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.27.0';
-import {fetchCollectionSnapshot} from './lorcana-collections.js?v=0.27.0';
-import {groupsOf,groupProgress,groupCover,groupRefOfWant,slug} from './card-groups.js?v=0.27.0';
-import {splitCardName} from './lorcana-catalogue.js?v=0.27.0';
-import {cardInfo} from './card-tile.js?v=0.27.0';
+import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.28.0';
+import {fetchCollectionSnapshot} from './lorcana-collections.js?v=0.28.0';
+import {groupsOf,groupProgress,groupCover,groupRefOfWant,slug} from './card-groups.js?v=0.28.0';
+import {splitCardName} from './lorcana-catalogue.js?v=0.28.0';
+import {cardInfo} from './card-tile.js?v=0.28.0';
 
 const SELECTED_KEY=userId=>`dex-hunt-lorcana-list-v1:${userId}`;
 
 // Lorcana wishlists: pick a wishlist, see what it asks for, add cards, characters, sets and inks, and manage sharing.
-// getAccount() returns {local:true}, {userId} or null. Everything here talks to the database, so it needs a connection.
+// getAccount() returns {userId} or null. Everything here talks to the database, so it needs a connection.
 export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup=()=>{}}) {
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,8 +15,8 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup
   let catalogue=null,traits=null,results=[],chosen=null;
   // Wants that stand for a group of cards (a character, franchise, set, ink, type) know which group, and Collect wants how far along it is.
   let refs=new Map(),progress=new Map(),covers=new Map(),sizes=new Map(),editing=null;
-  const accountKey=value=>value?.local?'local':value?.userId||'';
-  const cloud=()=>!!account&&!account.local&&!!account.userId;
+  const accountKey=value=>value?.userId||'';
+  const cloud=()=>!!account&&!!account.userId;
   const online=()=>navigator.onLine!==false;
   const current=token=>generation===token;
   const owner=()=>!!list&&list.permission==='owner';
@@ -133,7 +133,7 @@ export function setupLorcanaLists({getAccount,rpc,notify,loadCatalogue,openGroup
   async function refresh(){
     if(!active)return;
     const token=++generation;
-    if(!cloud()){lists=[];list=null;selectedId=null;loaded=false;render();status(account?.local?'Wishlists need an account so you can share them. Sign in under Profile.':'Sign in under Profile to open your Lorcana wishlists.');return;}
+    if(!cloud()){lists=[];list=null;selectedId=null;loaded=false;render();status('Sign in under Profile to open your Lorcana wishlists.');return;}
     if(!online()){render();status('Connect to open your Lorcana wishlists.');return;}
     busy=true;render();status('Loading wishlists…');
     try{

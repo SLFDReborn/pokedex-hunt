@@ -1,5 +1,5 @@
-import {sortLorcanaCards, splitCardName} from './lorcana-catalogue.js?v=0.27.0';
-import {RARITY_RANK} from './product-decks.js?v=0.27.0';
+import {sortLorcanaCards, splitCardName} from './lorcana-catalogue.js?v=0.28.0';
+import {RARITY_RANK} from './product-decks.js?v=0.28.0';
 
 // A card group is a named set of catalogue cards: everything a wishlist can "collect" (a character, a franchise, a set, an ink, a card type,
 // a subtype). Groups are resolved from the downloaded catalogue, and progress uses the rule Hunt uses for Collect: a card counts as owned when

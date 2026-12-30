@@ -339,7 +339,7 @@ $$;
 create function collection.alloc_pool(p_collection_id uuid, p_own uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
- update pg_temp._dem d set nkeys = (select count(*) from pg_temp._cand c where c.did = d.did);
+ update pg_temp._dem d set nkeys = (select count(*) from pg_temp._cand c where c.did = d.did) where d.did is not null;
  insert into pg_temp._pool(card, finish, left_n)
  select i.card_id, i.finish_id, greatest(i.quantity - coalesce(rs.n, 0) - coalesce(own.n, 0), 0)
  from collection.item i

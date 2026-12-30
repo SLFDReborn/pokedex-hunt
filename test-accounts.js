@@ -1,10 +1,10 @@
-import {authenticatedRpc as rpc,signInWithTestAccount} from './supabase-sync.js?v=0.27.0';
+import {authenticatedRpc as rpc,signInWithTestAccount} from './supabase-sync.js?v=0.28.0';
 
-export function setupTestAccounts({configured,getUser,refresh,notify}) {
+export function setupTestAccounts({getUser,refresh,notify}) {
  const $=id=>document.getElementById(id);
  let account=null,epoch=0,status=null,loading=false,resetting=false,loginBusy=false,lastLoad=0;
  function render(){
-  $('openTestSignIn').hidden=!configured||!!account;
+  $('openTestSignIn').hidden=!!account;
   $('testAccountPanel').hidden=!status?.enabled;
   $('testAccountLabel').textContent=status?.isTestIdentity?'You are using the restricted test account.':'You are an authorized tester.';
   const lists=status?.lists||[];

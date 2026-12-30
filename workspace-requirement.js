@@ -1,6 +1,6 @@
-import {assignCopy, releaseCopies, fetchCandidates} from './workspace-api.js?v=0.27.0';
-import {requirementFacts, requirementTitle, slotState, STATE_TEXT, friendlyError, isConflict, dexText} from './workspace-core.js?v=0.27.0';
-import {esc, finishText, image, makeDialog} from './workspace-ui.js?v=0.27.0';
+import {assignCopy, releaseCopies, fetchCandidates} from './workspace-api.js?v=0.28.0';
+import {requirementFacts, requirementTitle, slotState, STATE_TEXT, friendlyError, isConflict, dexText} from './workspace-core.js?v=0.28.0';
+import {esc, finishText, image, makeDialog} from './workspace-ui.js?v=0.28.0';
 
 // The dialog of one deck or binder slot: what it asks for, the copies placed on it (release them) and the printings that could fill it (place one).
 // host: {rpc, notify, online(), changed()}; open({container, requirement, editable}) with the container as the database returned it.

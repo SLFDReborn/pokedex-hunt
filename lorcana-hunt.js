@@ -1,11 +1,12 @@
-import {decksFor,huntDecks,deckContains,deckMatchesWant,deckOptions,deckBrowser,deckRelevance} from './product-decks.js?v=0.27.0';
-import {cardInfo,cardNumber,setLine} from './card-tile.js?v=0.27.0';
-import {fetchHuntDecks} from './lorcana-deck-state.js?v=0.27.0';
-import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind,groupHuntRows} from './lorcana-wishlists.js?v=0.27.0';
-import {createMultiSelect} from './multiselect.js?v=0.27.0';
-import {inkIcon,inkIcons} from './card-filters.js?v=0.27.0';
-import {splitCardName} from './lorcana-catalogue.js?v=0.27.0';
-import {autoLoadMore} from './auto-more.js?v=0.27.0';
+import {decksFor,huntDecks,deckContains,deckMatchesWant,deckOptions,deckBrowser,deckRelevance} from './product-decks.js?v=0.28.0';
+import {cardInfo,cardNumber,setLine} from './card-tile.js?v=0.28.0';
+import {fetchHuntDecks} from './lorcana-deck-state.js?v=0.28.0';
+import {MODE_LABEL,FINISH_LABEL,loadLists,loadHunt,huntRows,foundOperation,reportFind,groupHuntRows} from './lorcana-wishlists.js?v=0.28.0';
+import {createMultiSelect} from './multiselect.js?v=0.28.0';
+import {inkIcon,inkIcons} from './card-filters.js?v=0.28.0';
+import {splitCardName} from './lorcana-catalogue.js?v=0.28.0';
+import {autoLoadMore} from './auto-more.js?v=0.28.0';
+import {setupLinkedHunt} from './workspace-hunt.js?v=0.28.0';
 
 const SELECTION_KEY=userId=>`dex-hunt-lorcana-hunt-lists-v1:${userId}`;
 
@@ -27,11 +28,13 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
     $('lorcanaHuntDeck').innerHTML=deckOptions(decks(),keep);
     if(keep&&!chosenDeck())$('lorcanaHuntDeck').value='';
   }
-  const accountKey=value=>value?.local?'local':value?.userId||'';
-  const cloud=()=>!!account&&!account.local&&!!account.userId;
+  const accountKey=value=>value?.userId||'';
+  const cloud=()=>!!account&&!!account.userId;
   const online=()=>navigator.onLine!==false;
   const current=token=>generation===token;
   const status=message=>{$('lorcanaHuntStatus').textContent=message;};
+  // The empty slots of active decks and binders, next to the wants: "Got it" there adds the copy and places it.
+  const slots=setupLinkedHunt({rpc,notify,online:()=>navigator.onLine!==false,panelId:'lorcanaHuntSlots',changed:()=>refresh(true)});
   const thumb=url=>typeof url==='string'&&url.startsWith('https://')?`<img src="${esc(url)}" alt="" loading="lazy" decoding="async">`:'<span class="lorcana-thumb" aria-hidden="true"></span>';
   const listOf=id=>lists.find(l=>l.id===id);
   let huntInks=new Set(),huntRarities=new Set();
@@ -106,7 +109,7 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
   async function refresh(keepSelection=false){
     if(!active)return;
     const token=++generation;
-    if(!cloud()){lists=[];hunt=null;inbox={items:[],pendingCount:0,feedbackCount:0};loaded=false;render();status(account?.local?'Hunting needs an account. Sign in under Profile.':'Sign in under Profile to hunt.');return;}
+    if(!cloud()){lists=[];hunt=null;inbox={items:[],pendingCount:0,feedbackCount:0};loaded=false;render();status('Sign in under Profile to hunt.');return;}
     if(!online()){render();status('Connect to hunt.');return;}
     busy=true;render();status('Searching your wishlists…');
     try{
@@ -116,6 +119,7 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
         selected=new Set(lists.filter(l=>!Array.isArray(saved)||saved.includes(l.id)).map(l=>l.id));
       }
       if(!await fetchAll(token))return;
+      slots.show(lists.filter(list=>selected.has(list.id)));
       loaded=true;status(lists.length?'':'Create a Lorcana wishlist first, under Lists.');
     }catch(error){if(current(token)){loaded=false;status(`Could not load Hunt. ${error.message}`);}}
     finally{if(current(token)){busy=false;limit=60;render();}}
@@ -188,7 +192,7 @@ export function setupLorcanaHunt({getAccount,rpc,notify}) {
   function contextChanged(){
     const next=getAccount();
     if(accountKey(next)===accountKey(account)){account=next;return false;}
-    account=next;lists=[];selected=new Set();hunt=null;inbox={items:[],pendingCount:0,feedbackCount:0};loaded=false;generation++;busy=false;render();
+    account=next;lists=[];selected=new Set();hunt=null;inbox={items:[],pendingCount:0,feedbackCount:0};loaded=false;generation++;busy=false;slots.reset();render();
     if(active){refresh();return true;}
     return false;
   }

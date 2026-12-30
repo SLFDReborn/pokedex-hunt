@@ -1,6 +1,6 @@
-import {fetchContainers, fetchContainer, workspaceUnsupported} from './workspace-api.js?v=0.27.0';
-import {slotState, slotImage, progress, STATE_TEXT, friendlyError} from './workspace-core.js?v=0.27.0';
-import {esc, image, bar} from './workspace-ui.js?v=0.27.0';
+import {fetchContainers, fetchContainer, workspaceUnsupported} from './workspace-api.js?v=0.28.0';
+import {slotState, slotImage, progress, STATE_TEXT, friendlyError} from './workspace-core.js?v=0.28.0';
+import {esc, image, bar} from './workspace-ui.js?v=0.28.0';
 
 const STALE = 2500;
 

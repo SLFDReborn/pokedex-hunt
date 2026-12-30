@@ -79,8 +79,8 @@ try {
     grant usage on schema public,auth to anon,authenticated;
     grant execute on function auth.uid() to anon,authenticated;`);
   const migrations = (await readdir('supabase/migrations')).filter(name => name.endsWith('.sql')).sort();
-    const late = ['wishlist_cutover', 'legacy_cleanup', 'wishlist_games', 'catalog_images',   'lorcana_hunt', 'card_variants', 'hunt_card_types', 'need_semantics', 'per_game_cutover', '_binders.sql'].map(key => migrations.find(name => name.includes(key)));
-    const [cutover, cleanup, games, images, huntMigration, variantsMigration, typesMigration, needsMigration, perGameMigration, bindersMigration] = late;
+    const late = ['wishlist_cutover', 'legacy_cleanup', 'wishlist_games', 'catalog_images',   'lorcana_hunt', 'card_variants', 'hunt_card_types', 'need_semantics',     'per_game_cutover', '_binders.sql', '_alloc_pool_where.sql'].map(key => migrations.find(name => name.includes(key)));
+        const [cutover, cleanup, games, images, huntMigration, variantsMigration, typesMigration, needsMigration, perGameMigration, bindersMigration, poolFixMigration] = late;
   const history = migrations.filter(name => !late.includes(name));
   for (const name of history.filter(name => name < '202612190009')) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
   for (const [id, name] of [[alice, 'alice'], [bob, 'bob'], [claire, 'claire'], [outsider, 'outsider']]) {
@@ -235,7 +235,7 @@ try {
   await testAvailability({admin,actor,check,alice,bob,claire,outsider,waitForAdvisory});
   await testWishlistNeeds({admin,actor,check,alice,bob,claire,outsider,applyNeeds:async()=>admin.query(await readFile(join('supabase/migrations',needsMigration),'utf8'))});
   await testPerGameCutover({admin,actor,check,alice,bob,claire,outsider,applyCutover:async()=>admin.query(await readFile(join('supabase/migrations',perGameMigration),'utf8'))});
-  await testBinders({admin,actor,check,alice,bob,claire,outsider,applyBinders:async()=>admin.query(await readFile(join('supabase/migrations',bindersMigration),'utf8'))});
+  await testBinders({admin,actor,check,alice,bob,claire,outsider,applyBinders:async()=>{for(const file of [bindersMigration,poolFixMigration])await admin.query(await readFile(join('supabase/migrations',file),'utf8'));}});
   console.log(`${passed} PostgreSQL integration checks passed. Temporary data: ${directory}`);
 } finally {
   if (admin) { await admin.query('rollback').catch(() => {}); await admin.end(); }
