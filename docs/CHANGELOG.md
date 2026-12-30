@@ -2,6 +2,25 @@
 
 Newest first. Version numbers follow `npm run version:set`; several patch versions are often committed together. "Migration" means a SQL file in `supabase/migrations/` that David applies by hand (see [SUPABASE_SETUP.md](SUPABASE_SETUP.md)).
 
+## Unreleased: Pokedex completion, phases 1 to 4 (database and screens), version 0.27.0
+
+**Apply migrations 040 to 044 in order**, then see [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for the order of the operator steps (reservations on, cutover last).
+- Phase 4 screens (both games, Collection tab). **Binders** and **Wishlist** are new views next to Cards, Decks and Characters. Binders: create (pockets per page 4/6/9/12/16/18; the Pokémon-only "Pokédex" template of 1,025 species), a page-by-page view, edit mode (add a species or card slot, blank pockets, page breaks, move, remove, slot settings), activate or deactivate, suggested fill with a preview, and a slot dialog that lists the printings that fit and lets you place or release copies. Decks gain a **Reservations** section (activate, suggested fill, choose copies per card). Wishlist: what the wishlist still asks for next to what the collection covers (standalone Needs, active decks and binders, "what to look for"), Mark complete and Reopen, per-want language, rarity and Collect settings. The card popup shows which decks or binders reserve a card's copies. New modules: `workspace*.js`.
+- Collections are listed per game once the database says it is per game (`app_features`). Creating a collection passes its game. After the cutover the screens hide list creation and sharing, the Upgrade mode and filter, and the Lorcana "compare with collection" choice.
+- A deck save that would release copies reserved by an active deck asks first and then repeats the save with confirmation; reservation errors read as sentences in imports, the popup and decks.
+- Migration 044 (Phase 4, additive): binders (`page_size`, `collection.layout_entry`, `collection_binder_create`, `collection_binder_save`, the Pokédex template), `collection_container_get`/`collection_containers` with layout windows and summaries, `app_features`, `collection_list_mine` with `gameId` and `wishlistId`, `collection_candidates`, `wishlist_linked_hunt`, and `wishlist_workspace` with paging and a summary per active deck or binder. It also replaces the loops of the allocation engine (coverage, suggested fill) with set-based statements, which a 1,025-slot binder needs (previewing took more than 12 seconds before).
+- Not done: finds on linked requirements, backups of binders, the offline queue for Pokémon wishlists, deleting a binder, per-placement editing of a suggested fill, and the Phase 5 template flow beyond the creation option. See [BINDER_CONTRACTS.md section 15](BINDER_CONTRACTS.md#15-phase-4-as-built-migration-044-and-the-screens).
+
+### Earlier in this series: phases 1 to 3b (database)
+
+Migrations 040 to 043 were applied without a client change.
+- Migration 043 (Phase 3b, database only) adds the per-game cutover as an operator function that is **not run by the migration**: per-game collections, one wishlist per collection, collection roles as the only authority, Upgrade archived rather than converted. Do not run it before the clients for the new model exist.
+- New reviewed-data scripts for the Pokédex binder: regional-form exclusion by name pattern (with the ten regional-only species kept), a promo review sheet and bulk review (`catalog_review_cards`).
+- Migration 042 (Phase 3a) lets a want keep its language, rarity policy and Collect "use available copies", adds sticky manual completion, a shared pool of available copies for Needs and deck slots, and a `wishlist_workspace` read. Hunt skips completed wants and honours the persisted constraints; with reservations off (the default) it counts as before. The cutover to per-game collections and one wishlist per collection, and every screen, are Phase 3b.
+- Migration 041 adds copy accounting (Phase 2): decks are mirrored into containers with requirements, copies can be assigned, released and transferred, and a container can be activated to reserve its copies (`available = owned - reserved`). Ownership can no longer drop below what active decks reserve, for any writer including imports. Reservations are **off** until an operator enables them (`collection.feature`), and no screen uses them yet.
+- Migration 040 fixes `collection_cards`, which returned cards sorted by UUID instead of in the order asked; its check in the species/decks database test had been failing.
+- Phase 1 of [POKEDEX_HUNT_PLAN.md](POKEDEX_HUNT_PLAN.md): contracts, policy decisions and rehearsal tooling in [BINDER_CONTRACTS.md](BINDER_CONTRACTS.md), a reference model of availability, coverage and binder pages (`scripts/binder-reference.mjs`), and two read-only reports to run against production before Phase 2: `supabase/scripts/audit_binder_readiness.sql` and `supabase/scripts/binder_migration_dry_run.sql`.
+
 ## 0.26 — Pokémon Characters and Decks
 
 ### 0.26.0 · 2026-12-28

@@ -1,5 +1,5 @@
-import {PRODUCT_DECKS} from './deck-data.js?v=0.26.0';
-import {DECK_META} from './deck-meta.js?v=0.26.0';
+import {PRODUCT_DECKS} from './deck-data.js?v=0.27.0';
+import {DECK_META} from './deck-meta.js?v=0.27.0';
 
 // Published products carry curated extras (release date, optional cover cards) from deck-meta.js; decks people build themselves
 // have kind 'custom' and are stored with the collection (lorcana-deck-state.js).

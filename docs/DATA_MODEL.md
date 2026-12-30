@@ -1,6 +1,6 @@
 # Data model
 
-Status: **implemented through migration 039** (see [section 12](#12-implementation-status)). Sections 1–11 are the original design, kept as the reference for why things are shaped this way; where implementation deviated, section 12 says so. Remaining design items: retiring the legacy-named RPC wrappers and the binders extension (section 13). This model replaced the Pokémon-only `public.catalogue_*` / `species_wants` / `exact_card_wants` tables and the Lorcana JSON inventory with one model for every trading card game (TCG).
+Status: **implemented through migration 044** (see [section 12](#12-implementation-status)). Sections 1–11 are the original design, kept as the reference for why things are shaped this way; where implementation deviated, section 12 says so. Remaining design items: retiring the legacy-named RPC wrappers and the binders extension (section 13). This model replaced the Pokémon-only `public.catalogue_*` / `species_wants` / `exact_card_wants` tables and the Lorcana JSON inventory with one model for every trading card game (TCG).
 
 ## 1. Principles
 
@@ -599,7 +599,27 @@ Migration 038 (`202612270038_collection_decks_custom.sql`) adds `collection.deck
 
 Migration 039 (`202612280039_pokemon_species_decks.sql`) makes the deck document of 037/038 hold the decks of every game, because a collection is not tied to a game. `collection.deck_is_valid` now takes `game` `lorcana` or `pokemon`: a Pokémon deck is `{id, game:'pokemon', name, description, addedAt, updatedAt, owned, cover (≤2 distinct card UUIDs), entries:[{cardId (catalogue card UUID, one printing in one language), finish 'any' or a finish code, quantity 1–60}]}`, again with **at most 60 copies in all**; Lorcana decks keep their rules. Three read functions are new: `collection_species(collection, language)` lists every Pokémon species that has cards with the card count and how many of those cards the collection holds (one count per card, in any finish; unlisted cards count only when owned) and a representative image; `collection_species_cards(collection, species, language, ownership, limit, offset)` pages the cards of one species like `collection_search` (oldest set first, copies owned per finish); `collection_cards(collection, card ids)` returns at most 120 cards in the order asked with their copies, which is what a deck page shows. All need membership; none changes data. Completion of a species counts printings (every printing is its own card). Tests: `scripts/test-pokemon-species-decks-database.mjs` (118 checks in all).
 
+Migration 040 (`202612280040_collection_cards_order.sql`) replaces `collection_cards` so the cards come back in the order asked (first occurrence of each id); 039 de-duplicated with `select distinct`, which returned them in UUID order. Signature and grants are unchanged.
+
+### Stage 4k: availability and active deck accounting (migration 041)
+
+Migration 041 (`202612280041_availability_and_containers.sql`) implements Phase 2 of [POKEDEX_HUNT_PLAN.md](POKEDEX_HUNT_PLAN.md); the contracts and deviations from the Phase 1 sketch are in [BINDER_CONTRACTS.md section 11](BINDER_CONTRACTS.md). It adds `collection.container`, `collection.requirement`, `collection.assignment` and `catalog.card_suitability` (all private), the gate `collection.feature`, and the functions `collection_containers`, `collection_container_get`, `collection_availability`, `collection_assign`, `collection_release`, `collection_transfer`, `collection_container_activation_preview`, `collection_container_set_active`, `collection_container_suggest`, `collection_assign_confirm` and `catalog_review_card`. `collection_decks_save` gets an optional `p_confirm_release` argument and mirrors each deck into a container; `collection_cards` also returns `reserved` and `available` per finish. Triggers on `collection.item`, `assignment`, `requirement` and `container` keep `0 <= reserved <= owned` for every writer. Tests: `scripts/test-availability-database.mjs`.
+
+### Stage 4l: Need semantics, shared coverage and the workspace (migration 042)
+
+Migration 042 (`202612280042_need_semantics_workspace.sql`) is Phase 3a ([BINDER_CONTRACTS.md section 12](BINDER_CONTRACTS.md)). `wishlist.want` gains `language`, `rarity_policy`, `use_available`, `completed_at` and `completed_by` (also returned by `want_json`). New: `collection.match_core` (shared by `copy_matches` and `wishlist.want_matches`), `wishlist.want_available`, `wishlist.want_covered`, `collection.coverage_plan` / `coverage_wants` (one pool of available copies for unfilled active-container requirements and standalone Needs), and the RPCs `wishlist_set_want_constraints`, `wishlist_set_completed` and `wishlist_workspace`. `wishlist.hunt_matches` (same output) skips completed wants, honours a persisted language, rarity policy and Collect `use_available`, and counts a Need through the shared pool while reservations are enabled; `wishlist.apply_found` reports what is left the same way. The per-game split, one wishlist per collection and Upgrade to Need are Phase 3b. Tests: `scripts/test-wishlist-needs-database.mjs`.
+
+### Stage 4m: per-game cutover, database layer (migration 043)
+
+Migration 043 (`202612280043_per_game_cutover.sql`, [BINDER_CONTRACTS.md section 13](BINDER_CONTRACTS.md)) adds `collection.collection.game_id` (null until the cutover), guards (a collection holds one game's cards; containers and the linked wishlist follow its game), `wishlist.legacy_upgrade`, `collection_create(name, game)` and the operator function `collection.cutover(approval, apply)` that splits mixed collections per game, links one wishlist per collection, mirrors membership (collection roles become the only authority), archives Upgrade wants without converting them and reconciles every owned copy. After it runs, direct list sharing, creating a list or collection without its game, and writing Upgrade are refused. It is not run by the migration. Tests: `scripts/test-cutover-per-game-database.mjs`.
+
+### Stage 4n: binders and the screens (migration 044)
+
+Migration 044 (`202612280044_binders.sql`, [BINDER_CONTRACTS.md section 15](BINDER_CONTRACTS.md#15-phase-4-as-built-migration-044-and-the-screens)) adds `collection.container.page_size`, `collection.layout_entry`, the binder create/save RPCs with the `pokedex` template, `collection_candidates`, `wishlist_linked_hunt`, `app_features`, `gameId`/`wishlistId` in `collection_list_mine`, layout windows in `collection_container_get`, and a set-based allocation engine. Tests: `scripts/test-binders-database.mjs`.
+
 ## 13. Future extension: binders (not in the first migration)
+
+The concrete Phase 1 schema and RPC contracts are in [BINDER_CONTRACTS.md](BINDER_CONTRACTS.md).
 
 The original ideas below are historical. The current product decisions and
 implementation phases are in [POKEDEX_HUNT_PLAN.md](POKEDEX_HUNT_PLAN.md).

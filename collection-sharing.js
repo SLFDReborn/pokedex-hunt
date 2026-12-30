@@ -27,7 +27,7 @@ export function setupCollectionSharing(prefix, {rpc, host}) {
     if (!name || !userId) return;
     $('CreateStatus').textContent = 'Creating…';
     try {
-      const created = await rpc('collection_create', {p_name: name});
+      const created = await rpc('collection_create', host.createArgs ? host.createArgs(name) : {p_name: name});
       if (host.userId() !== userId) return;
       $('CreateDialog').close();
       await host.created(created);

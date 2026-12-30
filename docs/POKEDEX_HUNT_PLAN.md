@@ -1,8 +1,10 @@
 # Completing the Pokedex: implementation plan
 
-Status: product direction agreed in discussion on 2026-12-28; implementation not started.
-This document records confirmed decisions, recommended engineering details, unresolved
-policies, and phased delivery. It does not describe features already shipped.
+Status: product direction agreed in discussion on 2026-12-28. **Phase 1 (contracts, catalogue policy,
+migration rehearsal) is delivered as tooling and documents in [BINDER_CONTRACTS.md](BINDER_CONTRACTS.md);**
+Phases 2-5 are not started. The policy gates of section 12 are resolved there, apart from the open items it
+lists. This document records confirmed decisions, recommended engineering details, and phased delivery. It
+does not describe features already shipped.
 
 ## 1. Goal and feedback
 
@@ -380,6 +382,10 @@ is implemented.
 
 ### Phase 1: contracts, catalogue policy, and migration rehearsal
 
+**Status: delivered as documents and read-only tooling** (see
+[BINDER_CONTRACTS.md](BINDER_CONTRACTS.md)). Production runs of the audit and the dry-run report, and owner
+review of their output, remain before Phase 2.
+
 - Review the existing species/deck work, its APIs and current tests.
 - Resolve the remaining policy gates below and write concrete schema/RPC contracts.
 - Audit normal/special classification and canonical species coverage 1-1025.
@@ -390,6 +396,10 @@ is implemented.
 and one shared definition of matching/coverage.
 
 ### Phase 2: availability and active deck accounting
+
+**Status: database layer delivered** (migration 041, see
+[BINDER_CONTRACTS.md section 11](BINDER_CONTRACTS.md#11-phase-2-as-built-migration-041)); reservations are
+gated off and the owned/reserved/available display in the app is not built yet.
 
 - Add normalized requirements/assignments and collection write serialization.
 - Convert deck entries to requirements; add separate active status.
@@ -402,6 +412,14 @@ no change to total ownership from deck edits.
 
 ### Phase 3: unified workspace and wishlist semantics
 
+**Status: split. 3a (migration 042) is delivered** at the database level: persisted want constraints, sticky
+completion, the shared coverage pool and the workspace read
+([BINDER_CONTRACTS.md section 12](BINDER_CONTRACTS.md#12-phase-3a-as-built-migration-042)). **3b: the database
+layer is delivered** (migration 043: guards, `collection_create(name, game)` and the operator-run cutover, with
+Upgrade archived instead of converted); **not started**: finds on linked requirements, backups and every screen.
+The cutover must not be run in production before the new clients exist
+([section 13](BINDER_CONTRACTS.md#13-phase-3b-database-layer-migration-043-and-the-production-decisions)).
+
 - Cut over reviewed per-game collections and one wishlist per collection.
 - Merge Need/Upgrade, persist filters, add Collect availability toggle.
 - Add manual sticky completion and Completed overview/removal prompts.
@@ -413,6 +431,10 @@ completed/inactive sources are not active Hunt targets; no legacy writer bypass.
 
 ### Phase 4: custom binders
 
+**Status: delivered** (migration 044 and the screens, version 0.27.0; see
+[BINDER_CONTRACTS.md section 15](BINDER_CONTRACTS.md#15-phase-4-as-built-migration-044-and-the-screens)). The Binders
+and Wishlist views, the deck Reservations section and the per-game collection lists now exist in both games. Open items:
+finds on linked requirements, binder backups, the Pokémon offline queue, deleting a binder.
 - Reuse deck accounting/matching for binder requirements and assignments.
 - Implement page size, ordered slots, blanks and page markers.
 - Add active-by-default creation, fill preview, replacement, progress and warnings.
@@ -473,6 +495,11 @@ containers, including paginated candidate search. Agree measurable response-time
 and payload-size budgets in Phase 1; avoid one RPC per species.
 
 ## 12. Remaining decisions before implementation
+
+Phase 1 resolved decisions 1-3 (partly), 5 and 6 on 2026-12-28; see
+[BINDER_CONTRACTS.md section 1](BINDER_CONTRACTS.md#1-resolved-policy-decisions) for the answers.
+Open: the Lorcana boundary, product-deck assignment, the migration review
+(run the dry-run report first) and measured budgets. The original list follows.
 
 1. **Normal card exceptions:** promos, regional forms, multi-Pokemon cards, and
    the per-game normal/special boundary. Which ambiguous cards can be assigned?

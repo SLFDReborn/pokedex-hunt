@@ -60,7 +60,7 @@ test('collection lists are cached per account for a week and the remembered coll
  const values=new Map(),storage={getItem:k=>values.has(k)?values.get(k):null,setItem:(k,v)=>values.set(k,v)};
  const list=[{id:COL,name:'Mine',permission:'owner',revision:'7'},{id:COL2,name:'Shared',permission:'viewer'}];
  const stored=storeCollections(storage,'u',list,1000);
- assert.deepEqual(stored,[{id:COL,name:'Mine',permission:'owner',revision:7},{id:COL2,name:'Shared',permission:'viewer',revision:0}]);
+ assert.deepEqual(stored,[{id:COL,name:'Mine',permission:'owner',revision:7,gameId:null,wishlistId:null},{id:COL2,name:'Shared',permission:'viewer',revision:0,gameId:null,wishlistId:null}]);
  assert.deepEqual(readCollections(storage,'u',1000+6*86400000),stored);
  assert.equal(readCollections(storage,'u',1000+8*86400000),null);assert.equal(readCollections(storage,'u',500),null);assert.equal(readCollections(storage,'other',1000),null);
  assert.equal(chooseCollection(stored,COL2).id,COL2);assert.equal(chooseCollection(stored,'gone').id,COL);assert.equal(chooseCollection([stored[1]],null).id,COL2);assert.equal(chooseCollection([],COL),null);

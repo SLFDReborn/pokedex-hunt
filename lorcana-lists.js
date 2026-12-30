@@ -1,8 +1,8 @@
-import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.26.0';
-import {fetchCollectionSnapshot} from './lorcana-collections.js?v=0.26.0';
-import {groupsOf,groupProgress,groupCover,groupRefOfWant,slug} from './card-groups.js?v=0.26.0';
-import {splitCardName} from './lorcana-catalogue.js?v=0.26.0';
-import {cardInfo} from './card-tile.js?v=0.26.0';
+import {GAME,MODE_LABEL,FINISH_LABEL,modesFor,groupWants,wantTarget,loadLists,loadList,createList,renameList,setListCollection,setListVariants,deleteList,setWant,adjustWant,saveWant,matchCards,flattenTraits,setImages} from './lorcana-wishlists.js?v=0.27.0';
+import {fetchCollectionSnapshot} from './lorcana-collections.js?v=0.27.0';
+import {groupsOf,groupProgress,groupCover,groupRefOfWant,slug} from './card-groups.js?v=0.27.0';
+import {splitCardName} from './lorcana-catalogue.js?v=0.27.0';
+import {cardInfo} from './card-tile.js?v=0.27.0';
 
 const SELECTED_KEY=userId=>`dex-hunt-lorcana-list-v1:${userId}`;
 

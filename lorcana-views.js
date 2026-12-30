@@ -1,16 +1,17 @@
-import {GROUP_KINDS} from './card-groups.js?v=0.26.0';
+import {GROUP_KINDS} from './card-groups.js?v=0.27.0';
 
 // The sub-views of the Database and Collection tabs: Cards, Decks, and the card groups (Characters, Franchises, Sets; Inks, Card types and
 // Subtypes are reachable from a wishlist but have no tab). Each tab remembers its own view and, inside it, the open deck or group.
 // The address shows it: '' (cards), '/decks', '/decks/<deck>', '/characters/<character>' ...
-export const SUBS = ['cards', 'decks', ...GROUP_KINDS.map(item => item.sub)];
+export const SUBS = ['cards', 'decks', ...GROUP_KINDS.map(item => item.sub), 'binders', 'wishlist'];
 export const GROUP_SUBS = GROUP_KINDS.map(item => item.sub);
-// Database offers every view; Collection (what you own) offers Cards, Decks and Characters for now.
-const ALLOWED = {database: SUBS, collection: ['cards', 'decks', 'characters']};
+// Database offers every card view; Collection (what you own) offers Cards, Decks and Characters, and the planning views: Binders and the Wishlist.
+export const WORKSPACE_SUBS = ['binders', 'wishlist'];
+const ALLOWED = {database: [...SUBS.filter(sub => !WORKSPACE_SUBS.includes(sub))], collection: ['cards', 'decks', 'characters', ...WORKSPACE_SUBS]};
 export const allowedSub = (mode, sub) => ALLOWED[mode === 'collection' ? 'collection' : 'database'].includes(sub);
 
 // One implementation serves both games: Lorcana (the defaults) and Pokémon (its own tab attribute, panels and views).
-export function setupLorcanaViews({changed, attribute = 'data-lorcana-sub', panels = {cards: 'lorcanaCardsPanel', decks: 'lorcanaDecksPanel', groups: 'lorcanaGroupsPanel'}, allowed = allowedSub, groupSubs = GROUP_SUBS}) {
+export function setupLorcanaViews({changed, attribute = 'data-lorcana-sub', panels = {cards: 'lorcanaCardsPanel', decks: 'lorcanaDecksPanel', groups: 'lorcanaGroupsPanel', binders: 'lorcanaBindersPanel', wishlist: 'lorcanaWishlistPanel'}, allowed = allowedSub, groupSubs = GROUP_SUBS}) {
   const $ = id => document.getElementById(id);
   const subOf = button => button.getAttribute(attribute);
   const views = {database: {sub: 'cards', slug: ''}, collection: {sub: 'cards', slug: ''}};
@@ -27,6 +28,7 @@ export function setupLorcanaViews({changed, attribute = 'data-lorcana-sub', pane
     $(panels.cards).hidden = current.sub !== 'cards';
     $(panels.decks).hidden = current.sub !== 'decks';
     $(panels.groups).hidden = !groupSubs.includes(current.sub);
+    for (const sub of WORKSPACE_SUBS) if (panels[sub] && $(panels[sub])) $(panels[sub]).hidden = current.sub !== sub;
   }
   function navigate(sub, slug = '') {
     const current = view();

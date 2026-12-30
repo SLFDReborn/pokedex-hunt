@@ -1,9 +1,9 @@
-import {fetchDeckState, saveDeckState, decksUnsupported, draftToDeck, upsertDeck, setDeckOwned, removeDeck, MAX_DECKS} from './lorcana-deck-state.js?v=0.26.0';
-import {deckSize, deckCompletion, deckCover, deckListText, deckCardIds} from './pokemon-deck-core.js?v=0.26.0';
-import {formatDeckDate} from './lorcana-decks.js?v=0.26.0';
-import {finishLabel} from './pokemon-collection-core.js?v=0.26.0';
-import {pokemonCardTile} from './pokemon-tile.js?v=0.26.0';
-import {setupPokemonDeckBuilder} from './pokemon-deck-builder.js?v=0.26.0';
+import {fetchDeckState, saveDeckConfirmed, decksUnsupported, draftToDeck, upsertDeck, setDeckOwned, removeDeck, MAX_DECKS} from './lorcana-deck-state.js?v=0.27.0';
+import {deckSize, deckCompletion, deckCover, deckListText, deckCardIds} from './pokemon-deck-core.js?v=0.27.0';
+import {formatDeckDate} from './lorcana-decks.js?v=0.27.0';
+import {finishLabel} from './pokemon-collection-core.js?v=0.27.0';
+import {pokemonCardTile} from './pokemon-tile.js?v=0.27.0';
+import {setupPokemonDeckBuilder} from './pokemon-deck-builder.js?v=0.27.0';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const FILTERS = {database: [['all', 'All decks'], ['owned', 'Owned'], ['missing', 'Not owned']], collection: [['all', 'All my decks']]};
@@ -47,8 +47,9 @@ export function setupPokemonDecks(host) {
   async function change(edit) {
     if (!canEdit()) return false;
     busy = true; render();
-    try { snapshot = await saveDeckState(host.rpc, host.collectionId(), snapshot.revision, edit(snapshot.state)); host.notify('Saved.'); return true; }
+    try { snapshot = await saveDeckConfirmed(host.rpc, host.collectionId(), snapshot.revision, edit(snapshot.state)); host.reservations?.invalidate(); host.notify('Saved.'); return true; }
     catch (error) {
+      if (error.cancelled) return false;
       host.notify(error.code === '40001' ? 'The decks changed on another device. They were reloaded; review your edit and try again.' : `Could not save the deck. ${error.message}`, true);
       if (error.code === '40001') load();
       return false;
@@ -88,7 +89,9 @@ export function setupPokemonDecks(host) {
     $('pdeckDetail').innerHTML = `<div class="deck-detail-head"><button class="secondary" type="button" data-deck-action="back">← All decks</button></div>
 <section class="deck-hero">${cover(deck)}<div class="deck-hero-text"><h2>${esc(deck.name)}</h2><p class="meta">${deckSize(deck)} cards${date ? ' · ' + date : ''}</p>${deck.description ? `<p>${esc(deck.description)}</p>` : ''}${bar(completion)}<p class="deck-completion"><strong>${completion.percent}%</strong> in this collection · ${completion.covered} of ${completion.total} cards${completion.complete ? ' · complete' : ''}</p>
 <div class="button-row"><button class="${deck.owned ? 'secondary' : 'primary'}" type="button" data-deck-action="owned"${editable ? '' : ' disabled'} aria-pressed="${deck.owned}">${deck.owned ? '✓ Owned · tap to remove' : 'I own this deck'}</button><button class="secondary" type="button" data-deck-action="edit"${editable ? '' : ' disabled'}>Edit</button><button class="secondary" type="button" data-deck-action="delete"${editable ? '' : ' disabled'}>Delete</button><button class="secondary" type="button" data-deck-action="export">Copy list</button></div>${note}</div></section>
+<div class="reserve-host" data-deck-reserve></div>
 <div class="cardgrid deck-cards">${tiles}</div>`;
+    host.reservations?.mount($('pdeckDetail'), deck.id);
   }
 
   function render() {

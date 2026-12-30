@@ -1,6 +1,6 @@
-import {MAX_DECK_COPIES} from './lorcana-deck-state.js?v=0.26.0';
-import {MAX_COPIES_PER_NAME, copyWarnings, deckCompletion, deckCover, deckSize} from './pokemon-deck-core.js?v=0.26.0';
-import {finishLabel} from './pokemon-collection-core.js?v=0.26.0';
+import {MAX_DECK_COPIES} from './lorcana-deck-state.js?v=0.27.0';
+import {MAX_COPIES_PER_NAME, copyWarnings, deckCompletion, deckCover, deckSize} from './pokemon-deck-core.js?v=0.27.0';
+import {finishLabel} from './pokemon-collection-core.js?v=0.27.0';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const thumb = card => card?.image ? `<img class="deck-thumb" src="${esc(card.image)}" alt="" loading="lazy" decoding="async">` : '<span class="deck-thumb"></span>';

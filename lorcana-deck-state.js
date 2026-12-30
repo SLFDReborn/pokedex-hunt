@@ -2,6 +2,7 @@
 // {ownedProducts:{<deck code>:<date>}, decks:[<custom deck>]} with its own revision, saved like the inventory: cloud collections through
 // collection_decks_get/save, the local-only collection in this browser. Older databases lack the functions; the screen then
 // treats ownership as unavailable instead of failing.
+import {isReleaseWarning, errorDetail} from './workspace-core.js?v=0.27.0';
 const CODE = /^[A-Za-z0-9._-]{1,40}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}(T[0-9:.]+Z)?$/;
 const WEEK = 7 * 86400000;
@@ -135,8 +136,22 @@ export function saveLocalDeckState(storage, context, expectedRevision, state) {
 export async function fetchDeckState(rpc, collectionId) {
   return validDeckSnapshot(await rpc('collection_decks_get', {p_collection_id: collectionId}));
 }
-export async function saveDeckState(rpc, collectionId, revision, state, operationId = crypto.randomUUID()) {
-  return validDeckSnapshot(await rpc('collection_decks_save', {p_collection_id: collectionId, p_expected_revision: revision, p_operation_id: operationId, p_state: validDeckState(state)}));
+export async function saveDeckState(rpc, collectionId, revision, state, operationId = crypto.randomUUID(), confirmRelease = false) {
+  const args = {p_collection_id: collectionId, p_expected_revision: revision, p_operation_id: operationId, p_state: validDeckState(state)};
+  if (confirmRelease) args.p_confirm_release = true;
+  return validDeckSnapshot(await rpc('collection_decks_save', args));
+}
+// A save that would take cards away from an active deck (a removed deck or entry, a lower quantity) is refused until the person agrees; the copies
+// are then released. Declining throws an error with `cancelled` set, which callers treat as "nothing happened".
+export async function saveDeckConfirmed(rpc, collectionId, revision, state, confirm = text => globalThis.confirm?.(text)) {
+  try { return await saveDeckState(rpc, collectionId, revision, state); }
+  catch (error) {
+    if (!isReleaseWarning(error)) throw error;
+    const rows = [].concat(errorDetail(error) || []), total = rows.reduce((sum, row) => sum + (Number(row.release) || 0), 0), names = [...new Set(rows.map(row => row.name).filter(Boolean))];
+    const agreed = await confirm(`This releases ${total || 'some'} reserved ${total === 1 ? 'copy' : 'copies'} from ${names.length ? names.join(', ') : 'an active deck'}. They become free again. Save anyway?`);
+    if (!agreed) throw Object.assign(Error('Not saved.'), {cancelled: true});
+    return saveDeckState(rpc, collectionId, revision, state, crypto.randomUUID(), true);
+  }
 }
 // A database without the deck functions answers with "function not found"; that is not an error the person can act on.
 export const decksUnsupported = error => ['42883', 'PGRST202', '42P01'].includes(error?.code) || /collection_decks_(get|save)/.test(String(error?.message || ''));

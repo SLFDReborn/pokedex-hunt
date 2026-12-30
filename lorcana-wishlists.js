@@ -5,7 +5,10 @@ export const MODE_LABEL = {need: 'Need', upgrade: 'Upgrade', collect: 'Collect'}
 export const FINISH_LABEL = {normal: 'Regular', foil: 'Foil'};
 const MODES_BY_KIND = {card: ['need', 'upgrade'], subject: ['need', 'upgrade', 'collect'], trait: ['collect'], set: ['collect']};
 
-export const modesFor = kind => MODES_BY_KIND[kind] || [];
+// After the per-game update Upgrade no longer exists; the screens switch it off once the database says so.
+let upgradeOffered = true;
+export const setLegacyUpgrade = offered => { upgradeOffered = !!offered; };
+export const modesFor = kind => (MODES_BY_KIND[kind] || []).filter(mode => upgradeOffered || mode !== 'upgrade');
 export const newOperationId = () => globalThis.crypto.randomUUID();
 
 // Up to three capital letters taken from the name's words; used as the list's short code.

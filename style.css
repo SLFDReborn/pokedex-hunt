@@ -517,3 +517,67 @@ details.fold>:not(summary){margin-top:10px}
 .deck-body p.meta,.deck-body .card-info .meta{font-size:.82rem;color:var(--muted);line-height:1.3}
 .deck-body .card-heading h3{font-size:.95rem}
 .deck-body .card-info{margin-top:2px}
+
+/* Binders, wishlist workspace, deck reservations */
+body.per-game #openCreateList,body.per-game #sharingPanel,body.per-game #lorcanaListNew,body.per-game #lorcanaListCollection,body.per-game label[for=lorcanaListCollection],body.per-game [data-priority="orange"],body.per-game [data-move],body.per-game [data-move-exact],body.per-game #orangeInput,body.per-game label[for=orangeInput],body.per-game .legend .dot.orange{display:none!important}
+.workspace-panel{padding-top:4px}
+.binder-hero .deck-hero-text{width:100%}
+.binder-pager{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:12px 0;flex-wrap:wrap}
+.binder-pager label{display:flex;gap:6px;align-items:center;font-weight:600}
+.binder-pager select{min-height:40px}
+.binder-page{display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));gap:8px;max-width:760px;margin:0 auto;padding:10px;background:#dfe8ef;border-radius:14px}
+.slot{position:relative;aspect-ratio:63/88;border-radius:8px;background:#fff;border:2px solid var(--line);overflow:hidden;display:flex;flex-direction:column}
+.slot.padding{background:transparent;border:2px dashed #b9c8d4}
+.slot.blank{align-items:center;justify-content:center;background:#f3f6f9;color:var(--muted);font-size:.8rem;text-align:center}
+.slot-main{all:unset;box-sizing:border-box;flex:1;display:flex;flex-direction:column;gap:2px;padding:4px;cursor:pointer;min-height:0;position:relative}
+.slot-main:focus-visible{outline:3px solid #65a5c8;outline-offset:-3px}
+.slot-art{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#e9eff3;border-radius:5px;overflow:hidden}
+.slot-art img{width:100%;height:100%;object-fit:contain}
+.slot-blank-art{display:block;width:60%;aspect-ratio:63/88;border:2px dashed #b9c8d4;border-radius:5px}
+.slot-dex{font-size:.68rem;color:var(--muted);font-weight:700}
+.slot-name{font-size:.74rem;font-weight:700;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.slot-qty{position:absolute;top:6px;right:6px;background:#172638;color:#fff;border-radius:6px;padding:1px 5px;font-size:.7rem;font-weight:700}
+.slot-state{position:absolute;top:6px;left:6px;color:#fff;font-weight:800;font-size:.8rem}
+.slot.state-open .slot-art{opacity:.45;filter:grayscale(1)}
+.slot.state-partial{border-color:var(--orange)}
+.slot.state-filled,.slot.state-completed{border-color:#2e9d62}
+.slot.state-filled .slot-state,.slot.state-completed .slot-state{background:#2e9d62;border-radius:50%;width:18px;height:18px;display:flex;align-items:center;justify-content:center}
+.slot-tools{display:flex;gap:2px;justify-content:center;padding:2px;background:#fffffff0}
+.slot-tools button{width:auto;min-width:0;min-height:30px;padding:2px 7px;margin:0;background:#e9f0f5;color:#235463;font-size:.8rem;flex:1}
+.binder-add{margin-top:12px}
+.binder-add button{width:auto}
+.requirement-dialog,.binder-add-dialog,.fill-dialog,.wishlist-dialog,.binder-form-dialog{max-width:min(640px,94vw);width:100%;max-height:90vh;overflow:auto}
+.requirement-dialog button,.binder-add-dialog button,.fill-dialog button,.wishlist-dialog button,.binder-form-dialog button{width:auto}
+.assignment-list,.add-results,.fill-list,.reservation-list{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
+.assignment-list li,.add-results li,.reservation-list li{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:#fafcfd}
+.fill-list{max-height:45vh;overflow:auto}
+.fill-list li{border-bottom:1px solid var(--line);padding:4px 0}
+.assignment-art{width:44px;aspect-ratio:63/88;display:flex;align-items:center;justify-content:center;background:#e9eff3;border-radius:4px;overflow:hidden}
+.assignment-art img{width:100%;height:100%;object-fit:contain}
+.reservation-list li.state-open{border-left:4px solid var(--red)}
+.reservation-list li.state-partial{border-left:4px solid var(--orange)}
+.reservation-list li.state-filled,.reservation-list li.state-completed{border-left:4px solid #2e9d62}
+.reservation-panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin:14px 0}
+.reservation-panel h3{margin:0 0 6px}
+.candidate-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:8px 0}
+.candidate{border:1px solid var(--line);border-radius:10px;padding:8px;background:#fafcfd;display:flex;flex-direction:column;gap:4px}
+.candidate h4{margin:0;font-size:.85rem}
+.candidate-art{aspect-ratio:63/88;background:#e9eff3;border-radius:6px;overflow:hidden}
+.candidate-art img{width:100%;height:100%;object-fit:contain}
+.candidate-copy{display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:.78rem}
+.candidate-copy button{min-height:34px;padding:4px 10px}
+.workspace-summary{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.workspace-summary h2{margin:0 0 4px;font-size:1.15rem}
+.want-row{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;border:1px solid var(--line);border-left:4px solid var(--red);border-radius:10px;padding:8px;margin:6px 0;background:#fafcfd}
+.want-row.state-ready_to_complete,.want-row.state-available_to_fill{border-left-color:var(--orange)}
+.want-row.state-completed,.want-row.state-filled{border-left-color:#2e9d62}
+.want-row.state-completed_coverage_lost,.want-row.state-completed_assignment_missing{border-left-color:var(--orange);background:#fff7ec}
+.want-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.want-row .slot-art{flex:none;aspect-ratio:63/88;align-self:start}
+.want-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.want-actions button{min-height:36px;padding:4px 10px}
+.hunt-candidates{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.hunt-candidate{width:64px;text-align:center}
+.hunt-candidate img{width:100%;aspect-ratio:63/88;object-fit:contain;background:#e9eff3;border-radius:4px}
+.hunt-candidate small{font-size:.65rem;color:var(--muted)}
+@media(max-width:600px){.binder-page{padding:6px;gap:5px}.slot-name{font-size:.64rem}.want-row{grid-template-columns:36px 1fr}.want-actions{grid-column:1/-1;justify-content:flex-start}}

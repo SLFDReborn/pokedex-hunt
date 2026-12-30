@@ -1,15 +1,17 @@
-import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.26.0';
-import {pokemonCardTile} from './pokemon-tile.js?v=0.26.0';
-import {setupLorcanaViews} from './lorcana-views.js?v=0.26.0';
-import {setupPokemonSpecies} from './pokemon-species.js?v=0.26.0';
-import {setupPokemonDecks} from './pokemon-decks.js?v=0.26.0';
-import {storeCollections,readCollections,chooseCollection,selectedCollectionKey} from './lorcana-collections.js?v=0.26.0';
-import {resolveDexRows} from './dextcg-core.js?v=0.26.0';
-import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages,skipReasons,isIdleRow,cardFacts,mergeIndexes} from './pokemon-collection-core.js?v=0.26.0';
-import {createMultiSelect} from './multiselect.js?v=0.26.0';
-import {energyIcon} from './card-filters.js?v=0.26.0';
-import {autoLoadMore} from './auto-more.js?v=0.26.0';
-import {largeImageUrl} from './catalog-images.js?v=0.26.0';
+import {renderCollectionPicker,setupCollectionSharing} from './collection-sharing.js?v=0.27.0';
+import {pokemonCardTile} from './pokemon-tile.js?v=0.27.0';
+import {setupLorcanaViews} from './lorcana-views.js?v=0.27.0';
+import {setupPokemonSpecies} from './pokemon-species.js?v=0.27.0';
+import {setupPokemonDecks} from './pokemon-decks.js?v=0.27.0';
+import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,collectionsOfGame} from './lorcana-collections.js?v=0.27.0';
+import {setupWorkspace} from './workspace.js?v=0.27.0';
+import {friendlyError} from './workspace-core.js?v=0.27.0';
+import {resolveDexRows} from './dextcg-core.js?v=0.27.0';
+import {collectionCard,ownedCopies,finishLabel,planOwned,dexCandidates,backupCandidates,backupKey,decodeBackup,encodeBackup,exportCollectionCsv,exportImportReport,missingSets,missingLanguages,skipReasons,isIdleRow,cardFacts,mergeIndexes} from './pokemon-collection-core.js?v=0.27.0';
+import {createMultiSelect} from './multiselect.js?v=0.27.0';
+import {energyIcon} from './card-filters.js?v=0.27.0';
+import {autoLoadMore} from './auto-more.js?v=0.27.0';
+import {largeImageUrl} from './catalog-images.js?v=0.27.0';
 
 const PAGE = 48, EXPORT_PAGE = 500, SAVE_CHUNK = 5000, ROWS_SHOWN = 1000, MAX_ROWS = 200000, MAX_JSON_BYTES = 40 * 1024 * 1024;
 const OWNERSHIP_TEXT = {owned: 'owned', all: 'in the catalogue', missing: 'not owned yet'};
@@ -21,8 +23,9 @@ const LANGUAGE_KEY = 'dex-hunt-pokemon-collection-language-v2';
 // unless one language is chosen. The same screen serves the Database tab (every card, owned ones in colour) and the Collection tab (owned cards only).
 // cardDetail opens the shared card popup; wishlist supplies the "Add to list" action: {load(), add(listId, mode, card)}.
 // Unlike Lorcana, the Pokémon catalogue is too large to download whole: the database filters and pages the cards against the collection.
-export function setupPokemonCollection({getAccount, rpc, notify, catalogue, cardDetail = null, wishlist = null, onRoute = () => {}}) {
+export function setupPokemonCollection({getAccount, rpc, notify, catalogue, cardDetail = null, wishlist = null, features = null, onRoute = () => {}}) {
   const $ = id => document.getElementById(id);
+  const feature = () => features?.get() || {reservations: false, perGameCollections: false};
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   let account = null, collections = [], selectedId = null, context = null, index = null, generation = 0, searchToken = 0, loading = false, active = false, loaded = false, searchTimer = null, mode = 'database';
   let language = '', languages = ['en'];
@@ -69,11 +72,14 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
   const subMessage = () => !account ? 'Sign in under Profile to browse and collect Pokémon cards.' : !cloud() ? 'Pokémon cards are stored in your account. Sign in under Profile to use them.'
     : !context ? (collections.length ? 'Choose a collection under Manage…' : 'Create your first collection under Manage… to get started.') : !online() ? 'Connect to open this view.' : loading || !loaded ? 'Loading…' : '';
   // The Cards, Decks and Characters views of both tabs: Database shows everything, Collection what the collection holds.
-  const views = setupLorcanaViews({changed: () => { render(); onRoute(); }, attribute: 'data-pcol-sub', panels: {cards: 'pcolCardsPanel', decks: 'pcolDecksPanel', groups: 'pcolGroupsPanel'},
-    allowed: (viewMode, sub) => ['cards', 'decks', 'characters'].includes(sub), groupSubs: ['characters']});
-  const resetViews = () => { known.clear(); species.reset(); decks.reset(); };
+  const views = setupLorcanaViews({changed: () => { render(); onRoute(); }, attribute: 'data-pcol-sub', panels: {cards: 'pcolCardsPanel', decks: 'pcolDecksPanel', groups: 'pcolGroupsPanel', binders: 'pcolBindersPanel', wishlist: 'pcolWishlistPanel'},
+    allowed: (viewMode, sub) => ['cards', 'decks', 'characters', ...(viewMode === 'collection' ? ['binders', 'wishlist'] : [])].includes(sub), groupSubs: ['characters']});
+  const workspace = setupWorkspace({game: 'pokemon', rpc, notify, online, views, collection: selected, features: feature, languages: () => languages, canEditDecks: () => editable(),
+    message: () => !account ? 'Sign in under Profile to open your collections.' : !cloud() ? 'Collections need an account. Sign in under Profile.' : !context ? (collections.length ? 'Choose a collection under Manage…' : 'Create your first collection under Manage… to get started.') : loading || !loaded ? 'Loading…' : '',
+    panels: {binders: 'pcolBindersPanel', wishlist: 'pcolWishlistPanel'}});
+  const resetViews = () => { known.clear(); species.reset(); decks.reset(); workspace.reset(); };
   const subHost = {views, rpc, ready, message: subMessage, collectionId: () => context?.collectionId, collectionName: () => context?.name || 'this collection', language: () => language,
-    multiLanguage: () => languages.length > 1, register, ensureCards, online, openCard: uuid => openCard(uuid)};
+    multiLanguage: () => languages.length > 1, register, ensureCards, online, openCard: uuid => openCard(uuid), reservations: workspace.reservations};
   const species = setupPokemonSpecies(subHost);
   const decks = setupPokemonDecks({...subHost, cards: known, canEdit: () => editable(), search: searchAll, notify, download: (text, name) => download(text, name, 'text/plain;charset=utf-8')});
 
@@ -126,17 +132,18 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
     $('pcolMore').hidden = page.cards.length >= page.total;
   }
   // The cards panel and the Characters and Decks views all follow the same collection; each draws only while its own view is open.
-  function render() { renderCards(); views.render(); species.render(); decks.render(); }
+  function render() { renderCards(); views.render(); species.render(); decks.render(); workspace.render(); }
 
   async function loadCollections(acct) {
     let list;
     if (online()) {
       // Accept pending invitations first so a freshly shared collection shows up immediately.
       try { await rpc('collection_claim_invites', {}); } catch { /* the list below still loads */ }
+      await features?.ensure(acct.userId);
       list = await rpc('collection_list_mine', {});
       try { list = storeCollections(localStorage, acct.userId, list); } catch { notify('Collections loaded, but this browser could not save an offline copy.', true); }
     } else list = readCollections(localStorage, acct.userId) || [];
-    collections = list;
+    collections = collectionsOfGame(list, 'pokemon');
     let remembered = null; try { remembered = localStorage.getItem(selectedCollectionKey(acct.userId)); } catch { /* no remembered choice */ }
     selectedId = chooseCollection(collections, remembered)?.id || null;
   }
@@ -193,9 +200,10 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
 
   setupCollectionSharing('pcol', {rpc, host: {
     userId: () => account?.userId || null, selectedId: () => selectedId, selected, select: selectCollection,
-    created: async created => { collections = [...collections, {id: created.id, name: created.name, permission: 'owner', revision: 0}]; rememberCollections(); await selectCollection(created.id); },
+    createArgs: name => feature().perGameCollections ? {p_name: name, p_game: 'pokemon'} : {p_name: name},
+    created: async created => { collections = [...collections, {id: created.id, name: created.name, permission: 'owner', revision: 0, gameId: created.gameId || null, wishlistId: created.wishlistId || null}]; rememberCollections(); await selectCollection(created.id); },
     renamed: name => { const c = selected(); if (!c) return; c.name = name; rememberCollections(); context = deriveContext(); renderPicker(); render(); },
-    accessChanged: async () => { if (online() && cloud()) { collections = await rpc('collection_list_mine', {}); rememberCollections(); if (!selected()) selectedId = null; context = deriveContext(); render(); renderPicker(); } }
+    accessChanged: async () => { if (online() && cloud()) { collections = collectionsOfGame(await rpc('collection_list_mine', {}), 'pokemon'); rememberCollections(); if (!selected()) selectedId = null; context = deriveContext(); render(); renderPicker(); } }
   }});
 
   // ---- filters
@@ -227,7 +235,7 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
   // ---- the card popup: owners change copies there, never in the grid
   const detailView = card => {
     const can = editable() && !card.saving;
-    return {key: card.uuid, title: card.name, subtitle: `${card.setName}${card.setCode ? ' (' + card.setCode + ')' : ''} · ${card.number}`, image: largeImageUrl(card.image), imageFallback: card.image, facts: cardFacts(card, languageName),
+    return {key: card.uuid, title: card.name, subtitle: `${card.setName}${card.setCode ? ' (' + card.setCode + ')' : ''} · ${card.number}`, image: largeImageUrl(card.image), imageFallback: card.image, facts: [...cardFacts(card, languageName), ...(card.reservedText ? [['Reserved', card.reservedText]] : [])],
       finishes: [...new Set([...card.finishes, ...Object.keys(card.owned)])].map(code => ({code, label: finishLabel(code), quantity: card.owned[code] || 0})),
       editable: can, saving: !!card.saving, note: card.error || (!context ? '' : context.permission !== 'owner' ? 'View only · the owners of this collection edit it.' : !online() ? 'Offline · connect to change copies.' : ''),
       adjust: (finish, delta) => adjust(card.uuid, finish, delta), remove: () => removeCopies(card.uuid),
@@ -244,7 +252,10 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
   }
   function openCard(uuid) {
     const card = known.get(uuid);
-    if (card && cardDetail) cardDetail.open(detailView(card));
+    if (card && cardDetail) {
+      cardDetail.open(detailView(card));
+      if (feature().reservations && context) workspace.availability(card.uuid).then(text => { if (text !== (card.reservedText || '')) { card.reservedText = text; refreshDetail(card); } });
+    }
   }
   $('pcolGrid').addEventListener('click', event => { const tile = event.target.closest?.('[data-card]'); if (tile) openCard(tile.dataset.card); });
   $('pcolGrid').addEventListener('keydown', event => {
@@ -268,8 +279,8 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
       if (quantity > 0) card.owned[finish] = quantity; else delete card.owned[finish];
       page.summary = {copies: Math.max(0, page.summary.copies + quantity - before), cards: Math.max(0, page.summary.cards + (ownedCopies(card) > 0 ? 1 : 0) - (wasOwned ? 1 : 0))};
       species.ownershipChanged(card, wasOwned, ownedCopies(card) > 0);
-      status('Saved.'); card.error = ''; saved = true;
-    } catch (error) { status(`Could not save. ${error.message}`); card.error = `Could not save. ${error.message}`; }
+      status('Saved.'); card.error = ''; saved = true; workspace.invalidate();
+    } catch (error) { const message = `Could not save. ${friendlyError(error)}`; status(message); card.error = message; }
     finally { card.saving = false; if (ctx === context) { render(); refreshDetail(card); } }
     return saved;
   }
@@ -391,7 +402,7 @@ export function setupPokemonCollection({getAccount, rpc, notify, catalogue, card
     } catch (error) {
       // Each block of 5,000 is saved on its own, so a failure part-way leaves the earlier blocks in place; a fresh preview recomputes what is still to do.
       const partial = done ? ` ${done.toLocaleString('en')} of ${entries.length.toLocaleString('en')} card finishes were already saved. Preview the files again to see what is left${importMode() === 'add' ? ' (in “add” mode, do not re-import without previewing first)' : ''}.` : '';
-      if (imp === state) $('pcolImportStatus').textContent = (error.code === '40001' ? 'The collection changed while you were importing.' : `Import could not finish: ${error.message}.`) + partial + (error.code === '40001' && !partial ? ' Preview the files again.' : '');
+      if (imp === state) $('pcolImportStatus').textContent = (error.code === '40001' ? 'The collection changed while you were importing.' : `Import could not finish: ${friendlyError(error).replace(/\.$/, '')}.`) + partial + (error.code === '40001' && !partial ? ' Preview the files again.' : '');
       if (done && ctx === context) runSearch(true);
     } finally { if (imp === state) { state.busy = false; renderImport(); renderPicker(); } }
   };

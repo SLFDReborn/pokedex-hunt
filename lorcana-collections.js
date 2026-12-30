@@ -1,6 +1,6 @@
 // Collection list cache and inventory adapters for the Lorcana screen. Inventory snapshots keep the shape
 // {revision, entries:[{cardId, variant, quantity}]} so offline snapshots, previews and exports work unchanged.
-import {validSnapshot} from './lorcana-storage.js?v=0.26.0';
+import {validSnapshot} from './lorcana-storage.js?v=0.27.0';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WEEK = 7 * 86400000;
@@ -11,9 +11,11 @@ export function validCollections(value) {
   if (!Array.isArray(value) || value.length > 200) throw Error('Invalid collection list.');
   return value.map(row => {
     if (!UUID.test(row?.id) || typeof row.name !== 'string' || !['owner', 'viewer'].includes(row.permission)) throw Error('Invalid collection.');
-    return {id: row.id, name: row.name, permission: row.permission, revision: Number(row.revision) || 0};
+    return {id: row.id, name: row.name, permission: row.permission, revision: Number(row.revision) || 0, gameId: typeof row.gameId === 'string' ? row.gameId : null, wishlistId: UUID.test(row.wishlistId) ? row.wishlistId : null};
   });
 }
+// A collection belongs to one game once the per-game update is applied; before that (no game yet) every game screen lists it.
+export const collectionsOfGame = (collections, game) => collections.filter(c => !c.gameId || c.gameId === game);
 export function storeCollections(storage, userId, list, now = Date.now()) {
   const collections = validCollections(list);
   storage.setItem(collectionsKey(userId), JSON.stringify({collections, verifiedAt: now}));

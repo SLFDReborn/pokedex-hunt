@@ -1,10 +1,10 @@
-import {allDecks,collectionDecks,findDeck,deckSlug,deckSize,deckTypeLabel,deckIsOwned,deckDate,sortDecks,deckInks,deckCover,deckCompletion,missingCopies,wishlistNeeds,externalIndex,isProductDeck,deckRelevance} from './product-decks.js?v=0.26.0';
-import {cardInfo} from './card-tile.js?v=0.26.0';
-import {sortLorcanaCards,splitCardName} from './lorcana-catalogue.js?v=0.26.0';
-import {inkIcons} from './card-filters.js?v=0.26.0';
-import {setupDeckBuilder} from './lorcana-deck-builder.js?v=0.26.0';
-import {setupDeckWishlist} from './lorcana-deck-wishlist.js?v=0.26.0';
-import {formatDeckList} from './deck-list.js?v=0.26.0';
+import {allDecks,collectionDecks,findDeck,deckSlug,deckSize,deckTypeLabel,deckIsOwned,deckDate,sortDecks,deckInks,deckCover,deckCompletion,missingCopies,wishlistNeeds,externalIndex,isProductDeck,deckRelevance} from './product-decks.js?v=0.27.0';
+import {cardInfo} from './card-tile.js?v=0.27.0';
+import {sortLorcanaCards,splitCardName} from './lorcana-catalogue.js?v=0.27.0';
+import {inkIcons} from './card-filters.js?v=0.27.0';
+import {setupDeckBuilder} from './lorcana-deck-builder.js?v=0.27.0';
+import {setupDeckWishlist} from './lorcana-deck-wishlist.js?v=0.27.0';
+import {formatDeckList} from './deck-list.js?v=0.27.0';
 
 const FILTERS={
   database:[['all','All decks'],['sold','Sold decks'],['mine','My decks'],['owned','Owned'],['missing','Not owned']],
@@ -112,7 +112,9 @@ export function setupLorcanaDecks(host){
 <section class="deck-hero">${cover(deck)}<div class="deck-hero-text"><h2>${esc(deck.name)}</h2><p class="meta">${esc(deckTypeLabel(deck))}${deck.code?' · '+esc(deck.code):''} · ${deckSize(deck)} cards</p>${inkIcons(inks)}${date?`<p class="meta">${date}</p>`:''}${deck.description?`<p>${esc(deck.description)}</p>`:''}${deck.includes?.length?`<p class="meta">Includes the cards of ${deck.includes.map(part=>esc(part.name)).join(', ')} that share its inks.</p>`:''}
 ${completion?`${progress(completion)}<p class="deck-completion"><strong>${completion.percent}%</strong> in this collection · ${completion.covered} of ${completion.total} cards${completion.complete?' · complete':''}</p>`:'<p class="meta">Open a collection to see how much of this deck you own.</p>'}
 <div class="button-row">${ownedButton}<button class="secondary" type="button" data-deck-action="show-cards">Show in Cards tab</button>${mineButtons}${copyButton}${listButton}${wishlistButton}${deck.source?`<a class="deck-source" href="${esc(deck.source)}" target="_blank" rel="noopener">Deck list source</a>`:''}</div>${note}${relevanceLines(deck)}</div></section>${hint}
+${isProductDeck(deck)?'':'<div class="reserve-host" data-deck-reserve></div>'}
 <div class="cardgrid deck-cards">${rows.map(cardTile).join('')}</div>`;
+    if(!isProductDeck(deck))host.reservations?.mount($('lorcanaDeckDetail'),deck.id);
   }
 
   function render(){

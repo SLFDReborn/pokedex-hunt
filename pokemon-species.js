@@ -1,7 +1,7 @@
-import {speciesItems, speciesProgress, filterSpecies, dexLabel, SPECIES_SORTS} from './pokemon-species-core.js?v=0.26.0';
-import {collectionCard, ownedCopies} from './pokemon-collection-core.js?v=0.26.0';
-import {pokemonCardTile} from './pokemon-tile.js?v=0.26.0';
-import {autoLoadMore} from './auto-more.js?v=0.26.0';
+import {speciesItems, speciesProgress, filterSpecies, dexLabel, SPECIES_SORTS} from './pokemon-species-core.js?v=0.27.0';
+import {collectionCard, ownedCopies} from './pokemon-collection-core.js?v=0.27.0';
+import {pokemonCardTile} from './pokemon-tile.js?v=0.27.0';
+import {autoLoadMore} from './auto-more.js?v=0.27.0';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const PAGE = 60, CARD_PAGE = 48;

@@ -19,6 +19,11 @@ import {testWishlistGames} from './test-wishlist-games-database.mjs';
 import {testLorcanaHunt} from './test-lorcana-hunt-database.mjs';
 import {testCatalogImages} from './test-catalog-images-database.mjs';
 import {testCardVariants} from './test-card-variants-database.mjs';
+import {testBinderReadiness} from './test-binder-readiness-database.mjs';
+import {testAvailability} from './test-availability-database.mjs';
+import {testWishlistNeeds} from './test-wishlist-needs-database.mjs';
+import {testPerGameCutover} from './test-cutover-per-game-database.mjs';
+import {testBinders} from './test-binders-database.mjs';
 import EmbeddedPostgres from 'embedded-postgres';
 import {Client} from 'pg';
 import assert from 'node:assert/strict';
@@ -74,8 +79,8 @@ try {
     grant usage on schema public,auth to anon,authenticated;
     grant execute on function auth.uid() to anon,authenticated;`);
   const migrations = (await readdir('supabase/migrations')).filter(name => name.endsWith('.sql')).sort();
-  const late = ['wishlist_cutover', 'legacy_cleanup', 'wishlist_games', 'catalog_images',   'lorcana_hunt', 'card_variants', 'hunt_card_types'].map(key => migrations.find(name => name.includes(key)));
-    const [cutover, cleanup, games, images, huntMigration, variantsMigration, typesMigration] = late;
+    const late = ['wishlist_cutover', 'legacy_cleanup', 'wishlist_games', 'catalog_images',   'lorcana_hunt', 'card_variants', 'hunt_card_types', 'need_semantics', 'per_game_cutover', '_binders.sql'].map(key => migrations.find(name => name.includes(key)));
+    const [cutover, cleanup, games, images, huntMigration, variantsMigration, typesMigration, needsMigration, perGameMigration, bindersMigration] = late;
   const history = migrations.filter(name => !late.includes(name));
   for (const name of history.filter(name => name < '202612190009')) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
   for (const [id, name] of [[alice, 'alice'], [bob, 'bob'], [claire, 'claire'], [outsider, 'outsider']]) {
@@ -226,6 +231,11 @@ try {
     const {rows:[row]}=await admin.query("select wishlist.legacy_card_json(array(select c.id from catalog.card c where c.game_id='pokemon' and c.external_id='qa99-001')) data");
     assert.deepEqual(row.data[0].types,['Fire']);
   });
+  await testBinderReadiness({admin,actor,check,alice,bob,claire,outsider});
+  await testAvailability({admin,actor,check,alice,bob,claire,outsider,waitForAdvisory});
+  await testWishlistNeeds({admin,actor,check,alice,bob,claire,outsider,applyNeeds:async()=>admin.query(await readFile(join('supabase/migrations',needsMigration),'utf8'))});
+  await testPerGameCutover({admin,actor,check,alice,bob,claire,outsider,applyCutover:async()=>admin.query(await readFile(join('supabase/migrations',perGameMigration),'utf8'))});
+  await testBinders({admin,actor,check,alice,bob,claire,outsider,applyBinders:async()=>admin.query(await readFile(join('supabase/migrations',bindersMigration),'utf8'))});
   console.log(`${passed} PostgreSQL integration checks passed. Temporary data: ${directory}`);
 } finally {
   if (admin) { await admin.query('rollback').catch(() => {}); await admin.end(); }

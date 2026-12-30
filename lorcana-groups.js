@@ -1,12 +1,12 @@
-import {kindOfSub,kindInfo,groupsOf,groupProgress,groupCover,hasGroupData} from './card-groups.js?v=0.26.0';
-import {cardInfo} from './card-tile.js?v=0.26.0';
-import {GROUP_SUBS} from './lorcana-views.js?v=0.26.0';
-import {splitCardName} from './lorcana-catalogue.js?v=0.26.0';
-import {inkIcons} from './card-filters.js?v=0.26.0';
-import {formatDeckDate} from './lorcana-decks.js?v=0.26.0';
-import {autoLoadMore} from './auto-more.js?v=0.26.0';
-import {setupGroupWishlist} from './lorcana-group-wishlist.js?v=0.26.0';
-import {MODE_LABEL} from './lorcana-wishlists.js?v=0.26.0';
+import {kindOfSub,kindInfo,groupsOf,groupProgress,groupCover,hasGroupData} from './card-groups.js?v=0.27.0';
+import {cardInfo} from './card-tile.js?v=0.27.0';
+import {GROUP_SUBS} from './lorcana-views.js?v=0.27.0';
+import {splitCardName} from './lorcana-catalogue.js?v=0.27.0';
+import {inkIcons} from './card-filters.js?v=0.27.0';
+import {formatDeckDate} from './lorcana-decks.js?v=0.27.0';
+import {autoLoadMore} from './auto-more.js?v=0.27.0';
+import {setupGroupWishlist} from './lorcana-group-wishlist.js?v=0.27.0';
+import {MODE_LABEL} from './lorcana-wishlists.js?v=0.27.0';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const PAGE=60;
