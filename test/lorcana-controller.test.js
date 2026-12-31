@@ -34,6 +34,7 @@ function harness(t,{account,handlers={},wishlist=null}={}){
  const state={account};
  const defaults={
   collection_claim_invites:()=>0,collection_list_mine:()=>collections,catalog_cards_by_ids:()=>[],collection_decks_get:()=>({revision:0,state:{ownedProducts:{},decks:[]}}),
+  lorcana_import_preview:args=>({revision:args.p_expected_revision,needs:[]}),
   catalog_info:()=>({revisions:[{game:'lorcana',language:'en',revision:5}]}),
   catalog_snapshot:()=>({game:'lorcana',language:'en',revision:5,generatedOn:'2026-12-21T10:00:00Z',cards})};
  const rpc=(name,args)=>{
@@ -168,6 +169,102 @@ test('a failed save asks for a refresh instead of guessing the outcome',async t=
  await adjust(h,ID1,'normal',1);
  assert.match(h.node('lorcanaStatus').textContent,/Save could not be confirmed.*changed elsewhere/);assert.equal(h.node('lorcanaSummary').textContent,'');
  assert.equal(h.detail.view.editable,false);assert.match(h.detail.view.note,/Save could not be confirmed/);
+});
+
+test('import Summary updates for Set/Add and counts only newly owned cards on linked wishlists',async t=>{
+ const h=harness(t,{account:{userId:'a'},handlers:{
+  collection_get:()=>({id:COL_A,revision:1,items:[{cardId:ID1,finish:'normal',quantity:2}]}),
+  accounts_claim_invites:()=>0,
+  wishlist_list_mine:()=>[{id:'linked',collectionId:COL_A},{id:'other',collectionId:COL_B}],
+  wishlist_hunt:args=>{
+   assert.deepEqual(args.p_list_ids,['linked']);
+   return {cards:[],matches:[{cardId:ID1,remaining:1},{cardId:ID2,remaining:1,finish:'normal'},{cardId:ID2,remaining:2,finish:null}],next:null};
+  }}});
+ h.controller.setActive(true);await flush();
+ h.node('lorcanaFile').files=[{name:'cards.csv',size:100,text:async()=>'Set Number,Card Number,Variant,Count\n1,1,normal,3\n1,1,foil,1\n1,2,normal,2\n9,9,normal,5'}];
+ await h.node('lorcanaFile').onchange();await flush();
+ assert.match(h.node('lorcanaImportSetRows').innerHTML,/First \(1\)<\/td><td>4<\/td><td>1<\/td>/);
+ assert.match(h.node('lorcanaImportWishlistSummary').textContent,/^1 new unique cards/);
+ assert.equal(h.node('lorcanaImportRowsPanel').hidden,false);
+ h.node('lorcanaImportStatsTab').onclick();
+ assert.equal(h.node('lorcanaImportRowsPanel').hidden,true);
+ assert.equal(h.node('lorcanaImportStatsPanel').hidden,false);
+ h.node('lorcanaImportMode').value='add';h.node('lorcanaImportMode').onchange();
+ assert.match(h.node('lorcanaImportSetRows').innerHTML,/<td>6<\/td><td>1<\/td>/);
+ h.node('lorcanaImportCancel').onclick();
+ await h.node('lorcanaFile').onchange();await flush();
+ assert.equal(h.node('lorcanaImportStatsPanel').hidden,true);
+});
+
+test('import wishlist errors and partial results are explicit without blocking import',async t=>{
+ let fail=true;
+ const h=harness(t,{account:{userId:'a'},handlers:{
+  collection_get:()=>({id:COL_A,revision:1,items:[]}),accounts_claim_invites:()=>0,
+  wishlist_list_mine:()=>[{id:'linked',collectionId:COL_A}],
+  wishlist_hunt:()=>{if(fail)throw Error('Network unavailable');return {cards:[],matches:[{cardId:ID1,remaining:1}],next:'next'};}}});
+ h.controller.setActive(true);await flush();
+ h.node('lorcanaFile').files=[{name:'cards.csv',size:100,text:async()=>'Set Number,Card Number,Variant,Count\n1,1,normal,1'}];
+ await h.node('lorcanaFile').onchange();await flush();
+ assert.match(h.node('lorcanaImportWishlistSummary').textContent,/count unavailable: Network unavailable/);
+ assert.equal(h.node('lorcanaImportApply').disabled,false);
+ fail=false;await h.node('lorcanaFile').onchange();await flush();
+ assert.match(h.node('lorcanaImportWishlistSummary').textContent,/^1 new unique cards.*Partial.*minimum/);
+});
+
+test('late import wishlist responses do not overwrite a newer preview',async t=>{
+ const waits=[];
+ const h=harness(t,{account:{userId:'a'},handlers:{
+  collection_get:()=>({id:COL_A,revision:1,items:[]}),accounts_claim_invites:()=>0,
+  wishlist_list_mine:()=>[{id:'linked',collectionId:COL_A}],
+  wishlist_hunt:()=>new Promise(resolve=>waits.push(resolve))}});
+ h.controller.setActive(true);await flush();
+ h.node('lorcanaFile').files=[{name:'cards.csv',size:100,text:async()=>'Set Number,Card Number,Variant,Count\n1,1,normal,1'}];
+ await h.node('lorcanaFile').onchange();await flush();
+ await h.node('lorcanaFile').onchange();await flush();
+ waits[1]({cards:[],matches:[],next:null});await flush();
+ assert.match(h.node('lorcanaImportWishlistSummary').textContent,/^0 new unique cards/);
+ waits[0]({cards:[],matches:[{cardId:ID1,remaining:1}],next:null});await flush();
+ assert.match(h.node('lorcanaImportWishlistSummary').textContent,/^0 new unique cards/);
+});
+
+test('exact coverage preview and CSV report follow the import mode and ignore stale responses',async t=>{
+ const waits=[];
+ const h=harness(t,{account:{userId:'a'},handlers:{
+  collection_get:()=>({id:COL_A,revision:1,items:[{cardId:ID1,finish:'normal',quantity:1}]}),
+  accounts_claim_invites:()=>0,wishlist_list_mine:()=>[],
+  lorcana_import_preview:args=>new Promise(resolve=>waits.push({args,resolve}))}});
+ h.controller.setActive(true);await flush();
+ h.node('lorcanaFile').files=[{name:'cards.csv',size:100,text:async()=>'Set Number,Card Number,Variant,Count\n1,1,normal,2'}];
+ await h.node('lorcanaFile').onchange();await flush();
+ assert.equal(waits[0].args.p_items[0].quantity,2);
+ h.node('lorcanaImportMode').value='add';h.node('lorcanaImportMode').onchange();
+ assert.equal(waits[1].args.p_items[0].quantity,3);
+ assert.match(h.node('lorcanaImportCoverageStatus').textContent,/Loading exact/);
+ const need={wantId:'need',listName:'Wish list',label:'Ariel',finish:null,quantity:3,beforeCovered:1,afterCovered:3,newlyCovered:true};
+ waits[1].resolve({revision:1,needs:[need]});await flush();
+ assert.match(h.node('lorcanaImportCoverageStatus').textContent,/1 Needs would become fully covered/);
+ assert.match(h.node('lorcanaImportNeedRows').innerHTML,/Ariel.*<td>3<\/td><td>1<\/td><td>3<\/td><td>Ready to complete/);
+ waits[0].resolve({revision:1,needs:[]});await flush();
+ assert.match(h.node('lorcanaImportCoverageStatus').textContent,/1 Needs/);
+ h.node('lorcanaImportReport').onclick();
+ const report=await h.downloads.at(-1).text();
+ assert.match(report,/Before covered,After covered/);
+ assert.match(report,/"Rows","A","add","1","3"/);
+ assert.match(report,/"Sets"/);assert.match(report,/"Ready to complete","Wishlist needs"/);
+ assert.match(report,/"Wish list","Ariel","3","1","3"/);
+});
+
+test('a missing exact coverage RPC is explicit in the preview and report but does not block import',async t=>{
+ const h=harness(t,{account:{userId:'a'},handlers:{
+  collection_get:()=>({id:COL_A,revision:1,items:[]}),accounts_claim_invites:()=>0,wishlist_list_mine:()=>[],
+  lorcana_import_preview:()=>{throw Error('Function missing');}}});
+ h.controller.setActive(true);await flush();
+ h.node('lorcanaFile').files=[{name:'cards.csv',size:100,text:async()=>'Set Number,Card Number,Variant,Count\n1,1,normal,2'}];
+ await h.node('lorcanaFile').onchange();await flush();
+ assert.match(h.node('lorcanaImportCoverageStatus').textContent,/unavailable.*migration 047/);
+ assert.equal(h.node('lorcanaImportApply').disabled,false);
+ h.node('lorcanaImportReport').onclick();
+ assert.match(await h.downloads.at(-1).text(),/Exact wishlist coverage unavailable/);
 });
 
 test('collections are created, renamed and shared from the screen',async t=>{

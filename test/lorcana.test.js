@@ -1,11 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {previewDreamborn,exportDreamborn,mergeInventory,encodeInventory,decodeInventory,parseDreambornCsv,normalizeLorcanaCatalogue} from '../lorcana-core.js';
+import {previewDreamborn,exportDreamborn,exportImportReport,mergeInventory,encodeInventory,decodeInventory,parseDreambornCsv,normalizeLorcanaCatalogue,summarizeImport,importedQuantity} from '../lorcana-core.js';
 import {readInventorySnapshot,storeInventorySnapshot,inventoryStorageKey} from '../lorcana-storage.js';
 const catalogue=JSON.parse(await readFile(new URL('../data/lorcana-en.json',import.meta.url),'utf8'));
 const fixture=await readFile(new URL('./fixtures/lorcana-starter-decks.csv',import.meta.url),'utf8');
 const head='Set Number,Card Number,Variant,Count\n';
+test('import summary counts positive changes per set and newly owned printings once across finishes',()=>{
+ const [a,b,c]=catalogue.cards.slice(0,3);
+ const data={cards:[{...a,setCode:'10',setName:'Ten'},{...b,setCode:'2',setName:'Two'},{...c,setCode:'2',setName:'Two'}]};
+ const existing=[{cardId:a.id,variant:'normal',quantity:5},{cardId:c.id,variant:'foil',quantity:1}];
+ const incoming=[{cardId:a.id,variant:'normal',quantity:3},{cardId:a.id,variant:'foil',quantity:2},
+  {cardId:b.id,variant:'normal',quantity:2},{cardId:b.id,variant:'foil',quantity:1},{cardId:c.id,variant:'normal',quantity:0}];
+ const hunt={matches:[{cardId:b.id,finish:'foil',remaining:1},{cardId:b.id,finish:null,remaining:3},
+  {cardId:a.id,finish:null,remaining:1},{cardId:c.id,finish:null,remaining:1}]};
+ assert.deepEqual(summarizeImport(existing,incoming,data,hunt),{sets:[
+  {code:'2',name:'Two',copies:3,unique:1},{code:'10',name:'Ten',copies:2,unique:0}],wanted:1});
+ assert.equal(summarizeImport(existing,incoming,data).wanted,null);
+ assert.deepEqual(summarizeImport(mergeInventory(existing,incoming),incoming,data,hunt),{sets:[],wanted:0});
+ const add=incoming.map(row=>({...row,quantity:importedQuantity('add',existing.find(old=>old.cardId===row.cardId&&old.variant===row.variant)?.quantity,row.quantity)}));
+ assert.equal(summarizeImport(existing,add,data,hunt).sets[1].copies,5);
+});
+test('import summary respects wishlist finishes, zero counts and the owned quantity cap',()=>{
+ const card=catalogue.cards[0],row={cardId:card.id,variant:'normal',quantity:1};
+ assert.equal(summarizeImport([], [row], catalogue,{matches:[{cardId:card.id,finish:'foil',remaining:1},{cardId:card.id,finish:null,remaining:0}]}).wanted,0);
+ assert.deepEqual(summarizeImport([], [{...row,quantity:0}], catalogue,{matches:[{cardId:card.id,remaining:1}]}),{sets:[],wanted:0});
+ const existing=[{...row,quantity:9998}],incoming=[{...row,quantity:importedQuantity('add',9998,5)}];
+ assert.equal(summarizeImport(existing,incoming,catalogue).sets[0].copies,1);
+});
+test('expanded import CSV exports rectangular rows, set totals and wishlist coverage with safe cells',()=>{
+ const rows=[{line:2,set:'1',number:'1',variant:'normal',quantity:2,before:1},
+  {line:3,set:'9',number:'9',variant:'normal',quantity:1,reason:'Not found'}];
+ const details={name:'=Collection',mode:'add',summary:{sets:[{code:'1',name:'First, set',copies:2,unique:0}],wanted:0},
+  wishlistStatus:'Partial results',needs:[{listName:'Wish list',label:'+Ariel',quantity:3,finish:null,beforeCovered:1,afterCovered:3,newlyCovered:true},
+   {listName:'Wish list',label:'Belle',quantity:1,finish:null,beforeCovered:2,afterCovered:3,newlyCovered:false}]};
+ const parsed=parseDreambornCsv(exportImportReport(rows,details));
+ assert(parsed.every(row=>!row.error));
+ assert.equal(parsed[0].values['owned now'],'1');assert.equal(parsed[0].values['after import'],'3');
+ assert.equal(parsed[0].values.collection,"'=Collection");
+ assert.equal(parsed[1].values['after import'],'');
+ assert.equal(parsed[2].values.result,'First, set');assert.equal(parsed[2].values['new copies'],'2');
+ assert.equal(parsed[3].values.result,'Partial results');assert.equal(parsed[3].values['new unique cards'],'0');
+ assert.equal(parsed[4].values.need,"'+Ariel");assert.equal(parsed[4].values.result,'Ready to complete');
+ assert.deepEqual([parsed[4].values['required'],parsed[4].values['before covered'],parsed[4].values['after covered']],['3','1','3']);
+ assert.equal(parsed[5].values.result,'Already fully covered');
+});
 test('supplied starter decks resolve all 55 finishes and preserve 120 copies through Dreamborn round trip',()=>{
  const preview=previewDreamborn(fixture,catalogue);
  assert.equal(preview.rows.length,55);assert.equal(preview.entries.length,55);assert.equal(preview.entries.reduce((n,r)=>n+r.quantity,0),120);

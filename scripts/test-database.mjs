@@ -16,7 +16,7 @@ import {testWishlistWants} from './test-wishlist-wants-database.mjs';
 import {testWishlistFinds} from './test-wishlist-finds-database.mjs';
 import {testCutover, testCleanup} from './test-cutover-database.mjs';
 import {testWishlistGames} from './test-wishlist-games-database.mjs';
-import {testLorcanaHunt} from './test-lorcana-hunt-database.mjs';
+import {testLorcanaHunt, testLorcanaImportPreview} from './test-lorcana-hunt-database.mjs';
 import {testCatalogImages} from './test-catalog-images-database.mjs';
 import {testCardVariants} from './test-card-variants-database.mjs';
 import {testBinderReadiness} from './test-binder-readiness-database.mjs';
@@ -50,10 +50,10 @@ const logs = [], cluster = new EmbeddedPostgres({databaseDir: join(directory, 'd
 let admin, passed = 0;
 const alice = randomUUID(), bob = randomUUID(), claire = randomUUID(), outsider = randomUUID();
 const check = async (label, run) => { await run(); console.log('PASS ' + label); passed++; };
-async function actor(user, sql, args = [], role = 'authenticated') {
+async function actor(user, sql, args = [], role = 'authenticated', readOnly = false) {
   const client = makeClient(); await client.connect();
   try {
-    await client.query('begin');
+    await client.query(readOnly ? 'begin read only' : 'begin');
     await client.query(`set local role ${role}`);
     await client.query("select set_config('request.jwt.claim.sub',$1,true)", [user || '']);
     const result = await client.query(sql, args); await client.query('commit'); return result.rows;
@@ -79,8 +79,8 @@ try {
     grant usage on schema public,auth to anon,authenticated;
     grant execute on function auth.uid() to anon,authenticated;`);
   const migrations = (await readdir('supabase/migrations')).filter(name => name.endsWith('.sql')).sort();
-    const late = ['wishlist_cutover', 'legacy_cleanup', 'wishlist_games', 'catalog_images',   'lorcana_hunt', 'card_variants', 'hunt_card_types', 'need_semantics',     'per_game_cutover', '_binders.sql', '_alloc_pool_where.sql'].map(key => migrations.find(name => name.includes(key)));
-        const [cutover, cleanup, games, images, huntMigration, variantsMigration, typesMigration, needsMigration, perGameMigration, bindersMigration, poolFixMigration] = late;
+    const late = ['wishlist_cutover', 'legacy_cleanup', 'wishlist_games', 'catalog_images',   'lorcana_hunt', 'card_variants', 'hunt_card_types', 'need_semantics',     'per_game_cutover',     '_binders.sql', '_alloc_pool_where.sql', '_hunt_volatile.sql', '_lorcana_import_preview.sql'].map(key => migrations.find(name => name.includes(key)));
+        const [cutover, cleanup, games, images, huntMigration, variantsMigration, typesMigration, needsMigration, perGameMigration, bindersMigration, poolFixMigration, huntVolatileMigration] = late;
   const history = migrations.filter(name => !late.includes(name));
   for (const name of history.filter(name => name < '202612190009')) await admin.query(await readFile(join('supabase/migrations', name), 'utf8'));
   for (const [id, name] of [[alice, 'alice'], [bob, 'bob'], [claire, 'claire'], [outsider, 'outsider']]) {
@@ -235,7 +235,8 @@ try {
   await testAvailability({admin,actor,check,alice,bob,claire,outsider,waitForAdvisory});
   await testWishlistNeeds({admin,actor,check,alice,bob,claire,outsider,applyNeeds:async()=>admin.query(await readFile(join('supabase/migrations',needsMigration),'utf8'))});
   await testPerGameCutover({admin,actor,check,alice,bob,claire,outsider,applyCutover:async()=>admin.query(await readFile(join('supabase/migrations',perGameMigration),'utf8'))});
-  await testBinders({admin,actor,check,alice,bob,claire,outsider,applyBinders:async()=>{for(const file of [bindersMigration,poolFixMigration])await admin.query(await readFile(join('supabase/migrations',file),'utf8'));}});
+  await testBinders({admin,actor,check,alice,bob,claire,outsider,applyBinders:async()=>{for(const file of [bindersMigration,poolFixMigration,huntVolatileMigration])await admin.query(await readFile(join('supabase/migrations',file),'utf8'));}});
+  await testLorcanaImportPreview({admin,actor,check,alice,bob,outsider,applyPreview:async()=>admin.query(await readFile(join('supabase/migrations',migrations.find(name=>name.includes('_lorcana_import_preview.sql'))),'utf8'))});
   console.log(`${passed} PostgreSQL integration checks passed. Temporary data: ${directory}`);
 } finally {
   if (admin) { await admin.query('rollback').catch(() => {}); await admin.end(); }

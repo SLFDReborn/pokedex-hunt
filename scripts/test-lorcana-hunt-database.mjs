@@ -1,6 +1,74 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 
+export async function testLorcanaImportPreview({admin, actor, check, alice, bob, outsider, applyPreview}) {
+ await applyPreview();
+ const one=async(sql,args=[]) => (await admin.query(sql,args)).rows[0];
+ const call=async(user,sql,args=[]) => (await actor(user,sql,args))[0].d;
+ const card=(await one("select id from catalog.card where provider_id='lorcanajson' and external_id='w1'")).id;
+ const made=await call(alice,"select public.collection_create('Import preview','lorcana') d"),collection=made.id;
+ const list=(await one('select id from wishlist.list where collection_id=$1',[collection])).id;
+ await admin.query("insert into collection.member(collection_id,user_id,permission) values ($1,$2,'viewer')",[collection,bob]);
+ const target={kind:'card',id:card};
+ const need=await call(alice,'select public.wishlist_set_want($1,$2,$3,0,$4) d',[list,JSON.stringify(target),'need',randomUUID()]);
+ await call(alice,'select public.wishlist_adjust_want($1,$2,2,$3,$4) d',[list,JSON.stringify(target),'need',randomUUID()]);
+ await call(alice,'select public.collection_adjust_item($1,$2,$3,1,$4) d',[collection,card,'normal',randomUUID()]);
+ const revision=(await one('select revision from collection.collection where id=$1',[collection])).revision;
+ const preview=(items,user=alice,rev=revision) => call(user,'select public.lorcana_import_preview($1,$2,$3) d',[collection,rev,JSON.stringify(items)]);
+ const item=quantity => ({cardId:card,finish:'normal',quantity});
+ const stock=async() => (await one("select to_jsonb(i) data from collection.item i where collection_id=$1 and card_id=$2",[collection,card])).data;
+
+ await check('exact import preview identifies full, partial and lost coverage without saving stock or receipts',async()=>{
+  for(const enabled of [false,true]){
+   await admin.query("update collection.feature set enabled=$1 where key='reservations'",[enabled]);
+   const before=await stock(),operations=(await one('select count(*) n from collection.operation where collection_id=$1',[collection])).n;
+   const result=await preview([item(3)]);
+   assert.equal(result.needs.length,1);
+   assert.deepEqual([result.needs[0].wantId,result.needs[0].beforeCovered,result.needs[0].afterCovered,result.needs[0].newlyCovered],[need.id,1,3,true]);
+   assert.deepEqual(await stock(),before);
+   assert.equal((await one('select revision from collection.collection where id=$1',[collection])).revision,revision);
+   assert.equal((await one('select count(*) n from collection.operation where collection_id=$1',[collection])).n,operations);
+   assert.equal((await one('select completed_at from wishlist.want where id=$1',[need.id])).completed_at,null);
+   assert.equal((await preview([item(2)])).needs[0].newlyCovered,false);
+   assert.equal((await preview([item(0)])).needs[0].afterCovered,0);
+   assert.deepEqual((await preview([item(1)])).needs,[]);
+  }
+ });
+ await check('exact import preview shares copies with competing Needs and active binder slots',async()=>{
+  const subject=(await one("select id from catalog.subject where kind='character' and code='tmickey'")).id;
+  await call(alice,'select public.wishlist_set_want($1,$2,$3,0,$4) d',[list,JSON.stringify({kind:'subject',id:subject}),'need',randomUUID()]);
+  const binder=await call(alice,"select public.collection_binder_create($1,'Priority', '',9,'lorcana',null,$2) d",[collection,randomUUID()]);
+  await call(alice,'select public.collection_binder_save($1,$2,$3,$4) d',[binder.id,binder.revision,randomUUID(),
+   JSON.stringify({ops:[{op:'add_slot',target,quantity:1,rarityPolicy:'any'}]})]);
+  const result=await preview([item(3)]);
+  assert(result.needs.filter(row=>row.newlyCovered).length<=1,'at most one standalone Need can be covered after the slot takes a copy');
+  assert.equal(result.needs.find(row=>row.wantId===need.id)?.newlyCovered||false,false,'the three-copy Need cannot be covered with only two copies left');
+  assert(result.needs.reduce((sum,row)=>sum+row.afterCovered,0)<=2,'standalone Needs share the copies left after the active slot');
+  assert.equal((await stock()).quantity,1);
+ });
+ await check('exact import preview rejects invalid writes, stale revisions, viewers and unrelated users',async()=>{
+  await assert.rejects(preview([item(3)],bob),{code:'42501'});
+  await assert.rejects(preview([item(3)],outsider),{code:'42501'});
+  await assert.rejects(preview([item(3)],alice,Number(revision)+1),{code:'40001'});
+  await assert.rejects(preview([item(3),item(3)]),/Duplicate card finish/);
+  await assert.rejects(preview([{...item(3),finish:'bogus'}]),/unknown card or finish/);
+  await assert.rejects(preview([item(-1)]),/Invalid collection item/);
+  assert.equal((await stock()).quantity,1);
+ });
+ await check('exact import preview respects requested finishes and excludes Completed Needs',async()=>{
+  await admin.query("update collection.feature set enabled=false where key='reservations'");
+  const foil=await call(alice,'select public.wishlist_set_want($1,$2,$3,0,$4) d',[list,JSON.stringify({...target,finish:'foil'}),'need',randomUUID()]);
+  assert(!(await preview([item(3)])).needs.some(row=>row.wantId===foil.id),'regular copies do not cover a foil Need');
+  assert.equal((await preview([{cardId:card,finish:'foil',quantity:1}])).needs.find(row=>row.wantId===foil.id).newlyCovered,true);
+  await call(alice,'select public.collection_adjust_item($1,$2,$3,1,$4) d',[collection,card,'foil',randomUUID()]);
+  await call(alice,"select public.wishlist_set_completed('want',$1,true,$2,$3) d",[foil.id,foil.version,randomUUID()]);
+  const current=(await one('select revision from collection.collection where id=$1',[collection])).revision;
+  assert(!(await preview([{cardId:card,finish:'foil',quantity:2}],alice,current)).needs.some(row=>row.wantId===foil.id));
+ });
+ await admin.query('delete from collection.collection where id=$1',[collection]);
+ await admin.query("update collection.feature set enabled=false where key='reservations'");
+}
+
 // Exercises migration 028 after 026/027: Need against owned copies, "Got it", accepted finds that join the collection, and the per-game inbox.
 export async function testLorcanaHunt({admin, actor, check, alice, bob, claire, outsider, applyHunt}) {
  const one = async (sql, args = []) => (await admin.query(sql, args)).rows[0];

@@ -104,6 +104,29 @@ export function previewDreamborn(source, catalogue, existing=[]) {
 }
 // "set" makes the owned count equal to the file's count (re-importing changes nothing); "add" adds the file's count to what is owned.
 export const importedQuantity = (mode, before, count) => mode === 'add' ? Math.min(MAX_OWNED, (before || 0) + count) : count;
+export function summarizeImport(existing, incoming, catalogue, hunt = null) {
+  const before = new Map(existing.map(row => [inventoryKey(row.cardId, row.variant), row.quantity]));
+  const owned = new Set(existing.filter(row => row.quantity > 0).map(row => row.cardId));
+  const after = mergeInventory(existing, incoming);
+  const newlyOwned = new Set(after.filter(row => !owned.has(row.cardId)).map(row => row.cardId));
+  const cards = new Map(catalogue.cards.map(card => [card.id, card]));
+  const sets = new Map();
+  for (const row of incoming) {
+    const card = cards.get(row.cardId);
+    if (!card) throw Error('Import summary card is missing from the catalogue.');
+    const added = Math.max(0, row.quantity - (before.get(inventoryKey(row.cardId, row.variant)) || 0));
+    if (!added) continue;
+    if (!sets.has(card.setCode)) sets.set(card.setCode, {code:card.setCode, name:card.setName, copies:0, unique:new Set()});
+    const set = sets.get(card.setCode);
+    set.copies += added;
+    if (newlyOwned.has(row.cardId)) set.unique.add(row.cardId);
+  }
+  const acquiredFinishes = new Set(after.filter(row => newlyOwned.has(row.cardId)).map(row => inventoryKey(row.cardId, row.variant)));
+  const wanted = hunt ? new Set(hunt.matches.filter(match => match.remaining > 0 && newlyOwned.has(match.cardId) &&
+    (!match.finish || acquiredFinishes.has(inventoryKey(match.cardId, match.finish)))).map(match => match.cardId)).size : null;
+  return {sets:[...sets.values()].sort((a,b) => a.code.localeCompare(b.code, undefined, {numeric:true}))
+    .map(set => ({...set, unique:set.unique.size})), wanted};
+}
 const csvCell = value => {
   const text=String(value??'');
   return '"'+(/^[=+\-@\t\r]/.test(text)?"'":'')+text.replace(/"/g,'""')+'"';
@@ -119,4 +142,24 @@ export function exportDreamborn(entries,catalogue) {
   rows.sort((a,b)=>Number(a[0])-Number(b[0])||Number(a[1])-Number(b[1])||a[2].localeCompare(b[2]));
   return {csv:'Set Number,Card Number,Variant,Count\r\n'+rows.map(r=>r.join(',')).join('\r\n')+'\r\n',skipped};
 }
-export const exportImportReport = rows => 'Line,Set Number,Card Number,Variant,Count,Result\r\n'+rows.map(r=>[r.line,r.set,r.number,r.variant,r.quantity,r.reason||'Matched'].map(csvCell).join(',')).join('\r\n');
+export const importNeedResult = need => need.newlyCovered ? 'Ready to complete' : need.afterCovered >= need.quantity ?
+  'Already fully covered' : need.afterCovered < need.beforeCovered ? 'Coverage reduced' : 'Partially covered';
+export function exportImportReport(rows, details = null) {
+  const header=['Line','Set Number','Card Number','Variant','Count','Result'];
+  const records=rows.map(r=>[r.line,r.set,r.number,r.variant,r.quantity,r.reason||'Matched']);
+  if(details){
+    header.push('Section','Collection','Mode','Owned now','After import','New copies','New unique cards','Wishlist','Need','Required','Before covered','After covered');
+    records.forEach((record,i)=>record.push('Rows',details.name,details.mode,rows[i].reason?'':rows[i].before,
+      rows[i].reason?'':importedQuantity(details.mode,rows[i].before,rows[i].quantity)));
+    for(const set of details.summary.sets)records.push(['',set.code,'','','',set.name,'Sets',details.name,details.mode,'','',set.copies,set.unique]);
+    if(!details.summary.sets.length)records.push(['','','','','','No new copies will be added','Sets',details.name,details.mode,'','',0,0]);
+    records.push(['','','','','',details.wishlistStatus||'Newly owned cards still wanted on linked wishlists','Wishlist summary',details.name,details.mode,'','','',details.summary.wanted]);
+    if(details.needs){
+      for(const need of details.needs)records.push(['','','',need.finish,'',
+        importNeedResult(need),
+        'Wishlist needs',details.name,details.mode,'','','','',need.listName,need.label,need.quantity,need.beforeCovered,need.afterCovered]);
+      if(!details.needs.length)records.push(['','','','','','No Needs change coverage','Wishlist needs',details.name,details.mode]);
+    }else records.push(['','','','','',details.coverageStatus,'Wishlist needs',details.name,details.mode]);
+  }
+  return header.join(',')+'\r\n'+records.map(record=>Array.from({length:header.length},(_,i)=>csvCell(record[i])).join(',')).join('\r\n');
+}

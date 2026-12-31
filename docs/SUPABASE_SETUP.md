@@ -39,6 +39,8 @@ The app calculates its redirect from the current origin and pathname. Avoid broa
 
 ## 3. Apply the migration chain
 
+For exact Lorcana import coverage previews, apply `supabase/migrations/202612310047_lorcana_import_preview.sql` after migration 046. It adds the authenticated, owner-only `lorcana_import_preview` RPC; previews reuse the real stock writer and coverage engine, then roll back all temporary stock changes. No import is saved and no Need is marked Completed by this RPC.
+
 Apply the migrations in filename order with the Supabase CLI, or paste only the migrations not yet installed into the SQL Editor:
 
 1. `supabase/migrations/202612120001_shared_species_wants.sql`
@@ -88,6 +90,10 @@ Apply the migrations in filename order with the Supabase CLI, or paste only the 
 43. `supabase/migrations/202612280043_per_game_cutover.sql`
 44. `supabase/migrations/202612280044_binders.sql`
 45. `supabase/migrations/202612280045_alloc_pool_where.sql`
+46. `supabase/migrations/202612280046_hunt_volatile.sql`
+47. `supabase/migrations/202612310047_lorcana_import_preview.sql`
+
+Migration 046 fixes Hunt ("cannot execute CREATE TABLE in a read-only transaction"): PostgREST runs `STABLE` functions in a read-only transaction, and since 044 the coverage engine behind Hunt uses temporary tables, so `wishlist_hunt`, `wishlist.hunt_matches`, `wishlist.want_covered`, `collection.coverage_wants` and `catalogue_hunt` are now `VOLATILE`. No data or result changes. A database test now fails if any function that reaches the engine is not volatile.
 
 Migration 045 fixes 044 on Supabase: the API loads pg-safeupdate, which rejects an `UPDATE` without a `WHERE` (also inside functions), and `collection.alloc_pool` had one, so every suggested fill and coverage preview failed with "UPDATE requires a WHERE clause". It replaces only that function. If you apply 044 from this repository after the fix it already contains the same line, and 045 is then a no-op. `test/migrations-safeupdate.test.js` now scans the migrations for the mistake.
 Migration 044 (Phase 4, [BINDER_CONTRACTS.md section 15](BINDER_CONTRACTS.md)) is additive: binders and their layout, the container reads the screens use, `app_features`, `collection_list_mine` with `gameId` and `wishlistId`, candidates for a slot, the linked Hunt read, `wishlist_workspace` with paging, and a set-based allocation engine (it replaces functions from 041 and 042 in place, with the same answers). Apply it after 043. **Order of the remaining operator steps:** apply 044; run `supabase/scripts/apply_regional_form_exclusions.sql` and review the promos (`promo_review_sheet.sql`); enable reservations (`update collection.feature set enabled = true where key = 'reservations';`); deploy version 0.27.0; and only then run the cutover (`collection.cutover`, dry run first). The screens work before the cutover (collections are then listed in both games and binders are created with the game of the screen) and switch to the per-game model by themselves afterwards.

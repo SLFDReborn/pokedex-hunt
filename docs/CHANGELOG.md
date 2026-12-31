@@ -4,7 +4,8 @@ Newest first. Version numbers follow `npm run version:set`; several patch versio
 
 ## Unreleased: Pokedex completion, phases 1 to 4 (database and screens), version 0.28.0
 
-**Apply migrations 040 to 045 in order**, then see [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for the order of the operator steps (reservations on, cutover last).
+**Apply migrations 040 to 046 in order**, then see [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for the order of the operator steps (reservations on, cutover last).
+- Migration 046 fixes Hunt failing with "cannot execute CREATE TABLE in a read-only transaction" (the Hunt functions must be volatile because the coverage engine uses temporary tables).
 - **Local-only mode is gone.** The app needs its Supabase configuration and an account; without `config.js` it shows a setup message. Removed: the one-device Pokémon list, the local Lorcana inventory and decks (Web Locks), the bundled Lorcana catalogue in the browser (`data/lorcana-en.json` stays for the deck tooling and tests but is no longer shipped) and the sample Pokémon catalogue (`demo.js`). Offline copies of what a signed-in person last loaded stay.
 - **Pokémon Lists tab on the wishlist model.** Need and Collect (Upgrade only until the cutover), quantities, language and rarity settings, "Add several Pokédex numbers", the same screen as the Collection tab's Wishlist view; the card popup's "Add to list" uses it too. The older Pokémon Need/Upgrade screens and the DexTCG want import are hidden, not yet deleted.
 - **Pokémon Hunt on the wishlist model** (`wishlist_hunt`): Need and Collect wants with their persisted language and rarity, a set and kind filter, Got it / I found one, and the finds of other members. Both games' Hunt gain a **Deck and binder slots** section: the empty slots of active decks and binders with the printings that fit; "Got it" adds the copy to the collection and places it in the slot.

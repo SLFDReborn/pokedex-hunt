@@ -6,7 +6,7 @@ import {setupLorcanaViews} from './lorcana-views.js?v=0.28.0';
 import {setupLorcanaGroups} from './lorcana-groups.js?v=0.28.0';
 import {kindInfo,groupRefOfWant} from './card-groups.js?v=0.28.0';
 import {loadLists,loadList,loadHunt} from './lorcana-wishlists.js?v=0.28.0';
-import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,importedQuantity,decodeBackupDecks} from './lorcana-core.js?v=0.28.0';
+import {inventoryKey,mergeInventory,previewDreamborn,exportDreamborn,exportImportReport,encodeInventory,decodeInventory,importedQuantity,decodeBackupDecks,summarizeImport,importNeedResult} from './lorcana-core.js?v=0.28.0';
 import {readInventorySnapshot,storeInventorySnapshot,inventoryStorageKey} from './lorcana-storage.js?v=0.28.0';
 import {loadLorcanaCatalogue,browserSnapshotStore,lorcanaFacts,sortLorcanaCards,matchesLorcanaQuery,lorcanaFilterOptions,groupVariants,versionsOf,splitCardName} from './lorcana-catalogue.js?v=0.28.0';
 import {storeCollections,readCollections,chooseCollection,selectedCollectionKey,fetchCollectionSnapshot,saveCollectionSnapshot,collectionsOfGame} from './lorcana-collections.js?v=0.28.0';
@@ -392,22 +392,77 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
       if(file.size>3000000)throw Error('Choose a file smaller than 3 MB.');
       const text=await file.text();if(!current(token)||!canEdit()||snapshot.revision!==revision)throw Error('Collection changed; preview the file again.');
       const result=file.name.toLowerCase().endsWith('.json')?previewBackup(text):previewDreamborn(text,catalogue,snapshot.entries);
-      preview={...result,revision,contextKey:ctx.key,ready:result.rows.filter(r=>!r.reason),name:ctx.name};
-      $('lorcanaImportMode').value='set';renderPreview();
+      preview={...result,revision,contextKey:ctx.key,ready:result.rows.filter(r=>!r.reason),name:ctx.name,existing:snapshot.entries,hunt:null,wishlistStatus:'Loading linked wishlists...',needs:null,coverageStatus:'Loading exact wishlist coverage...',coverageRequest:0};
+      $('lorcanaImportMode').value='set';selectImportTab('rows');renderPreview();
       render();$('lorcanaImportDialog').showModal();
+      loadImportWishlist(preview,ctx,token);
+      loadImportCoverage();
     }catch(error){notify(error.message,true);}
   };
   const importMode=()=>$('lorcanaImportMode').value==='add'?'add':'set';
   const importEntries=()=>preview.entries.map((entry,i)=>({...entry,quantity:importedQuantity(importMode(),preview.ready[i].before,entry.quantity)}));
+  async function loadImportWishlist(target,ctx,token){
+    try{
+      const lists=(await loadLists(rpc)).filter(list=>list.collectionId===ctx.collectionId);
+      const hunt=lists.length?await loadHunt(rpc,lists.map(list=>list.id)):{matches:[],complete:true};
+      if(preview!==target||!current(token))return;
+      target.hunt=hunt;
+      target.wishlistStatus=hunt.complete?'':'Partial wishlist results: the count is a minimum; some matches may be missing.';
+    }catch(error){
+      if(preview!==target||!current(token))return;
+      target.wishlistStatus=`Linked wishlist count unavailable: ${friendlyError(error)}`;
+    }
+    renderPreview();
+  }
+  async function loadImportCoverage(){
+    if(!preview)return;
+    const target=preview,request=++target.coverageRequest,token=generation;
+    target.needs=null;target.coverageStatus='Loading exact wishlist coverage...';renderPreview();
+    try{
+      const result=await rpc('lorcana_import_preview',{p_collection_id:context.collectionId,p_expected_revision:target.revision,
+        p_items:importEntries().map(entry=>({cardId:entry.cardId,finish:entry.variant,quantity:entry.quantity}))});
+      if(preview!==target||!current(token)||target.coverageRequest!==request)return;
+      if(result?.revision!==target.revision||!Array.isArray(result.needs))throw Error('Invalid import coverage response.');
+      target.needs=result.needs;target.coverageStatus='';
+    }catch(error){
+      if(preview!==target||!current(token)||target.coverageRequest!==request)return;
+      target.coverageStatus=`Exact wishlist coverage unavailable: ${friendlyError(error)} Apply database migration 047 if the preview function is missing.`;
+    }
+    renderPreview();
+  }
+  function selectImportTab(tab){
+    for(const [name,id] of [['rows','lorcanaImportRowsTab'],['stats','lorcanaImportStatsTab']]){
+      const selected=name===tab,button=$(id);
+      button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
+      $(name==='rows'?'lorcanaImportRowsPanel':'lorcanaImportStatsPanel').hidden=!selected;
+    }
+  }
+  for(const [tab,id] of [['rows','lorcanaImportRowsTab'],['stats','lorcanaImportStatsTab']]){
+    $(id).onclick=()=>selectImportTab(tab);
+    $(id).addEventListener('keydown',event=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+      event.preventDefault();
+      const next=event.key==='Home'?'rows':event.key==='End'?'stats':tab==='rows'?'stats':'rows';
+      selectImportTab(next);$(next==='rows'?'lorcanaImportRowsTab':'lorcanaImportStatsTab').focus();
+    });
+  }
   function renderPreview(){
     if(!preview)return;
     const mode=importMode(),skipped=preview.rows.length-preview.ready.length;
     $('lorcanaImportSummary').textContent=`${preview.name}: ${preview.entries.length} matched rows, ${skipped} skipped. ${mode==='add'?'The file’s counts will be added to the copies already owned, so importing the same file twice adds them twice.':'Matched quantities will be set to the file’s counts; other cards and finishes stay unchanged. Re-importing this file will not add extra copies.'}${preview.decks?` The backup also holds ${preview.decks.decks.length} of your own decks and ${Object.keys(preview.decks.ownedProducts).length} owned decks; they are added to the decks you already have.`:''}`;
     const after=new Map(preview.entries.map((entry,i)=>[preview.ready[i],importedQuantity(mode,preview.ready[i].before,entry.quantity)]));
     $('lorcanaImportRows').innerHTML=preview.rows.map(row=>`<tr><td>${row.line}</td><td>${esc(row.name||`${row.set} / ${row.number}`)}</td><td>${esc(row.variant)}</td><td>${row.reason?'—':row.before}</td><td>${esc(row.quantity)}</td><td>${row.reason?'—':after.get(row)}</td><td>${esc(row.reason||'Ready')}</td></tr>`).join('');
+    const summary=summarizeImport(preview.existing,importEntries(),catalogue,preview.hunt);
+    $('lorcanaImportSetRows').innerHTML=summary.sets.length?summary.sets.map(set=>`<tr><td>${esc(set.name)} (${esc(set.code)})</td><td>${set.copies}</td><td>${set.unique}</td></tr>`).join(''):'<tr><td colspan="3">No new copies will be added.</td></tr>';
+    $('lorcanaImportWishlistSummary').textContent=summary.wanted===null?preview.wishlistStatus:
+      `${summary.wanted} new unique cards still wanted on wishlists linked to ${preview.name}. ${preview.wishlistStatus}`.trim();
+    $('lorcanaImportCoverageStatus').textContent=preview.needs?
+      `${preview.needs.filter(need=>need.newlyCovered).length} Needs would become fully covered (Ready to complete). Nothing is marked Completed automatically.`:preview.coverageStatus;
+    $('lorcanaImportNeedRows').innerHTML=preview.needs?preview.needs.map(need=>`<tr><td>${esc(need.listName)}</td><td>${esc(need.label)}</td><td>${esc(need.finish||'Any')}</td><td>${esc(need.quantity)}</td><td>${esc(need.beforeCovered)}</td><td>${esc(need.afterCovered)}</td><td>${importNeedResult(need)}</td></tr>`).join('')||
+      '<tr><td colspan="7">No Needs change coverage.</td></tr>':'';
     $('lorcanaImportApply').textContent=`Import ${preview.entries.length} matched rows`;
   }
-  $('lorcanaImportMode').onchange=renderPreview;
+  $('lorcanaImportMode').onchange=()=>{renderPreview();loadImportCoverage();};
   // A backup that carries decks restores them after the cards; its decks are added to the ones already there.
   $('lorcanaImportApply').onclick=async()=>{
     if(!preview||preview.contextKey!==context?.key||!canEdit())return;
@@ -418,7 +473,11 @@ export function setupLorcana({getAccount,rpc,notify,store=null,cardDetail=null,w
     }
   };
   $('lorcanaImportCancel').onclick=closePreview;
-  $('lorcanaImportReport').onclick=()=>{if(preview)download(exportImportReport(preview.rows),'lorcana-import-report.csv','text/csv;charset=utf-8');};
+  $('lorcanaImportReport').onclick=()=>{
+    if(preview)download(exportImportReport(preview.rows,{name:preview.name,mode:importMode(),
+      summary:summarizeImport(preview.existing,importEntries(),catalogue,preview.hunt),wishlistStatus:preview.wishlistStatus,
+      needs:preview.needs,coverageStatus:preview.coverageStatus}),'lorcana-import-report.csv','text/csv;charset=utf-8');
+  };
   $('lorcanaExport').onclick=()=>{
     if(!snapshot||!catalogue)return;
     const result=exportDreamborn(snapshot.entries,catalogue);

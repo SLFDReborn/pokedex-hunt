@@ -223,6 +223,12 @@ export async function testBinders({admin, actor, check, alice, bob, claire, outs
   assert.equal(huntMs < 8000, true, `linked Hunt took ${huntMs} ms`);
   assert.equal((await call(alice, 'select public.wishlist_linked_hunt($1,$2,20,20) d', [list, binder.id])).slots.length, 20);
   await assert.rejects(call(outsider, 'select public.wishlist_linked_hunt($1,null,0,20) d', [list]), {code: '42501'});
+  // PostgREST runs STABLE functions in a read-only transaction, where temp tables cannot be created. Nothing that reaches the coverage engine may be stable.
+  const stable = await admin.query(`select n.nspname || '.' || p.proname as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname in ('public', 'wishlist', 'collection') and p.provolatile <> 'v'
+    and (p.prosrc ~ 'coverage_plan|coverage_wants|want_covered|hunt_matches|alloc_prepare|alloc_run') order by 1`);
+  assert.deepEqual(stable.rows.map(row => row.name), []);
+  assert.equal(Array.isArray((await call(alice, 'select public.wishlist_hunt($1,\'en\',null,50) d', [[list]])).matches), true);
   // The audit script a person runs in the SQL editor: every one of the 725 empty slots belongs to a species the catalogue has no card for.
   const audit = (await readFile('supabase/scripts/audit_binder_slots.sql', 'utf8')).replace("'Starters'::text", "'Pokédex'::text");
   const report = JSON.parse((await admin.query(audit)).rows[0].unfilled_binder_slots);
