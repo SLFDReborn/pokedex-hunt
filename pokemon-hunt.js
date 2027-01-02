@@ -4,16 +4,19 @@ import {autoLoadMore} from './auto-more.js?v=0.28.0';
 import {setupLinkedHunt} from './workspace-hunt.js?v=0.28.0';
 import {esc, image, finishText, makeDialog, closeButton, wireClose} from './workspace-ui.js?v=0.28.0';
 import {friendlyError} from './workspace-core.js?v=0.28.0';
+import {groupSets} from './model.js?v=0.28.0';
 
 const SELECTION_KEY = userId => `dex-hunt-pokemon-hunt-lists-v2:${userId}`;
 
 // Pokémon Hunt on the wishlist model: the cards the selected wishlists still look for (Need, Collect and, until the per-game update, Upgrade), the empty slots of the
 // active decks and binders of their collections, and the finds other members reported. Owners say "Got it" (the copy goes into the collection and lowers the want),
 // viewers say "I found one" (the owners are told). Everything is loaded on demand; Refresh fetches it again.
-export function setupPokemonHunt({getAccount, rpc, notify}) {
+export function setupPokemonHunt({getAccount, rpc, notify, loadCatalogue = async () => ({sets: []})}) {
   const $ = id => document.getElementById(id);
   let account = null, lists = [], selected = new Set(), hunt = null, inbox = {items: []}, active = false, busy = false, loaded = false, generation = 0, limit = 60, groups = new Map(), found = null;
   const accountKey = value => value?.userId || '';
+  let chosenSets = new Set(), catalogueSets = [], availableSets = [], step = 'sets';
+  const eraOpen = new Map();
   const cloud = () => !!account && !!account.userId;
   const online = () => navigator.onLine !== false;
   const current = token => generation === token;
@@ -36,9 +39,34 @@ export function setupPokemonHunt({getAccount, rpc, notify}) {
       : `<article class="lorcana-find" data-find="${esc(item.id)}"><span class="slot-art">${image(item.image)}</span><div class="lorcana-find-text"><strong>${esc(item.cardName)}</strong><p>${item.status === 'accepted' ? 'Accepted' : 'Declined'} by ${esc(item.reviewerName || 'an owner')}${item.feedback ? ` — “${esc(item.feedback)}”` : ''}</p></div><div class="button-row"><button class="secondary" type="button" data-action="seen"${busy ? ' disabled' : ''}>Got it</button></div></article>`).join('') : '';
   }
   function fillSets() {
-    const keep = $('pokemonHuntSet').value, sets = new Map([...(hunt?.cards.values() || [])].map(card => [card.setCode, card.setName]));
-    $('pokemonHuntSet').innerHTML = '<option value="">All sets</option>' + [...sets].sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric: true})).map(([code, name]) => `<option value="${esc(code)}">${esc(code)} · ${esc(name)}</option>`).join('');
-    if (sets.has(keep)) $('pokemonHuntSet').value = keep;
+    const sets = new Map();
+    for (const card of hunt?.cards.values() || []) {
+      const metadata = catalogueSets.find(set => set.code === card.setCode || set.id === card.setCode);
+      sets.set(card.setCode, {...metadata, id: metadata?.id || card.externalId?.replace(/-[^-]+$/, '') || card.setCode, code: card.setCode, name: card.setName});
+    }
+    availableSets = [...sets.values()];
+    renderSets();
+  }
+  function selectedRows() {
+    return hunt ? huntRows(hunt, {mode: $('pokemonHuntMode').value, query: $('pokemonHuntSearch').value}).filter(row => chosenSets.has(row.card.setCode)) : [];
+  }
+  function renderSets() {
+    const query = $('pokemonHuntSetSearch').value;
+    const series = groupSets(availableSets, query);
+    $('pokemonHuntSetList').innerHTML = series.map((era, index) => {
+      const all = groupSets(availableSets).find(item => item.id === era.id).sets;
+      const count = all.filter(set => chosenSets.has(set.code)).length;
+      return `<details class="era-group" data-era="${esc(era.id)}"${query || (eraOpen.get(era.id) ?? (index === 0 || count > 0)) ? ' open' : ''}><summary><span class="era-name">${esc(era.name)}</span><span class="era-summary">${count ? `${count} selected · ` : ''}${all.length} sets</span></summary><label class="series-selection"><input type="checkbox" data-series="${esc(era.id)}"${count === all.length ? ' checked' : ''}> Select entire ${esc(era.name)} series</label><div class="era-setgrid">${era.sets.map(set => `<button type="button" class="set" data-set="${esc(set.code)}" aria-pressed="${chosenSets.has(set.code)}">${set.symbol ? image(set.symbol) : '<span class="pill">TCG</span>'}<span class="set-text"><b>${esc(set.code)}</b>${esc(set.name)}</span></button>`).join('')}</div></details>`;
+    }).join('') || `<div class="empty">${query ? 'No sets match your search.' : 'No sets to hunt in the selected wishlists.'}</div>`;
+    const count = availableSets.filter(set => chosenSets.has(set.code)).length;
+    $('pokemonHuntSelectedSets').innerHTML = availableSets.filter(set => chosenSets.has(set.code)).map(set => `<button type="button" class="chip" data-set="${esc(set.code)}" aria-label="Remove ${esc(set.name)}">${esc(set.name)} ×</button>`).join('');
+    const cards = hunt ? groupHuntRows(huntRows(hunt).filter(row => chosenSets.has(row.card.setCode))).length : 0;
+    $('pokemonHuntSetSummary').textContent = `${count} sets selected · ${cards} cards`;
+    $('pokemonHuntViewCards').textContent = `View ${cards} cards →`;
+    $('pokemonHuntViewCards').disabled = !count || busy;
+    $('pokemonHuntSetsPanel').hidden = step !== 'sets';
+    $('pokemonHuntCardsPanel').hidden = step !== 'cards';
+    $('pokemonHuntResultSets').textContent = `${count} sets selected`;
   }
   const matchLine = match => `<div class="lorcana-hunt-match"><span class="lorcana-mode ${esc(match.mode)}">${esc(MODE_LABEL[match.mode] || match.mode)}${match.mode === 'collect' ? '' : ` ×${match.remaining}`}</span><span class="meta">${[selected.size > 1 ? (listOf(match.listId)?.name || 'Wishlist') : '', match.finish ? finishText(match.finish) : ''].filter(Boolean).join(' · ')}</span></div>`;
   const finishOptions = (card, match) => match.finish ? [match.finish] : (card.finishes?.length ? card.finishes : ['normal']);
@@ -49,7 +77,7 @@ export function setupPokemonHunt({getAccount, rpc, notify}) {
     const grid = $('pokemonHuntGrid');
     if (!cloud()) { grid.innerHTML = '<div class="empty">Sign in under Profile to hunt for the cards on your Pokémon wishlists.</div>'; $('pokemonHuntMore').hidden = true; return; }
     if (!hunt) { grid.innerHTML = ''; $('pokemonHuntMore').hidden = true; return; }
-    const rows = groupHuntRows(huntRows(hunt, {set: $('pokemonHuntSet').value, mode: $('pokemonHuntMode').value, query: $('pokemonHuntSearch').value}));
+    const rows = groupHuntRows(selectedRows());
     groups = new Map(rows.map(group => [group.key, group]));
     $('pokemonHuntResults').textContent = `${rows.length} cards to look for${hunt.complete ? '' : ' (showing the first batch; narrow the wishlists to see the rest)'}`;
     grid.innerHTML = rows.slice(0, limit).map(group => {
@@ -81,9 +109,9 @@ export function setupPokemonHunt({getAccount, rpc, notify}) {
         selected = new Set(lists.filter(list => !Array.isArray(saved) || saved.includes(list.id)).map(list => list.id));
       }
       const ids = [...selected];
-      const [result, finds] = await Promise.all([ids.length ? loadHunt(rpc, ids) : {cards: new Map(), matches: [], complete: true}, rpc('wishlist_find_inbox', {p_game: 'pokemon'})]);
+      const [result, finds, catalogue] = await Promise.all([ids.length ? loadHunt(rpc, ids) : {cards: new Map(), matches: [], complete: true}, rpc('wishlist_find_inbox', {p_game: 'pokemon'}), loadCatalogue().catch(() => ({sets: []}))]);
       if (!current(token)) return;
-      hunt = result; inbox = {items: finds.items || []};
+      hunt = result; catalogueSets = catalogue.sets || []; inbox = {items: finds.items || []};
       slots.show(lists.filter(list => selected.has(list.id)));
       loaded = true; status(lists.length ? '' : 'There is no Pokémon wishlist yet. Each collection gets one when the per-game update is applied.');
     } catch (error) { if (current(token)) { loaded = false; status(`Could not load Hunt. ${friendlyError(error)}`); } }
@@ -141,7 +169,28 @@ ${block.matches.length > 1 ? `<label for="foundWant">Counts for</label><select i
     else if (button.dataset.action === 'seen') act(() => rpc('wishlist_read_find_feedback', {p_id: id}), '');
   });
   $('pokemonHuntRefresh').onclick = () => refresh();
-  for (const id of ['pokemonHuntSearch', 'pokemonHuntSet', 'pokemonHuntMode']) $(id).addEventListener(id === 'pokemonHuntSearch' ? 'input' : 'change', () => { limit = 60; renderGrid(); });
+  for (const id of ['pokemonHuntSearch', 'pokemonHuntMode']) $(id).addEventListener(id === 'pokemonHuntSearch' ? 'input' : 'change', () => { limit = 60; renderGrid(); });
+  const rememberEras = () => { if (!$('pokemonHuntSetSearch').value) for (const element of $('pokemonHuntSetList').querySelectorAll('details[data-era]')) eraOpen.set(element.dataset.era, element.open); };
+  const toggleSet = event => {
+    const button = event.target.closest('[data-set]'); if (!button) return;
+    rememberEras(); const code = button.dataset.set;
+    if (chosenSets.has(code)) chosenSets.delete(code); else chosenSets.add(code);
+    limit = 60; renderSets(); renderGrid();
+  };
+  $('pokemonHuntSetList').addEventListener('click', toggleSet);
+  $('pokemonHuntSelectedSets').addEventListener('click', toggleSet);
+  $('pokemonHuntSetList').addEventListener('change', event => {
+    const box = event.target.closest('[data-series]'); if (!box) return;
+    rememberEras();
+    for (const set of groupSets(availableSets).find(era => era.id === box.dataset.series)?.sets || []) {
+      if (box.checked) chosenSets.add(set.code); else chosenSets.delete(set.code);
+    }
+    limit = 60; renderSets(); renderGrid();
+  });
+  $('pokemonHuntSetSearch').addEventListener('input', renderSets);
+  $('pokemonHuntClearSets').onclick = () => { chosenSets.clear(); limit = 60; renderSets(); renderGrid(); };
+  $('pokemonHuntViewCards').onclick = () => { if ($('pokemonHuntViewCards').disabled) return; rememberEras(); step = 'cards'; renderSets(); renderGrid(); $('pokemonHuntBackToSets').focus(); };
+  $('pokemonHuntBackToSets').onclick = () => { step = 'sets'; renderSets(); $('pokemonHuntSetSearch').focus(); };
   $('pokemonHuntMore').onclick = () => { limit += 60; renderGrid(); };
   autoLoadMore($('pokemonHuntMore'), () => { limit += 60; renderGrid(); });
   window.addEventListener('online', () => { if (active && !loaded) refresh(); });
@@ -150,7 +199,7 @@ ${block.matches.length > 1 ? `<label for="foundWant">Counts for</label><select i
   function contextChanged() {
     const next = getAccount();
     if (accountKey(next) === accountKey(account)) { account = next; return false; }
-    account = next; lists = []; selected = new Set(); hunt = null; inbox = {items: []}; loaded = false; generation++; busy = false; slots.reset(); render();
+    account = next; lists = []; selected = new Set(); chosenSets = new Set(); step = 'sets'; eraOpen.clear(); hunt = null; inbox = {items: []}; loaded = false; generation++; busy = false; slots.reset(); render();
     if (active) { refresh(); return true; }
     return false;
   }

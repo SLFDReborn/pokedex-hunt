@@ -73,7 +73,7 @@ const pokemonCollection=setupPokemonCollection({rpc:authenticatedRpc,notify,getA
  wishlist:{load:()=>pokemonLists.addTargets(),add:(listId,mode,card)=>pokemonLists.addCard(listId,mode,card)},
  catalogue:{index:(language='en')=>sharedCatalogueIndex(false,language),searchCards:searchSharedCards,cardsByExternalIds:sharedCardsByIds,languages:pokemonCatalogueLanguages,languageName}});
 const pokemonLists=setupPokemonLists({rpc:authenticatedRpc,notify,getAccount:lorcanaAccount,features,languages:pokemonCatalogueLanguages});
-const pokemonHunt=setupPokemonHunt({rpc:authenticatedRpc,notify,getAccount:lorcanaAccount});
+const pokemonHunt=setupPokemonHunt({rpc:authenticatedRpc,notify,getAccount:lorcanaAccount,loadCatalogue:()=>sharedCatalogueIndex()});
 const currentGame=()=>document.body.dataset.game==='lorcana'?'lorcana':'pokemon';
 function setGame(game){
  const isLorcana=game==='lorcana';document.body.dataset.game=isLorcana?'lorcana':'pokemon';
